@@ -51,8 +51,8 @@ jobs:
           file: ./Dockerfile
           push: false
           load: true
-          tags: spark-pubmed:ci
+          tags: spark-retrieval:ci
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Verify container CLI without network
-        run: docker run --rm --network none spark-pubmed:ci --help
+        run: docker run --rm --network none spark-retrieval:ci --help
