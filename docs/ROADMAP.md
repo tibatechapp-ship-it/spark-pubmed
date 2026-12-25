@@ -5,6 +5,7 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 ## Foundation
 - [x] Establish project scope and repository contribution rules.
 - [x] Add a minimal Python package and CI scaffold.
+- [x] Establish the Python-first package identity and optional integration boundaries.
 - [ ] Review the foundation pull request.
 - [ ] Select and document a project license after ownership is confirmed.
 
@@ -24,24 +25,48 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 **Current E0 status:** protocol drafted; evaluation data are empty templates; no benchmark set is frozen.
 
 ## E1 — reproducible PubMed baseline
+- [x] Implement streaming PubMed XML and gzip parsing with per-record memory release.
+- [x] Implement transactional SQLite/FTS5 storage and duplicate-PMID updates.
+- [x] Reject empty/missing input rather than reporting a false successful import.
+- [x] Record parsed, imported and skipped-empty counts.
 - [ ] Record the exact NLM baseline artifact, retrieval date, size, and published checksum.
-- [ ] Parse compressed XML explicitly and fail closed on malformed or unexpectedly empty input.
-- [ ] Record record counts, skipped records, and parse diagnostics.
+- [ ] Run a complete baseline import and verify counts against the source release.
 - [ ] Measure indexing time, peak memory, and index size.
 - [ ] Run the frozen evaluation and report MRR@10, pooled Recall@100, and query-level latency.
+
+**Current E1 status:** implementation and synthetic regression tests exist; no complete official PubMed baseline import or performance benchmark is claimed.
 
 ## E2 — retrieval engine decision
 - [ ] Compare candidate engines on the same corpus and frozen evaluation.
 - [ ] Include operational cost, reproducibility, dependency footprint, and failure behavior.
 - [ ] Select an engine only after publishing measured results.
 
+## Reusable retrieval adapters
+- [x] Add staged MeSH descriptor ingestion and exact preferred-term/synonym expansion.
+- [x] Add local-only Sentence Transformers embedding adapter.
+- [x] Add bounded local-only Cross-Encoder reranking adapter.
+- [x] Add exact cosine search through optional FAISS CPU bindings.
+- [ ] Verify model/package licenses and immutable artifact hashes for the selected model set.
+- [ ] Execute optional vector adapter tests with the native dependency in CI.
+- [ ] Benchmark lexical, hybrid, semantic and reranked retrieval on the frozen corpus.
+- [ ] Compare quality, index size, memory, latency and CPU/GPU cost.
+
+## MCP and external tool integration
+- [x] Add bounded metadata-only search of the official MCP registry.
+- [x] Filter registry results to active latest versions and preserve execution-disabled status.
+- [ ] Review candidate server source, package provenance, license and transitive dependencies.
+- [ ] Verify artifact hashes, SBOM and signatures.
+- [ ] Design and test isolated container execution, resource limits and explicit tool allowlists.
+- [ ] Add schema-validated, bounded and audited tool invocation only after all approval gates pass.
+
 ## Later research
 - [ ] Controlled lexical improvements and failure analysis.
-- [ ] MeSH-assisted retrieval, evaluated against the same protocol.
-- [ ] Semantic retrieval and reranking, only where measured gains justify complexity.
 - [ ] PMC full-text ingestion and evidence-conflict analysis as a later milestone.
+- [ ] Biomedical entity linking and terminology expansion beyond exact MeSH synonyms.
+- [ ] Hybrid retrieval fusion and candidate-pool tuning, only after E0 freeze.
 
 ## Non-goals until separately approved
 - Clinical decision support.
 - Treating passage matching as proof of scientific support.
 - Unmeasured claims of full-PubMed scale or production readiness.
+- Automatic installation or execution of discovered MCP servers.
