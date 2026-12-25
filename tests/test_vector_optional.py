@@ -3,16 +3,12 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 
 from spark.vector_index import FaissCosineIndex
 
-try:
-    import faiss  # noqa: F401
-except ImportError:
-    FAISS_AVAILABLE = False
-else:
-    FAISS_AVAILABLE = True
+FAISS_AVAILABLE = find_spec("faiss") is not None
 
 
 @unittest.skipUnless(FAISS_AVAILABLE, "install SPARK's optional vector extra")
