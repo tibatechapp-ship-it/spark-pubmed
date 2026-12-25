@@ -3,8 +3,8 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spark-pubmed"
-version = "0.0.0.dev0"
+name = "spark-retrieval"
+version = "0.1.0.dev0"
 description = "Reproducible scientific literature retrieval and provenance evaluation"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -16,7 +16,7 @@ dependencies = []
 mcp = ["mcp[cli]==2.4.1"]
 
 [project.scripts]
-spark = "spark_pubmed.cli:main"
+spark = "spark.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
