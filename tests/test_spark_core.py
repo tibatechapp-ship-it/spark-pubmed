@@ -12,9 +12,22 @@ from spark.provenance import verify_evidence
 from spark.retrieval import reciprocal_rank_fusion, search
 
 XML = b"""<?xml version="1.0"?>
-<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>123</PMID><Article>
-<ArticleTitle>Heart failure treatment</ArticleTitle><Abstract><AbstractText>Patients received medical treatment.</AbstractText></Abstract>
-</Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType="doi">10.1/test</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>"""
+<PubmedArticleSet>
+  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>123</PMID>
+      <Article>
+        <ArticleTitle>Heart failure treatment</ArticleTitle>
+        <Abstract>
+          <AbstractText>Patients received medical treatment.</AbstractText>
+        </Abstract>
+      </Article>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList><ArticleId IdType="doi">10.1/test</ArticleId></ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>
+</PubmedArticleSet>"""
 
 
 class TestPythonCore(unittest.TestCase):
