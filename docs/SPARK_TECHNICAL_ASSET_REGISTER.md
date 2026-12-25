@@ -363,3 +363,53 @@ The references below are official data, standards, library, model-card, or datas
 
 ---
 **Register conclusion:** SPARK now has a structured, technology-only asset inventory and explicit adoption gates. The next activity should be selected only after reviewing this register; this document itself does not start implementation or change the existing evaluation protocol.
+
+
+## MCP acquisition and connector tooling
+
+MCP is a protocol integration layer, not permission to execute arbitrary discovered servers. The current official protocol defines clients, servers, tools, resources, prompts, discovery, transports and authorization. The official Python SDK v2.4.1 is available as an optional extra and requires Python 3.11+. The exact SDK version is pinned in pyproject.toml.
+
+| Capability | Asset | SPARK disposition |
+|---|---|---|
+| Client/server protocol | Official MCP Python SDK v2 | Optional adapter; not imported by core CLI |
+| Server discovery | Official MCP Registry API | Metadata-only; cache raw response and timestamp |
+| Search/pagination | Registry query/list API | Validate schema and pagination |
+| Tool discovery | tools/list and JSON schemas | Validate schema, size and capability before invocation |
+| Tool invocation | tools/call | Explicit allowlist, bounded time/output and audit |
+| Resources/prompts | MCP list/read/get primitives | Treat returned text as untrusted |
+| Local transport | STDIO | Locally staged, pinned server in sandbox |
+| Remote transport | Streamable HTTP | Disabled in offline evaluation; OAuth/TLS/egress policy required |
+| Inspection | MCP Inspector | Development-only; no production credentials |
+| Packaging | OCI digest and SBOM | Pin digest, verify provenance and license |
+| Execution | Restricted Docker container | Read-only root, non-root, cap-drop, limits, no network by default |
+
+### Safe acquisition lifecycle
+
+1. Query the official registry for metadata only; never run code returned by search.
+2. Validate server identity, version, transport, package coordinates and declared capabilities.
+3. Inspect source, license, release history, advisories, dependencies and SBOM.
+4. Pin an immutable package version or OCI digest; record hashes and provenance.
+5. Download/pull only in an explicitly network-enabled staging phase.
+6. Verify signatures/provenance and perform static checks before execution.
+7. Execute in a dedicated sandbox with non-root UID, read-only root, dropped capabilities, bounded CPU/memory/PIDs/time/output and network disabled unless separately approved.
+8. Expose only reviewed tools through a SPARK adapter; validate schemas, enforce timeout/cancellation and audit calls.
+9. Treat tool output, resources and prompts as untrusted; never let them rewrite policy or trigger more tools without authorization.
+10. Record server ID/version/digest, tool schema, request/result hashes and execution decision.
+
+### Explicit exclusions
+
+- No automatic installation or execution of registry search results.
+- No Docker socket mount, host networking or unrestricted outbound network by default.
+- No secrets in image layers, command arguments or logs.
+- No MCP dependency in the minimal core image.
+- No claim of integrated MCP connectors until adapter code and contract tests exist.
+
+### MCP primary references
+
+- Protocol: https://modelcontextprotocol.io/specification/2026-07-28/basic
+- Registry: https://registry.modelcontextprotocol.io
+- Registry API: https://github.com/modelcontextprotocol/registry/blob/main/docs/reference/api/official-registry-api.md
+- Python SDK: https://github.com/modelcontextprotocol/python-sdk/releases
+- SDK v2 docs: https://py.sdk.modelcontextprotocol.io/v2/
+- Inspector: https://modelcontextprotocol.io/docs/tools/inspector
+- Docker network isolation: https://docs.docker.com/compose/how-tos/networking/
