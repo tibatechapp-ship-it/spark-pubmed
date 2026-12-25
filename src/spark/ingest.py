@@ -11,7 +11,7 @@ from typing import BinaryIO, Iterator
 
 
 def _open_xml(path: Path) -> BinaryIO:
-    return gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb")
+    return gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
 
 
 def _text(node: ET.Element | None) -> str:
@@ -20,44 +20,58 @@ def _text(node: ET.Element | None) -> str:
     return " ".join("".join(node.itertext()).split())
 
 
+def _record(article: ET.Element) -> dict[str, object] | None:
+    medline = article.find("MedlineCitation")
+    citation = medline.find("Article") if medline is not None else None
+    pmid_node = medline.find("PMID") if medline is not None else None
+    pmid = _text(pmid_node)
+    if not pmid or citation is None:
+        return None
+
+    title = _text(citation.find("ArticleTitle"))
+    abstract = " ".join(
+        filter(None, (_text(x) for x in citation.findall("Abstract/AbstractText")))
+    )
+    ids: dict[str, str] = {}
+    for item in article.findall(".//PubmedData/ArticleIdList/ArticleId"):
+        kind = item.attrib.get("IdType", "").lower()
+        value = _text(item)
+        if kind and value:
+            ids[kind] = value
+    mesh = [
+        _text(x.find("DescriptorName"))
+        for x in article.findall(".//MeshHeading")
+        if x.find("DescriptorName") is not None
+    ]
+    return {
+        "pmid": pmid,
+        "title": title,
+        "abstract": abstract,
+        "doi": ids.get("doi", ""),
+        "pmcid": ids.get("pmc", ""),
+        "mesh": mesh,
+    }
+
+
 def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
-    """Yield normalized records without loading the complete XML file."""
+    """Yield normalized records with memory bounded to one PubMed article."""
     source = Path(path)
+    stack: list[ET.Element] = []
     with _open_xml(source) as stream:
-        for _, article in ET.iterparse(stream, events=("end",)):
-            if article.tag != "PubmedArticle":
+        for event, element in ET.iterparse(stream, events=("start", "end")):
+            if event == "start":
+                stack.append(element)
                 continue
-            medline = article.find("MedlineCitation")
-            citation = medline.find("Article") if medline is not None else None
-            pmid_node = medline.find("PMID") if medline is not None else None
-            pmid = _text(pmid_node)
-            if not pmid or citation is None:
-                article.clear()
+            if element.tag == "PubmedArticle":
+                record = _record(element)
+                if len(stack) > 1:
+                    stack[-2].remove(element)
+                element.clear()
+                stack.pop()
+                if record is not None:
+                    yield record
                 continue
-            title = _text(citation.find("ArticleTitle"))
-            abstract = " ".join(
-                filter(None, (_text(x) for x in citation.findall("Abstract/AbstractText")))
-            )
-            ids: dict[str, str] = {}
-            for item in article.findall(".//PubmedData/ArticleIdList/ArticleId"):
-                kind = item.attrib.get("IdType", "").lower()
-                value = _text(item)
-                if kind and value:
-                    ids[kind] = value
-            mesh = [
-                _text(x.find("DescriptorName"))
-                for x in article.findall(".//MeshHeading")
-                if x.find("DescriptorName") is not None
-            ]
-            yield {
-                "pmid": pmid,
-                "title": title,
-                "abstract": abstract,
-                "doi": ids.get("doi", ""),
-                "pmcid": ids.get("pmc", ""),
-                "mesh": mesh,
-            }
-            article.clear()
+            stack.pop()
 
 
 def initialize_database(connection: sqlite3.Connection) -> None:
@@ -82,16 +96,23 @@ def initialize_database(connection: sqlite3.Connection) -> None:
 
 
 def ingest_file(path: str | Path, database: str | Path) -> dict[str, int]:
-    """Import one PubMed baseline/update XML file transactionally."""
+    """Import one PubMed baseline/update XML file transactionally.
+
+    Empty inputs are rejected so a wrong path, empty archive or invalid feed
+    cannot be mistaken for a successful corpus import.
+    """
     source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(source)
     db = Path(database)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
-    imported = skipped = 0
+    imported = skipped = parsed = 0
     try:
         initialize_database(connection)
         with connection:
             for record in iter_pubmed_records(source):
+                parsed += 1
                 title = str(record["title"])
                 abstract = str(record["abstract"])
                 if not title and not abstract:
@@ -119,6 +140,8 @@ def ingest_file(path: str | Path, database: str | Path) -> dict[str, int]:
                     (record["pmid"], title, abstract, " ".join(mesh)),
                 )
                 imported += 1
+            if parsed == 0:
+                raise ValueError(f"No PubMedArticle records found in {source}")
     finally:
         connection.close()
-    return {"imported": imported, "skipped_empty": skipped}
+    return {"parsed": parsed, "imported": imported, "skipped_empty": skipped}
