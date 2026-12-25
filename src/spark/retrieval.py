@@ -4,12 +4,28 @@ from __future__ import annotations
 import sqlite3
 
 
-def search(database: str, query: str, limit: int = 100) -> list[dict[str, object]]:
-    """Search the FTS5 index and return ranked PubMed records."""
+def search(
+    database: str,
+    query: str,
+    limit: int = 100,
+    *,
+    mesh_expand: bool = False,
+) -> list[dict[str, object]]:
+    """Search FTS5 and optionally expand an exact MeSH preferred term/synonym."""
     if not query.strip():
         raise ValueError("query must not be empty")
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
+    if mesh_expand:
+        from spark.mesh import expand_mesh_query
+
+        with sqlite3.connect(database) as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_terms'"
+            ).fetchone()
+        if exists is None:
+            raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
+        query = expand_mesh_query(database, query)
     connection = sqlite3.connect(database)
     connection.row_factory = sqlite3.Row
     try:
