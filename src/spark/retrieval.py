@@ -84,11 +84,13 @@ def explain_fusion(
         raise ValueError("k must be a positive integer")
     if not channels or any(not isinstance(name, str) or not name.strip() for name in channels):
         raise ValueError("channels must have non-empty names")
-    effective_weights = weights or {name: 1.0 for name in channels}
+    effective_weights = (
+        {name: 1.0 for name in channels} if weights is None else weights
+    )
     if set(effective_weights) != set(channels):
         raise ValueError("weights must name every channel exactly once")
     if any(
-        not math.isfinite(weight) or weight < 0
+        isinstance(weight, bool) or not math.isfinite(weight) or weight < 0
         for weight in effective_weights.values()
     ):
         raise ValueError("weights must be finite and non-negative")
