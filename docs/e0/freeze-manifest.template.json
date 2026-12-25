@@ -1,0 +1,63 @@
+{
+  "protocol_version": "0.1",
+  "evaluation_set_version": "e0-v1",
+  "status": "not_frozen",
+  "frozen_at_utc": null,
+  "corpus": {
+    "release_name": null,
+    "release_date": null,
+    "artifact_filename": null,
+    "source_url": null,
+    "retrieved_at_utc": null,
+    "size_bytes": null,
+    "published_checksum": {
+      "algorithm": null,
+      "value": null
+    },
+    "local_checksum": {
+      "algorithm": "sha256",
+      "value": null
+    },
+    "ingestion_commit": null
+  },
+  "files": {
+    "queries": {
+      "path": "docs/e0/queries.csv",
+      "sha256": null
+    },
+    "judgments": {
+      "path": "docs/e0/judgments.csv",
+      "sha256": null
+    },
+    "criteria": {
+      "path": null,
+      "sha256": null
+    },
+    "candidate_pool": {
+      "path": null,
+      "sha256": null
+    }
+  },
+  "evaluation": {
+    "eligible_query_count": 0,
+    "target_query_count": 50,
+    "candidate_pool_depth_per_engine": 100,
+    "assessor_count": 2,
+    "adjudicator_required": true,
+    "metrics": [
+      "MRR@10",
+      "pooled_Recall@100",
+      "query_latency_p50",
+      "query_latency_p95",
+      "query_latency_max"
+    ],
+    "judgment_coverage": null,
+    "unjudged_count": null
+  },
+  "approvals": {
+    "query_set_reviewer": null,
+    "judgment_reviewer": null,
+    "metric_reviewer": null
+  },
+  "change_log": []
+}

@@ -1,0 +1,72 @@
+# SPARK roadmap and evidence gates
+
+This roadmap defines sequencing, not dates. A stage advances only when its acceptance evidence is available.
+
+## Foundation
+- [x] Establish project scope and repository contribution rules.
+- [x] Add a minimal Python package and CI scaffold.
+- [x] Establish the Python-first package identity and optional integration boundaries.
+- [ ] Review the foundation pull request.
+- [ ] Select and document a project license after ownership is confirmed.
+
+## E0 — independent evaluation protocol
+- [x] Define the target record-retrieval task and query format in `docs/E0_EVALUATION_PROTOCOL.md`.
+- [x] Specify independent query authoring, blinding, eligibility, and leakage controls.
+- [x] Specify dual relevance judgments, adjudication, and the R/N/U label scale.
+- [x] Specify candidate pooling, judgment coverage, and pooled Recall@100 interpretation.
+- [x] Define MRR@10, pooled Recall@100, denominator rules, and supporting operational metrics.
+- [x] Add query, judgment, and freeze-manifest templates under `docs/e0/`.
+- [ ] Populate and approve 50 eligible independent queries.
+- [ ] Build the blinded candidate pool and complete two independent judgments plus adjudication.
+- [ ] Identify the exact PubMed corpus release and record artifact checksums.
+- [ ] Validate metric implementation and denominator/coverage tests.
+- [ ] Freeze the query set, criteria, pool, judgments, corpus identity, and hashes before retrieval tuning.
+
+**Current E0 status:** protocol drafted; evaluation data are empty templates; no benchmark set is frozen.
+
+## E1 — reproducible PubMed baseline
+- [x] Implement streaming PubMed XML and gzip parsing with per-record memory release.
+- [x] Implement transactional SQLite/FTS5 storage and duplicate-PMID updates.
+- [x] Reject empty/missing input rather than reporting a false successful import.
+- [x] Record parsed, imported and skipped-empty counts.
+- [ ] Record the exact NLM baseline artifact, retrieval date, size, and published checksum.
+- [ ] Run a complete baseline import and verify counts against the source release.
+- [ ] Measure indexing time, peak memory, and index size.
+- [ ] Run the frozen evaluation and report MRR@10, pooled Recall@100, and query-level latency.
+
+**Current E1 status:** implementation and synthetic regression tests exist; no complete official PubMed baseline import or performance benchmark is claimed.
+
+## E2 — retrieval engine decision
+- [ ] Compare candidate engines on the same corpus and frozen evaluation.
+- [ ] Include operational cost, reproducibility, dependency footprint, and failure behavior.
+- [ ] Select an engine only after publishing measured results.
+
+## Reusable retrieval adapters
+- [x] Add staged MeSH descriptor ingestion and exact preferred-term/synonym expansion.
+- [x] Add local-only Sentence Transformers embedding adapter.
+- [x] Add bounded local-only Cross-Encoder reranking adapter.
+- [x] Add exact cosine search through optional FAISS CPU bindings.
+- [ ] Verify model/package licenses and immutable artifact hashes for the selected model set.
+- [ ] Execute optional vector adapter tests with the native dependency in CI.
+- [ ] Benchmark lexical, hybrid, semantic and reranked retrieval on the frozen corpus.
+- [ ] Compare quality, index size, memory, latency and CPU/GPU cost.
+
+## MCP and external tool integration
+- [x] Add bounded metadata-only search of the official MCP registry.
+- [x] Filter registry results to active latest versions and preserve execution-disabled status.
+- [ ] Review candidate server source, package provenance, license and transitive dependencies.
+- [ ] Verify artifact hashes, SBOM and signatures.
+- [ ] Design and test isolated container execution, resource limits and explicit tool allowlists.
+- [ ] Add schema-validated, bounded and audited tool invocation only after all approval gates pass.
+
+## Later research
+- [ ] Controlled lexical improvements and failure analysis.
+- [ ] PMC full-text ingestion and evidence-conflict analysis as a later milestone.
+- [ ] Biomedical entity linking and terminology expansion beyond exact MeSH synonyms.
+- [ ] Hybrid retrieval fusion and candidate-pool tuning, only after E0 freeze.
+
+## Non-goals until separately approved
+- Clinical decision support.
+- Treating passage matching as proof of scientific support.
+- Unmeasured claims of full-PubMed scale or production readiness.
+- Automatic installation or execution of discovered MCP servers.

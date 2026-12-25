@@ -1,0 +1,144 @@
+"""MeSH XML ingestion and deterministic exact-term expansion."""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import sqlite3
+import xml.etree.ElementTree as ET
+from collections.abc import Iterator
+from pathlib import Path
+from typing import BinaryIO
+
+
+def _open(path: Path) -> BinaryIO:
+    return gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
+
+
+def _value(node: ET.Element | None) -> str:
+    return " ".join("".join(node.itertext()).split()) if node is not None else ""
+
+
+def iter_descriptors(path: str | Path) -> Iterator[dict[str, object]]:
+    """Stream descriptor records from an NLM MeSH XML snapshot."""
+    source = Path(path)
+    stack: list[ET.Element] = []
+    with _open(source) as stream:
+        for event, element in ET.iterparse(stream, events=("start", "end")):
+            if event == "start":
+                stack.append(element)
+                continue
+            if element.tag == "DescriptorRecord":
+                ui = _value(element.find("DescriptorUI"))
+                preferred = _value(element.find("DescriptorName/String"))
+                terms = sorted({
+                    _value(term.find("String"))
+                    for term in element.findall(".//ConceptList/Concept/TermList/Term")
+                    if _value(term.find("String"))
+                } | ({preferred} if preferred else set()))
+                trees = sorted({
+                    _value(node) for node in element.findall(".//TreeNumberList/TreeNumber")
+                    if _value(node)
+                })
+                if ui and preferred:
+                    payload = json.dumps(
+                        [ui, preferred, terms, trees], ensure_ascii=False, separators=(",", ":")
+                    ).encode()
+                    yield {
+                        "ui": ui,
+                        "preferred": preferred,
+                        "terms": terms,
+                        "tree_numbers": trees,
+                        "sha256": hashlib.sha256(payload).hexdigest(),
+                    }
+                if len(stack) > 1:
+                    stack[-2].remove(element)
+                element.clear()
+            stack.pop()
+
+
+def initialize_mesh_database(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS mesh_terms (
+            descriptor_ui TEXT NOT NULL,
+            term TEXT NOT NULL,
+            is_preferred INTEGER NOT NULL,
+            tree_numbers_json TEXT NOT NULL,
+            record_sha256 TEXT NOT NULL,
+            PRIMARY KEY(descriptor_ui, term)
+        )"""
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS mesh_terms_normalized ON mesh_terms(lower(term))"
+    )
+
+
+def ingest_mesh(path: str | Path, database: str | Path) -> dict[str, int]:
+    """Import a staged MeSH descriptor XML file; no network access is performed."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    db = Path(database)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db)
+    records = terms = 0
+    try:
+        with connection:
+            initialize_mesh_database(connection)
+            for record in iter_descriptors(source):
+                records += 1
+                for term in record["terms"]:
+                    connection.execute(
+                        """INSERT INTO mesh_terms VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(descriptor_ui, term) DO UPDATE SET
+                        is_preferred=excluded.is_preferred,
+                        tree_numbers_json=excluded.tree_numbers_json,
+                        record_sha256=excluded.record_sha256""",
+                        (
+                            record["ui"], term, int(term == record["preferred"]),
+                            json.dumps(record["tree_numbers"]), record["sha256"],
+                        ),
+                    )
+                    terms += 1
+            if records == 0:
+                raise ValueError(f"No MeSH DescriptorRecord entries found in {source}")
+    finally:
+        connection.close()
+    return {"descriptors": records, "terms": terms}
+
+
+def expand_mesh_query(database: str | Path, query: str) -> str:
+    """Expand an exact MeSH term to its preferred term and recorded synonyms.
+
+    This is deterministic lexical expansion, not semantic inference or clinical
+    synonym validation. The original query remains in the returned FTS5 expression.
+    """
+    cleaned = query.strip()
+    if not cleaned:
+        raise ValueError("query must not be empty")
+    connection = sqlite3.connect(database)
+    try:
+        rows = connection.execute(
+            """SELECT DISTINCT term FROM mesh_terms
+            WHERE lower(term)=lower(?) ORDER BY lower(term), term""",
+            (cleaned,),
+        ).fetchall()
+        if not rows:
+            return query
+        ui_rows = connection.execute(
+            "SELECT DISTINCT descriptor_ui FROM mesh_terms WHERE lower(term)=lower(?)",
+            (cleaned,),
+        ).fetchall()
+        identifiers = [row[0] for row in ui_rows]
+        placeholders = ",".join("?" for _ in identifiers)
+        expanded = connection.execute(
+            f"""SELECT DISTINCT term FROM mesh_terms
+            WHERE descriptor_ui IN ({placeholders}) ORDER BY lower(term), term""",
+            identifiers,
+        ).fetchall()
+        values = list(dict.fromkeys([cleaned, *(row[0] for row in expanded)]))
+        if len(values) == 1:
+            return query
+        return "(" + " OR ".join('"' + value.replace('"', '""') + '"' for value in values) + ")"
+    finally:
+        connection.close()
