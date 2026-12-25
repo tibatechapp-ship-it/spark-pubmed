@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 
 def _dependencies():
@@ -25,7 +25,7 @@ class FaissCosineIndex:
         self._identifiers = identifiers
 
     @classmethod
-    def build(cls, vectors, identifiers: Sequence[str]) -> "FaissCosineIndex":
+    def build(cls, vectors, identifiers: Sequence[str]) -> FaissCosineIndex:
         faiss, np = _dependencies()
         matrix = np.asarray(vectors, dtype="float32")
         ids = [str(value) for value in identifiers]
