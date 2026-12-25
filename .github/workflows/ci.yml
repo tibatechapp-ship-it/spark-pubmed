@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "chore/**", "feat/**", "fix/**", "research/**"]
+  pull_request:
+    branches: ["main", "chore/**", "feat/**", "research/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Upgrade packaging and lint tools
+        run: python -m pip install --upgrade pip build ruff==0.17.4
+      - name: Install package
+        run: python -m pip install --no-deps -e .
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Lint Python sources
+        run: ruff check src tests
+      - name: Compile package
+        run: python -m compileall -q src tests
+      - name: Build source and wheel distributions
+        run: python -m build
+
+  optional-vector:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install FAISS adapter extras
+        run: python -m pip install -e ".[vector]"
+      - name: Test FAISS adapter
+        run: python -m unittest discover -s tests -p test_vector_optional.py -v
+
+  optional-mcp-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+      - name: Install MCP SDK extras
+        run: python -m pip install -e ".[mcp]"
+      - name: Test in-process MCP SDK client/server
+        run: python -m unittest discover -s tests -p test_mcp_sdk_optional.py -v
+
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build image without publishing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: spark-retrieval:ci
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Verify container CLI without network
+        run: docker run --rm --network none spark-retrieval:ci --help

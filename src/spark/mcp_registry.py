@@ -10,11 +10,19 @@ from urllib.error import URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
+from spark.config import load_settings
+
 REGISTRY_BASE = "https://registry.modelcontextprotocol.io"
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
-def _fetch_json(url: str, *, timeout: float = 10.0) -> dict[str, Any]:
+def _fetch_json(
+    url: str,
+    *,
+    timeout: float = 10.0,
+    max_response_bytes: int = MAX_RESPONSE_BYTES,
+    trusted_host: str = "registry.modelcontextprotocol.io",
+) -> dict[str, Any]:
     request = Request(
         url,
         headers={
@@ -25,14 +33,15 @@ def _fetch_json(url: str, *, timeout: float = 10.0) -> dict[str, Any]:
     try:
         with urlopen(request, timeout=timeout) as response:
             final_url = urlparse(response.geturl())
-            trusted_host = final_url.hostname == "registry.modelcontextprotocol.io"
-            if final_url.scheme != "https" or not trusted_host:
+            if final_url.scheme != "https" or final_url.hostname != trusted_host:
                 raise ValueError("Registry redirected outside the trusted HTTPS origin")
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            raw = response.read(max_response_bytes + 1)
     except URLError as exc:
         raise RuntimeError(f"MCP registry request failed: {exc}") from exc
-    if len(raw) > MAX_RESPONSE_BYTES:
-        raise ValueError("MCP registry response exceeded the 2 MiB safety limit")
+    if len(raw) > max_response_bytes:
+        raise ValueError(
+            f"MCP registry response exceeded the {max_response_bytes} byte safety limit"
+        )
     payload = json.loads(raw)
     if not isinstance(payload, dict):
         raise ValueError("MCP registry response must be a JSON object")
@@ -44,9 +53,16 @@ def search_servers(
     *,
     limit: int = 25,
     max_pages: int = 2,
-    timeout: float = 10.0,
+    timeout: float | None = None,
 ) -> list[dict[str, Any]]:
-    """Search active latest-version server metadata; never execute a result."""
+    """Search active latest-version server metadata; never execute a result.
+
+    Registry origin, response cap and timeout come from the runtime settings
+    and may be overridden through SPARK_* environment variables.
+    """
+    settings = load_settings()
+    effective_timeout = settings.mcp_timeout_seconds if timeout is None else timeout
+    trusted_host = urlparse(settings.mcp_registry_base).hostname
     term = query.strip()
     if len(term) < 3:
         raise ValueError("MCP registry search requires at least 3 characters")
@@ -67,8 +83,10 @@ def search_servers(
         if cursor:
             params["cursor"] = cursor
         payload = _fetch_json(
-            f"{REGISTRY_BASE}/v0.1/servers?{urlencode(params)}",
-            timeout=timeout,
+            f"{settings.mcp_registry_base}/v0.1/servers?{urlencode(params)}",
+            timeout=effective_timeout,
+            max_response_bytes=settings.mcp_max_response_bytes,
+            trusted_host=trusted_host,
         )
         servers = payload.get("servers")
         metadata = payload.get("metadata")

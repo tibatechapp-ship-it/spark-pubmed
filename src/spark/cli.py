@@ -1,16 +1,27 @@
-"""Command-line interface for SPARK."""
+"""Command-line interface for SPARK.
+
+Exit-code contract: 0 on success (including the bare help path), 1 when a
+command fails. Failures print a single JSON error object to stderr instead of
+a raw traceback, so automation can parse the outcome.
+"""
 from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Any
 
 from spark import __version__
+from spark.config import Settings, load_settings
+from spark.evaluation import evaluate_run
 from spark.ingest import ingest_file
 from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
-from spark.run_capsule import create_capsule, verify_capsule
 from spark.retrieval import search
+from spark.run_capsule import create_capsule, verify_capsule
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,12 +37,19 @@ def build_parser() -> argparse.ArgumentParser:
     lookup = commands.add_parser("search", help="search the local lexical index")
     lookup.add_argument("query")
     lookup.add_argument("--db", required=True)
-    lookup.add_argument("--limit", type=int, default=100)
+    lookup.add_argument("--limit", type=int, default=None)
     lookup.add_argument(
         "--mesh-expand",
         action="store_true",
         help="expand an exact MeSH preferred term or synonym from the local MeSH index",
     )
+    evaluate = commands.add_parser(
+        "evaluate", help="evaluate frozen rankings against adjudicated judgments"
+    )
+    evaluate.add_argument("--rankings", required=True)
+    evaluate.add_argument("--judgments", required=True)
+    evaluate.add_argument("--mrr-cutoff", type=int, default=10)
+    evaluate.add_argument("--recall-cutoff", type=int, default=100)
     registry = commands.add_parser(
         "mcp-search", help="search MCP server metadata without installing or executing servers"
     )
@@ -56,32 +74,53 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
-    args = build_parser().parse_args()
+def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "ingest":
-        result = ingest_file(args.xml_file, args.db)
-    elif args.command == "mesh-ingest":
-        result = ingest_mesh(args.xml_file, args.db)
-    elif args.command == "search":
-        result = search(args.db, args.query, args.limit, mesh_expand=args.mesh_expand)
-    elif args.command == "mcp-search":
-        result = search_servers(args.query, limit=args.limit, max_pages=args.pages)
-    elif args.command == "capsule":
+        return ingest_file(args.xml_file, args.db)
+    if args.command == "mesh-ingest":
+        return ingest_mesh(args.xml_file, args.db)
+    if args.command == "search":
+        limit = args.limit if args.limit is not None else settings.default_search_limit
+        return search(args.db, args.query, limit, mesh_expand=args.mesh_expand)
+    if args.command == "evaluate":
+        rankings = json.loads(Path(args.rankings).read_text(encoding="utf-8"))
+        judgments = json.loads(Path(args.judgments).read_text(encoding="utf-8"))
+        return evaluate_run(
+            rankings,
+            judgments,
+            mrr_cutoff=args.mrr_cutoff,
+            recall_cutoff=args.recall_cutoff,
+        )
+    if args.command == "mcp-search":
+        return search_servers(args.query, limit=args.limit, max_pages=args.pages)
+    if args.command == "capsule":
         if args.capsule_command == "create":
             try:
                 config = json.loads(args.config_json)
             except json.JSONDecodeError as exc:
                 raise ValueError("--config-json must contain valid JSON") from exc
-            result = create_capsule(
+            return create_capsule(
                 args.output, inputs=args.input, artifacts=args.artifact, config=config,
                 evaluation_id=args.evaluation_id, code_revision=args.revision,
             )
-        else:
-            result = verify_capsule(args.manifest)
-    elif args.command == "verify-evidence":
-        result = verify_evidence(args.db, args.pmid, args.quote)
-    else:
-        build_parser().print_help()
+        return verify_capsule(args.manifest)
+    if args.command == "verify-evidence":
+        return verify_evidence(args.db, args.pmid, args.quote)
+    build_parser().print_help()
+    return None
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    try:
+        result = _dispatch(args, load_settings())
+    except (ValueError, TypeError, RuntimeError, OSError, sqlite3.Error) as exc:
+        print(
+            json.dumps({"error": str(exc), "command": args.command}, ensure_ascii=False),
+            file=sys.stderr,
+        )
+        return 1
+    if result is None:
         return 0
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

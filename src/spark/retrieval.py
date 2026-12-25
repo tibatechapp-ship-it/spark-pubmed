@@ -4,6 +4,23 @@ from __future__ import annotations
 import math
 import sqlite3
 
+from spark.config import load_settings
+
+
+def build_fts_query(user_query: str) -> str:
+    """Convert free text into a safe FTS5 expression.
+
+    Every whitespace-separated token is wrapped in double quotes with internal
+    quotes escaped, so user input cannot inject FTS5 operators, column filters
+    or unbalanced syntax that crashes MATCH. Tokens are joined by spaces, which
+    FTS5 treats as an implicit AND. Operator syntax is deliberately not exposed
+    through this entry point; MeSH expansion builds its own quoted OR expression.
+    """
+    tokens = user_query.split()
+    if not tokens:
+        raise ValueError("query must not be empty")
+    return " ".join('"' + token.replace('"', '""') + '"' for token in tokens)
+
 
 def search(
     database: str,
@@ -12,11 +29,17 @@ def search(
     *,
     mesh_expand: bool = False,
 ) -> list[dict[str, object]]:
-    """Search FTS5 and optionally expand an exact MeSH preferred term/synonym."""
+    """Search FTS5 and optionally expand an exact MeSH preferred term/synonym.
+
+    User text is never passed to MATCH raw: it is converted into a quoted
+    expression by :func:`build_fts_query`, so malformed or hostile input can
+    neither crash SQLite nor change query semantics.
+    """
+    settings = load_settings()
     if not query.strip():
         raise ValueError("query must not be empty")
-    if not 1 <= limit <= 1000:
-        raise ValueError("limit must be between 1 and 1000")
+    if not 1 <= limit <= settings.max_search_limit:
+        raise ValueError(f"limit must be between 1 and {settings.max_search_limit}")
     if mesh_expand:
         from spark.mesh import expand_mesh_query
 
@@ -26,7 +49,9 @@ def search(
             ).fetchone()
         if exists is None:
             raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
-        query = expand_mesh_query(database, query)
+        expression = expand_mesh_query(database, query)
+    else:
+        expression = build_fts_query(query)
     connection = sqlite3.connect(database)
     connection.row_factory = sqlite3.Row
     try:
@@ -34,9 +59,11 @@ def search(
             """SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
             FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid
             WHERE docs_fts MATCH ? ORDER BY score LIMIT ?""",
-            (query, limit),
+            (expression, limit),
         ).fetchall()
         return [dict(row) for row in rows]
+    except sqlite3.OperationalError as exc:
+        raise ValueError(f"invalid search expression: {exc}") from exc
     finally:
         connection.close()
 
