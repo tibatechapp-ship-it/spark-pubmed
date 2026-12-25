@@ -16,7 +16,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 COPY --from=builder /wheelhouse /wheelhouse
-RUN --network=none python -m pip install --no-index --find-links=/wheelhouse spark-pubmed \
+RUN --network=none python -m pip install --no-index --find-links=/wheelhouse spark-retrieval \
     && rm -rf /wheelhouse \
     && useradd --create-home --uid 10001 spark
 USER 10001:10001
