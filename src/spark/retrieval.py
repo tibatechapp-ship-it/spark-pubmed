@@ -68,3 +68,50 @@ def reciprocal_rank_fusion(
             seen.add(identifier)
             scores[identifier] = scores.get(identifier, 0.0) + weight / (k + rank)
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+
+def explain_fusion(
+    channels: dict[str, list[str]],
+    *,
+    k: int = 60,
+    weights: dict[str, float] | None = None,
+) -> list[dict[str, object]]:
+    """Return an auditable RRF ranking with per-channel rank and score contribution.
+
+    This is a diagnostic view of the same weighted RRF equation, not a new
+    relevance model. Duplicate identifiers count only at their first channel rank.
+    """
+    if not isinstance(k, int) or isinstance(k, bool) or k < 1:
+        raise ValueError("k must be a positive integer")
+    if not channels or any(not isinstance(name, str) or not name.strip() for name in channels):
+        raise ValueError("channels must have non-empty names")
+    effective_weights = weights or {name: 1.0 for name in channels}
+    if set(effective_weights) != set(channels):
+        raise ValueError("weights must name every channel exactly once")
+    if any(
+        not math.isfinite(weight) or weight < 0
+        for weight in effective_weights.values()
+    ):
+        raise ValueError("weights must be finite and non-negative")
+
+    trace: dict[str, dict[str, object]] = {}
+    for channel, ranking in channels.items():
+        seen: set[str] = set()
+        weight = effective_weights[channel]
+        for rank, identifier in enumerate(ranking, start=1):
+            if not isinstance(identifier, str) or not identifier.strip():
+                raise ValueError("ranking identifiers must be non-empty strings")
+            if identifier in seen:
+                continue
+            seen.add(identifier)
+            contribution = weight / (k + rank)
+            item = trace.setdefault(
+                identifier,
+                {"pmid": identifier, "score": 0.0, "channels": {}},
+            )
+            item["score"] = float(item["score"]) + contribution
+            item["channels"][channel] = {
+                "rank": rank,
+                "weight": weight,
+                "contribution": contribution,
+            }
+    return sorted(trace.values(), key=lambda item: (-float(item["score"]), str(item["pmid"])))
