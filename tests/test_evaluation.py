@@ -42,6 +42,12 @@ class TestEvaluationMetrics(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate PMIDs"):
             evaluate_run({"q1": ["r1", "r1"]}, {"q1": {"r1": "R"}})
 
+    def test_non_string_and_whitespace_pmids_are_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "invalid PMIDs"):
+            evaluate_run({"q1": [None]}, {"q1": {"r1": "R"}})  # type: ignore[list-item]
+        with self.assertRaisesRegex(ValueError, "invalid PMIDs"):
+            evaluate_run({"q1": ["r1"]}, {"q1": {" r1 ": "R"}})
+
     def test_cutoffs_must_be_positive(self) -> None:
         with self.assertRaisesRegex(ValueError, "cutoffs must be positive"):
             evaluate_run({"q1": ["r1"]}, {"q1": {"r1": "R"}}, mrr_cutoff=0)
