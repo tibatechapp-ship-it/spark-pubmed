@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+
+# Local data and indexes — never commit bulk scientific corpora
+data/
+datasets/
+corpus/
+indexes/
+*.xml
+*.xml.gz
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+
+# Local outputs and secrets
+out/
+reports/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
