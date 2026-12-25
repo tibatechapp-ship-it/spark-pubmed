@@ -6,6 +6,7 @@ import json
 
 from spark import __version__
 from spark.ingest import ingest_file
+from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
 from spark.retrieval import search
@@ -30,6 +31,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="expand an exact MeSH preferred term or synonym from the local MeSH index",
     )
+    registry = commands.add_parser(
+        "mcp-search", help="search MCP server metadata without installing or executing servers"
+    )
+    registry.add_argument("query")
+    registry.add_argument("--limit", type=int, default=25)
+    registry.add_argument("--pages", type=int, default=2)
     evidence = commands.add_parser("verify-evidence", help="verify an exact quote in an abstract")
     evidence.add_argument("pmid")
     evidence.add_argument("--quote", required=True)
@@ -45,6 +52,8 @@ def main() -> int:
         result = ingest_mesh(args.xml_file, args.db)
     elif args.command == "search":
         result = search(args.db, args.query, args.limit, mesh_expand=args.mesh_expand)
+    elif args.command == "mcp-search":
+        result = search_servers(args.query, limit=args.limit, max_pages=args.pages)
     elif args.command == "verify-evidence":
         result = verify_evidence(args.db, args.pmid, args.quote)
     else:
