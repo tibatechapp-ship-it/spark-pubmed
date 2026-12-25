@@ -90,7 +90,10 @@ def explain_fusion(
     if set(effective_weights) != set(channels):
         raise ValueError("weights must name every channel exactly once")
     if any(
-        isinstance(weight, bool) or not math.isfinite(weight) or weight < 0
+        isinstance(weight, bool)
+        or not isinstance(weight, (int, float))
+        or not math.isfinite(weight)
+        or weight < 0
         for weight in effective_weights.values()
     ):
         raise ValueError("weights must be finite and non-negative")
