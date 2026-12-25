@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import sys
 from datetime import datetime, timezone
@@ -30,12 +31,13 @@ def _canonical(value: Any) -> bytes:
 
 def _file_entry(value: str | Path, role: str, base: Path) -> dict[str, Any]:
     path = Path(value)
-    resolved = path if path.is_absolute() else (Path.cwd() / path)
+    resolved = (path if path.is_absolute() else (Path.cwd() / path)).resolve()
     if not resolved.is_file():
         raise FileNotFoundError(f"{role} file does not exist: {path}")
     try:
-        portable_path = resolved.relative_to(base.resolve()).as_posix()
+        portable_path = Path(os.path.relpath(resolved, base.resolve())).as_posix()
     except ValueError:
+        # Different filesystem roots (for example, separate Windows drives).
         portable_path = str(resolved)
     return {
         "path": portable_path,
