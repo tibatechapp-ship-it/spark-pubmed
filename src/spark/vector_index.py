@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 
 def _dependencies():
@@ -80,7 +80,7 @@ class FaissCosineIndex:
         )
 
     @classmethod
-    def load(cls, index_path: str | Path) -> "FaissCosineIndex":
+    def load(cls, index_path: str | Path) -> FaissCosineIndex:
         faiss, _ = _dependencies()
         target = Path(index_path)
         ids_path = target.with_suffix(target.suffix + ".ids.json")
