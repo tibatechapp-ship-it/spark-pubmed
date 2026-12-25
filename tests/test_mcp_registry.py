@@ -60,6 +60,16 @@ class TestMcpRegistry(unittest.TestCase):
         with patch("spark.mcp_registry._fetch_json", return_value=payload):
             self.assertEqual(search_servers("biomedical"), [])
 
+    def test_cursor_pagination_is_bounded_and_opaque(self) -> None:
+        second = {"servers": [], "metadata": {"nextCursor": None}}
+        with patch(
+            "spark.mcp_registry._fetch_json",
+            side_effect=[{**ACTIVE, "metadata": {"nextCursor": "opaque-cursor"}}, second],
+        ) as fetch:
+            search_servers("biomedical", max_pages=2)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertIn("cursor=opaque-cursor", fetch.call_args_list[1].args[0])
+
 
 if __name__ == "__main__":
     unittest.main()
