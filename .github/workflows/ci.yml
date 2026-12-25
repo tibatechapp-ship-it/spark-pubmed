@@ -34,3 +34,23 @@ jobs:
         run: python -m compileall -q src tests
       - name: Build source and wheel distributions
         run: python -m build
+
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Build image without publishing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: spark-pubmed:ci
+      - name: Verify container CLI
+        run: docker run --rm --network none spark-pubmed:ci --help
