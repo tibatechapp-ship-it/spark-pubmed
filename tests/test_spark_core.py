@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gzip
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,7 +29,23 @@ class TestPythonCore(unittest.TestCase):
             self.assertEqual(results[0]["pmid"], "123")
             evidence = verify_evidence(str(database), "123", "medical treatment")
             self.assertTrue(evidence["quote_found"])
+            self.assertTrue(evidence["record_integrity_valid"])
             self.assertEqual(evidence["start_offset"], 18)
+
+    def test_tampered_record_fails_integrity_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, database = root / "source.xml", root / "index.db"
+            source.write_bytes(XML)
+            ingest_file(source, database)
+            with sqlite3.connect(database) as connection:
+                connection.execute(
+                    "UPDATE docs SET abstract=? WHERE pmid='123'",
+                    ("tampered text with medical treatment",),
+                )
+            evidence = verify_evidence(database, "123", "medical treatment")
+            self.assertTrue(evidence["quote_found"])
+            self.assertFalse(evidence["record_integrity_valid"])
 
     def test_duplicate_pmid_updates_document_and_fts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
