@@ -6,8 +6,8 @@ import hashlib
 import json
 import sqlite3
 import xml.etree.ElementTree as ET
-from pathlib import Path
 from collections.abc import Iterator
+from pathlib import Path
 from typing import BinaryIO
 
 
