@@ -11,9 +11,22 @@ requires-python = ">=3.12"
 license = { text = "License not yet selected" }
 authors = [{ name = "SPARK contributors" }]
 dependencies = []
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+]
 
 [project.optional-dependencies]
 mcp = ["mcp[cli]==2.4.1"]
+semantic = ["sentence-transformers==6.3.0; python_version < '3.15'"]
+vector = ["faiss-cpu==1.16.1; python_version < '3.15'"]
+retrieval = [
+  "sentence-transformers==6.3.0; python_version < '3.15'",
+  "faiss-cpu==1.16.1; python_version < '3.15'",
+]
 
 [project.scripts]
 spark = "spark.cli:main"
