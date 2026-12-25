@@ -30,13 +30,23 @@ def evaluate_run(
     recalls: list[float] = []
 
     for query_id in sorted(rankings):
-        ranked = [str(pmid) for pmid in rankings[query_id]]
-        if any(not pmid for pmid in ranked) or len(ranked) != len(set(ranked)):
-            raise ValueError(f"ranking for {query_id!r} contains empty or duplicate PMIDs")
+        ranked = list(rankings[query_id])
+        if any(
+            not isinstance(pmid, str) or not pmid or pmid != pmid.strip()
+            for pmid in ranked
+        ):
+            raise ValueError(f"ranking for {query_id!r} contains invalid PMIDs")
+        if len(ranked) != len(set(ranked)):
+            raise ValueError(f"ranking for {query_id!r} contains duplicate PMIDs")
 
         qrels = judgments[query_id]
         if not qrels:
             raise ValueError(f"query {query_id!r} has no adjudicated pool")
+        if any(
+            not isinstance(pmid, str) or not pmid or pmid != pmid.strip()
+            for pmid in qrels
+        ):
+            raise ValueError(f"judgments for {query_id!r} contain invalid PMIDs")
         invalid = {label for label in qrels.values() if label not in {"R", "N", "U"}}
         if invalid:
             raise ValueError(f"query {query_id!r} has invalid labels: {sorted(invalid)}")
