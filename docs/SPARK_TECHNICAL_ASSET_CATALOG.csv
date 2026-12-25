@@ -1,0 +1,55 @@
+asset_id,SPARK_capability,technology,role,source_class,license_or_access,offline_readiness,scale_risk,reuse_status,verification_required
+DATA-001,SPARK-Ingest,PubMed Baseline XML,annual source snapshot,official data,source terms,stage locally,large archives,preferred source,checksum DTD counts
+DATA-002,SPARK-Ingest,PubMed Update XML,daily new revised deleted records,official data,source terms,stage locally,ordered replay,preferred source,update idempotency
+DATA-003,SPARK-Ingest,PubMed DTD,XML contract,official standard,source documentation,local copy,version drift,required control,DTD release match
+DATA-004,SPARK-Ingest,MD5 plus SHA-256,download and artifact integrity,standard,algorithm specification,offline,hash throughput,required control,source checksum and internal digest
+DATA-005,SPARK-Ingest,E-utilities,record retrieval and linking,official API,API usage policy,not runtime dependency,rate limits and egress,acquisition only,offline separation
+DATA-006,SPARK-Ingest,Entrez Direct,CLI access to Entrez,software,verify package license,stage binaries,external acquisition,optional acquisition,version and license
+DATA-007,SPARK-Parse,lxml,streaming XML parser,library,BSD-style license verify exact version,local wheel,parser memory,preferred candidate,fixtures and malformed XML
+DATA-008,SPARK-Parse,ElementTree iterparse,standard library XML parser,library,Python license,local runtime,parser feature coverage,reference candidate,fixture parity
+DATA-009,SPARK-Parse,Biopython Bio.Entrez,Entrez XML parsing,library,Biopython license,local wheel,dependency footprint,alternative candidate,record coverage
+DATA-010,SPARK-Normalize,gzip,compressed source reader,standard library,Python license,local runtime,stream truncation,required capability,corrupt archive tests
+DATA-011,SPARK-Normalize,Unicode NFC NFKC,text normalization,standard,Unicode terms,offline,offset preservation,required capability,normalization regression
+DATA-012,SPARK-Normalize,PMID PMCID DOI mapping,identifier crosswalk,official metadata,service/data terms,cache required,identifier ambiguity,required capability,conflict and missing IDs
+DATA-013,SPARK-Normalize,MeSH XML,medical descriptors and qualifiers,official terminology,MeSH terms,local snapshot,annual version alignment,preferred terminology,DTD and descriptor tests
+DATA-014,SPARK-Normalize,MeSH RDF,concept graph and relations,official terminology,MeSH terms,local snapshot,graph traversal,preferred terminology,release and offline tests
+DATA-015,SPARK-Normalize,UMLS Metathesaurus,concept synonyms and mappings,licensed terminology,individual UTS license,local licensed subset,large footprint,conditional candidate,license and source vocabulary audit
+LEX-001,SPARK-Lexical,BM25,lexical ranking,algorithm,implementation license applies,offline,small corpus IDF edge cases,required baseline,formula and scale tests
+LEX-002,SPARK-Lexical,TF-IDF,diagnostic ranking,algorithm,implementation license applies,offline,baseline only,reference baseline,metric comparison
+LEX-003,SPARK-Lexical,Inverted Index,term postings index,algorithm,implementation license applies,offline,index size and updates,required capability,index integrity
+LEX-004,SPARK-Lexical,Apache Lucene,lexical engine,library,Apache-2.0,stage JVM artifacts,JVM footprint,benchmark candidate,offline build and benchmark
+LEX-005,SPARK-Lexical,Tantivy,Rust lexical engine,library,MIT verify version,stage wheels/native artifacts,binding and update semantics,benchmark candidate,offline build and benchmark
+LEX-006,SPARK-Lexical,SQLite FTS5,embedded full-text search,library,SQLite terms,local runtime,tokenizer and write concurrency,baseline candidate,FTS5 availability and benchmark
+LEX-007,SPARK-Lexical,Pyserini Anserini,IR benchmark integration,library,Apache-2.0 inspect dependencies,stage Python Java artifacts,dependency breadth,benchmark candidate,minimal profile and benchmark
+LEX-008,SPARK-Lexical,Elasticsearch-compatible search,service-based lexical engine,software,version-specific license,container required,service memory,comparison candidate,license and offline image
+SEM-001,SPARK-Semantic,MedCPT Query Encoder,query embedding,model,public-domain model card,stage weights and tokenizer,model memory,optional candidate,revision hash offline load
+SEM-002,SPARK-Semantic,MedCPT Article Encoder,document embedding,model,public-domain model card,stage weights and tokenizer,corpus encoding cost,optional candidate,revision hash batch throughput
+SEM-003,SPARK-Rerank,MedCPT Cross-Encoder,query-document reranking,model,public-domain model card,stage weights and tokenizer,per-candidate latency,optional candidate,revision hash resource benchmark
+SEM-004,SPARK-Semantic,PubMedBERT,biomedical encoder backbone,model,model-specific card,stage weights,model footprint,alternative candidate,license and task benchmark
+SEM-005,SPARK-Semantic,BioBERT,biomedical language model,model,model-specific card,stage weights,model footprint,alternative candidate,license and task benchmark
+VEC-001,SPARK-Vector,FAISS Flat,exact vector baseline,library,MIT verify version,stage native library,RAM linear in vectors,reference candidate,exact recall and memory
+VEC-002,SPARK-Vector,HNSW,approximate graph index,algorithm,implementation license applies,offline,high memory and delete limits,benchmark candidate,recall latency update tests
+VEC-003,SPARK-Vector,IVF-Flat,clustered vector index,algorithm,implementation license applies,offline,training and probe tuning,benchmark candidate,recall and build time
+VEC-004,SPARK-Vector,IVF-PQ,compressed vector index,algorithm,implementation license applies,offline,quantization loss and training,benchmark candidate,quality storage ratio
+VEC-005,SPARK-Vector,Memory-mapped vectors,disk-backed vector access,method,implementation license applies,offline,random IO,optimization candidate,working-set and latency tests
+RANK-001,SPARK-Fusion,Reciprocal Rank Fusion,rank-list fusion,algorithm,algorithm reference,offline,rank constant sensitivity,benchmark candidate,frozen query comparison
+RANK-002,SPARK-Fusion,Weighted RRF,weighted rank fusion,algorithm,implementation license applies,offline,weight overfit,benchmark candidate,development-only tuning
+RANK-003,SPARK-Rerank,Cross-Encoder,second-stage reranking,model architecture,model-specific license,stage weights,high compute per pair,optional candidate,quality per millisecond
+RANK-004,SPARK-Fusion,MMR,result diversification,algorithm,implementation license applies,offline,relevance-diversity tradeoff,optional candidate,nDCG and diversity tests
+EVID-001,SPARK-Evidence,Source provenance,record lineage,SPARK-native design,SPARK-owned,offline,metadata volume,required design,round-trip traceability
+EVID-002,SPARK-Evidence,Evidence span offsets,source passage verification,SPARK-native design,SPARK-owned,offline,normalization offset drift,required design,exact containment tests
+EVID-003,SPARK-Evidence,SHA-256,artifact integrity,standard,algorithm specification,offline,hash cost,required control,tamper tests
+EVAL-001,SPARK-Evaluate,MRR@10,first relevant rank,metric,metric definition,offline,judged-query denominator,required metric,unit and fixture tests
+EVAL-002,SPARK-Evaluate,Recall@100,judged relevant coverage,metric,metric definition,offline,pooled judgments incomplete,required metric,report judged pool limits
+EVAL-003,SPARK-Evaluate,nDCG@10,graded ranking quality,metric,metric definition,offline,grade policy,required metric,judgment consistency
+EVAL-004,SPARK-Evaluate,P50 P95 Max latency,query runtime,metric,measurement protocol,offline,hardware and cold start,required metric,repeat controlled runs
+STORE-001,SPARK-Store,SQLite,relational embedded storage,library,public domain verify build,offline,concurrency and file size,baseline candidate,corruption and backup
+STORE-002,SPARK-Store,Parquet,columnar corpus snapshots,format,format specification,offline,schema evolution,optional candidate,read throughput
+STORE-003,SPARK-Store,JSONL,prediction and interchange format,format,format specification,offline,schema and encoding,required interface,strict schema validation
+STORE-004,SPARK-Store,Apache Arrow,columnar interchange,library,Apache-2.0,offline,version compatibility,optional candidate,interop benchmark
+STORE-005,SPARK-Store,DuckDB,analytical query engine,library,MIT,offline,not transactional serving DB,profiling candidate,corpus profiling
+RUNTIME-001,SPARK-Runtime,Docker OCI,isolated runtime packaging,standard,version-specific terms,prebuilt image,base image availability,required mechanism,network-disabled end-to-end test
+RUNTIME-002,SPARK-Runtime,SPDX CycloneDX,software bill of materials,standard,standard terms,offline,transitive dependency inventory,required control,SBOM generation and validation
+RUNTIME-003,SPARK-Runtime,Dependency pinning,immutable dependency graph,method,applicable licenses,offline,platform wheel availability,required control,lockfile and hash validation
+RUNTIME-004,SPARK-Runtime,Network isolation,zero-egress execution,security control,Docker runtime/build controls,offline,hidden network fallbacks,required control,deny network and exercise full workflow
+RUNTIME-005,SPARK-Runtime,Reproducible build provenance,build traceability,standard,OCI provenance,offline,toolchain variance,required control,repeat build comparison
