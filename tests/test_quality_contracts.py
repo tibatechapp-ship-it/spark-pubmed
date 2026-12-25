@@ -50,7 +50,12 @@ class TestSparkIngestionContracts(unittest.TestCase):
 
     def test_duplicate_identifier_inside_one_feed_is_last_record_wins(self) -> None:
         updated = ARTICLE.replace(b"cardiac care", b"oncology care")
-        feed = b'<?xml version="1.0"?><PubmedArticleSet>' + ARTICLE + updated + b"</PubmedArticleSet>"
+        feed = (
+            b'<?xml version="1.0"?><PubmedArticleSet>'
+            + ARTICLE
+            + updated
+            + b"</PubmedArticleSet>"
+        )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, database = root / "updates.xml", root / "spark.db"
@@ -64,7 +69,7 @@ class TestSparkIngestionContracts(unittest.TestCase):
     def test_evidence_offsets_are_unicode_code_point_offsets(self) -> None:
         unicode_article = ARTICLE.replace(
             b"Patients received beta-blocker therapy.",
-            "Patients received β-blocker therapy.".encode("utf-8"),
+            "Patients received β-blocker therapy.".encode(),
         )
         feed = b'<?xml version="1.0"?><PubmedArticleSet>' + unicode_article + b"</PubmedArticleSet>"
         with tempfile.TemporaryDirectory() as directory:
