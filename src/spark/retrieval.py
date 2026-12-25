@@ -1,6 +1,7 @@
 """Python-native lexical retrieval and rank fusion."""
 from __future__ import annotations
 
+import math
 import sqlite3
 
 
@@ -43,15 +44,27 @@ def search(
 def reciprocal_rank_fusion(
     rankings: list[list[str]], *, k: int = 60, weights: list[float] | None = None
 ) -> list[tuple[str, float]]:
-    """Fuse ranked identifier lists using weighted reciprocal-rank fusion."""
-    if k < 1:
-        raise ValueError("k must be positive")
+    """Fuse ranked identifier lists with weighted reciprocal-rank fusion.
+
+    Repeated identifiers in one input ranking contribute only at their first
+    position. This prevents duplicate rows from artificially amplifying a source.
+    """
+    if not isinstance(k, int) or isinstance(k, bool) or k < 1:
+        raise ValueError("k must be a positive integer")
     if weights is None:
         weights = [1.0] * len(rankings)
-    if len(weights) != len(rankings) or any(weight < 0 for weight in weights):
-        raise ValueError("weights must be non-negative and match rankings")
+    if len(weights) != len(rankings) or any(
+        not math.isfinite(weight) or weight < 0 for weight in weights
+    ):
+        raise ValueError("weights must be finite, non-negative and match rankings")
     scores: dict[str, float] = {}
     for ranking, weight in zip(rankings, weights, strict=True):
+        seen: set[str] = set()
         for rank, identifier in enumerate(ranking, start=1):
+            if not isinstance(identifier, str) or not identifier.strip():
+                raise ValueError("ranking identifiers must be non-empty strings")
+            if identifier in seen:
+                continue
+            seen.add(identifier)
             scores[identifier] = scores.get(identifier, 0.0) + weight / (k + rank)
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
