@@ -1,11 +1,11 @@
-name: spark-pubmed
+name: spark-retrieval
 
 services:
   spark:
     build:
       context: .
       dockerfile: Dockerfile
-    image: spark-pubmed:local
+    image: spark-retrieval:local
     read_only: true
     init: true
     cap_drop:
