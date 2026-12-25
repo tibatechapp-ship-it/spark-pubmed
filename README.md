@@ -48,7 +48,7 @@ The current optional semantic/vector wheel declarations support Python through 3
 
 ```bash
 spark ingest path/to/pubmed.xml.gz --db out/spark.db
-spark mesh-ingest path/to/desc2027.xml --db out/spark.db
+spark mesh-ingest path/to/desc.xml --db out/spark.db
 spark search "heart failure" --db out/spark.db --limit 100
 spark search "Heart Diseases" --db out/spark.db --mesh-expand
 spark verify-evidence 123 --quote "exact source text" --db out/spark.db
