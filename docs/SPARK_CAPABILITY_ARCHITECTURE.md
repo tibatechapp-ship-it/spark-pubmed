@@ -17,7 +17,7 @@ SPARK is organized around capabilities, not imported project identities. Each ca
 | **SPARK Recall** | Candidate retrieval from lexical and semantic channels | `spark.retrieval`, `spark.semantic` | Lexical implemented; semantic adapter available |
 | **SPARK Concepts** | Medical vocabulary ingestion and controlled query expansion | `spark.mesh` | Staged MeSH path implemented; release-scale validation pending |
 | **SPARK Vector** | Dense-vector persistence and nearest-neighbor retrieval | `spark.vector_index` | Optional FAISS adapter |
-| **SPARK Fusion** | Merge ranked candidate lists | `spark.retrieval` | Weighted RRF implemented |
+| **SPARK Fusion** | Merge ranked candidate lists with inspectable per-channel contributions | `spark.retrieval` | Weighted RRF and explainable trace implemented |
 | **SPARK Rerank** | Bounded candidate re-scoring | `spark.rerank` | Optional Cross-Encoder adapter |
 | **SPARK Evidence** | Record identity, source integrity and exact evidence offsets | `spark.provenance` | Implemented baseline; claim support is not inferred |
 | **SPARK Capsule** | Content-addressed experiment manifest and tamper verification | `spark.run_capsule` | Implemented; CI verification pending |
