@@ -25,7 +25,8 @@ def _fetch_json(url: str, *, timeout: float = 10.0) -> dict[str, Any]:
     try:
         with urlopen(request, timeout=timeout) as response:
             final_url = urlparse(response.geturl())
-            if final_url.scheme != "https" or final_url.hostname != "registry.modelcontextprotocol.io":
+            trusted_host = final_url.hostname == "registry.modelcontextprotocol.io"
+            if final_url.scheme != "https" or not trusted_host:
                 raise ValueError("Registry redirected outside the trusted HTTPS origin")
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except URLError as exc:
