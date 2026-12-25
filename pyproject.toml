@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spark-retrieval"
+version = "0.1.0.dev0"
+description = "SPARK Scientific Retrieval and Evidence Engine"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "SPARK contributors" }]
+dependencies = []
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp[cli]==2.4.1"]
+semantic = ["sentence-transformers==6.3.0; python_version < '3.15'"]
+vector = ["faiss-cpu==1.16.1; python_version < '3.15'"]
+retrieval = [
+  "sentence-transformers==6.3.0; python_version < '3.15'",
+  "faiss-cpu==1.16.1; python_version < '3.15'",
+]
+
+[project.scripts]
+spark = "spark.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

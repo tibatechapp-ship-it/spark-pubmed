@@ -1,0 +1,21 @@
+name: spark-retrieval
+
+services:
+  spark:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: spark-retrieval:local
+    read_only: true
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    network_mode: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    volumes:
+      - ./data:/data:ro
+      - ./out:/out:rw
+    command: ["--help"]

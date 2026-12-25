@@ -1,75 +1,97 @@
-# SPARK — Scientific Literature Retrieval
+# SPARK — Scientific Retrieval & Evidence Engine
 
-SPARK is a reproducible research-software project for locating scientific literature and preserving traceable links between a research question, retrieved records, and source evidence.
+**SPARK turns biomedical literature into traceable, reproducible search results.**
 
-The long-term direction is a literature-understanding and evidence-comparison platform. The first deliverable is deliberately narrower: **reliable retrieval of a requested PubMed record and verification of its provenance**.
+SPARK is a Python-first research retrieval engine. It ingests source records, indexes them, retrieves candidates through replaceable search channels, combines rankings, and preserves the exact provenance needed to inspect every result.
 
-> Current status: repository foundation. No retrieval benchmark, production readiness, or scientific-validity claim is made by this README.
+> **Current delivery:** Python core and optional capability adapters. The evaluation benchmark is not frozen; full-corpus performance and scientific validity are not claimed.
 
-## Current scope
+## The SPARK system
 
-### In scope for the first milestone
-- Import and parse a defined PubMed baseline input.
-- Normalize bibliographic metadata while preserving source identifiers.
-- Retrieve candidate records for a query.
-- Evaluate retrieval against a separately prepared, frozen question set.
-- Preserve record-level provenance so results can be traced back to source records.
-- Report failures and limitations rather than silently returning unsupported results.
+| Capability | What it does | Current state |
+|---|---|---|
+| **SPARK Intake** | Streaming PubMed XML/GZIP ingestion | Implemented baseline |
+| **SPARK Index** | SQLite document storage and FTS5 indexing | Implemented baseline |
+| **SPARK Recall** | Lexical BM25 retrieval | Implemented baseline |
+| **SPARK Concepts** | Staged MeSH ingestion and exact-term expansion | Implemented; release-scale validation pending |
+| **SPARK Vector** | Dense-vector search | Optional FAISS adapter |
+| **SPARK Fusion** | Weighted Reciprocal Rank Fusion with per-channel rank/score trace | Implemented |
+| **SPARK Rerank** | Bounded Cross-Encoder reranking | Optional local adapter |
+| **SPARK Evidence** | SHA-256 integrity and exact abstract quote offsets | Implemented baseline |
+| **SPARK Capsule** | Experiment manifest covering source, model, config and code revision | Implemented; CI verification pending |
+| **SPARK Bridge** | MCP registry metadata discovery | Metadata-only; no server installation or execution |
+| **SPARK Evaluate** | Independent relevance and resource evaluation | Protocol drafted; E0 not frozen |
+| **SPARK Runtime** | Reproducible offline container execution | Smoke-tested; full workload proof pending |
 
-### Explicitly out of scope for the first milestone
-- Clinical recommendations or diagnosis.
-- Claims that a retrieved passage scientifically supports an answer.
-- Full-text PMC ingestion and evidence-conflict analysis.
-- Embeddings, learned rerankers, or advanced semantic retrieval before a measured baseline.
-- Automated scientific conclusions.
+See [SPARK Capability Architecture](docs/SPARK_CAPABILITY_ARCHITECTURE.md) for boundaries, delivery states and acceptance gates.
 
-## Principles
+## Python interface
 
-1. **Measure before optimizing.** Establish a reproducible baseline before selecting an index engine or adding semantic models.
-2. **Separate retrieval from evidence validity.** Finding a record or matching a passage does not prove that it supports a scientific claim.
-3. **Preserve provenance.** Keep stable identifiers and source metadata with every indexed record and evaluation result.
-4. **Make failures visible.** Empty, malformed, incomplete, or ambiguous records must not become silent successes.
-5. **Reproducibility first.** Record input identity, checksums, configuration, software version, and evaluation methodology.
-6. **Minimize data in Git.** Do not commit bulk PubMed/PMC datasets, credentials, private data, generated indexes, or benchmark outputs unless explicitly approved.
+- Distribution: `spark-retrieval`
+- Import namespace: `spark`
+- Command: `spark`
+- Core support: Python 3.12–3.15
+- Core dependencies: Python standard library; optional capabilities are installed explicitly.
 
-## Planned stages
+```bash
+python -m pip install -e .
+python -m pip install -e '.[mcp]'
+python -m pip install -e '.[semantic]'
+python -m pip install -e '.[vector]'
+python -m pip install -e '.[retrieval]'
+```
 
-Stages are ordered by evidence gates, not calendar dates.
+### Core workflow
 
-- **Foundation:** repository rules, package layout, tests, and CI.
-- **E0 — independent evaluation:** freeze a question set and relevance judgments; define metrics and evaluation protocol before tuning retrieval.
-- **E1 — reproducible PubMed baseline:** ingest a documented baseline file and measure indexing and retrieval costs.
-- **E2 — retrieval engine decision:** compare candidate engines on the same corpus and evaluation set; choose only from measured results.
-- **E3 — retrieval quality:** analyze failure classes and improve lexical retrieval with controlled experiments.
-- **Later research:** MeSH, semantic retrieval, PMC full text, and evidence-conflict analysis only after earlier gates are passed.
+```bash
+spark ingest path/to/pubmed.xml.gz --db out/spark.db
+spark mesh-ingest path/to/desc.xml --db out/spark.db
+spark search "heart failure" --db out/spark.db --limit 100
+spark search "Heart Diseases" --db out/spark.db --mesh-expand
+spark verify-evidence 123 --quote "exact source text" --db out/spark.db
+spark mcp-search "biomedical"
+```
 
-## Evaluation expectations
+MeSH data must be staged from an official release with its matching DTD. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server.
 
-The initial evaluation protocol should report at least:
-- MRR@10 and Recall@100, with denominator and relevance-judgment coverage stated.
-- Query-level results, including failures and unjudged cases.
-- Indexing time, peak memory, and index size where measurable.
-- Worst-case query latency as well as aggregate latency.
-- Exact corpus identity and checksum, configuration, and software revision.
+## Reuse philosophy
 
-Metrics must not be presented without their evaluation-set definition. A result on a small sample must not be generalized to the full PubMed collection.
+SPARK does not rebuild mature engines. It integrates established parsers, lexical indexes, biomedical encoders, vector search and ranking methods through Python adapters. Each optional component must pass version, license, offline, security, resource and quality gates before it can become part of a supported profile.
 
-## Repository map
+All SPARK-owned executable logic, orchestration, tests and adapters are Python. Third-party engines may use other languages internally; they remain pinned dependencies behind Python interfaces. Declarative formats such as TOML, YAML, JSON, XML and Dockerfiles are not application implementation languages.
 
-The initial repository foundation is being introduced through a reviewed pull request. The package layout and implementation details will be documented as they become real; this README does not imply that unimplemented components exist.
+## Reproducibility and safety
 
-## Development
+- Preserve source release identity, checksums and stable identifiers.
+- Keep source records separate from derived indexes and model artifacts.
+- Make empty, malformed or partial imports visible.
+- Load local model files only; do not enable remote custom code.
+- Treat MCP registry entries and tool descriptions as untrusted data.
+- Do not infer scientific claim support from ranking, matching text or citation identity.
 
-Development instructions will be added with the package scaffold. Until then, do not assume an installation command or CLI interface.
+## Evaluation status
 
-## Data and source attribution
+E0 defines independent query authoring, dual relevance judgments, adjudication, pooled evaluation and metric denominator rules. Templates are not a populated benchmark. No retrieval-quality claim is valid until E0 is completed and frozen.
 
-PubMed records are provided by the U.S. National Library of Medicine (NLM). Follow the applicable NLM data-use guidance and source terms. SPARK is an independent project and is not an NLM product or endorsement.
+## Reproducible experiment capsules
 
-## Safety and limitations
+Create a content-addressed record of the exact source and model artifacts used by a run:
 
-SPARK is a research and information-retrieval tool, not a medical device or substitute for professional judgment. Retrieval rank, textual overlap, and citation provenance are not proof of clinical or scientific validity.
+```bash
+spark capsule create --input data/pubmed.xml.gz --artifact models/encoder.bin --config-json '{"channel":"lexical","top_k":100}' --evaluation-id E0-v1 --revision GIT_SHA --output out/run.capsule.json
+spark capsule verify out/run.capsule.json
+```
 
-## Contributing and security
+The verifier checks the capsule digest and every referenced file. A capsule is an integrity record, not a digital signature. See [SPARK Run Capsule](docs/SPARK_RUN_CAPSULE.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) once the repository foundation PR is available. Report suspected vulnerabilities privately rather than publishing exploit details in an issue.
+## Docker
+
+Build with `docker build -t spark-retrieval:local .`. The runtime is designed for non-root, read-only and no-network operation. Stage source data under `./data` and outputs under `./out`. Full-corpus offline execution remains a release gate.
+
+## Source data and attribution
+
+PubMed and MeSH are provided by the U.S. National Library of Medicine. Follow current source-data policies and article-level reuse licenses. SPARK is independent and is not an NLM product or endorsement.
+
+## Project license
+
+The project license remains pending owner selection. No redistribution permission should be inferred until a license is added.
