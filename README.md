@@ -1,50 +1,46 @@
-# SPARK — Scientific Literature Retrieval
+# SPARK — Scientific Retrieval & Evidence Engine
 
-SPARK is a reproducible research-software project for locating scientific literature and preserving traceable links between a research question, retrieved records, and source evidence.
+**SPARK turns biomedical literature into traceable, reproducible search results.**
 
-The first deliverable is reliable PubMed record ingestion, lexical retrieval, and source provenance. Semantic retrieval, MeSH expansion, reranking, vector indexing and MCP discovery are optional, explicit Python adapters.
+SPARK is a Python-first research retrieval engine. It ingests source records, indexes them, retrieves candidates through replaceable search channels, combines rankings, and preserves the exact provenance needed to inspect every result.
 
-> Current status: Python core and optional adapter implementations. No frozen retrieval benchmark, production-readiness, or scientific-validity claim is made.
+> **Current delivery:** Python core and optional capability adapters. The evaluation benchmark is not frozen; full-corpus performance and scientific validity are not claimed.
 
-## Current capabilities
+## The SPARK system
 
-- Streaming PubMed XML and gzip ingestion into SQLite/FTS5.
-- BM25 lexical retrieval and weighted Reciprocal Rank Fusion.
-- SHA-256 source integrity helpers and exact abstract quote offsets.
-- Staged MeSH XML ingestion and exact-term synonym expansion.
-- Local-only Sentence Transformers embedding and Cross-Encoder reranking adapters.
-- Exact cosine vector search through optional FAISS CPU bindings.
-- Metadata-only search of the official MCP registry; no server is installed or executed.
+| Capability | What it does | Current state |
+|---|---|---|
+| **SPARK Intake** | Streaming PubMed XML/GZIP ingestion | Implemented baseline |
+| **SPARK Index** | SQLite document storage and FTS5 indexing | Implemented baseline |
+| **SPARK Recall** | Lexical BM25 retrieval | Implemented baseline |
+| **SPARK Concepts** | Staged MeSH ingestion and exact-term expansion | Implemented; release-scale validation pending |
+| **SPARK Vector** | Dense-vector search | Optional FAISS adapter |
+| **SPARK Fusion** | Weighted Reciprocal Rank Fusion | Implemented |
+| **SPARK Rerank** | Bounded Cross-Encoder reranking | Optional local adapter |
+| **SPARK Evidence** | SHA-256 integrity and exact abstract quote offsets | Implemented baseline |
+| **SPARK Bridge** | MCP registry metadata discovery | Metadata-only; no server installation or execution |
+| **SPARK Evaluate** | Independent relevance and resource evaluation | Protocol drafted; E0 not frozen |
+| **SPARK Runtime** | Reproducible offline container execution | Smoke-tested; full workload proof pending |
 
-## Principles
+See [SPARK Capability Architecture](docs/SPARK_CAPABILITY_ARCHITECTURE.md) for boundaries, delivery states and acceptance gates.
 
-1. Measure before optimizing.
-2. Separate retrieval from evidence validity.
-3. Preserve stable identifiers and source provenance.
-4. Make malformed, incomplete, ambiguous and empty inputs visible.
-5. Reproduce runs from source identity, checksums, configuration and software revision.
-6. Do not commit bulk biomedical datasets, credentials, private data, indexes or benchmark outputs without approval.
+## Python interface
 
-## Development
-
-The distribution is `spark-retrieval`, import namespace `spark`, and CLI `spark`. Core Python support is 3.12–3.15. Install the minimal package with:
+- Distribution: `spark-retrieval`
+- Import namespace: `spark`
+- Command: `spark`
+- Core support: Python 3.12–3.15
+- Core dependencies: Python standard library; optional capabilities are installed explicitly.
 
 ```bash
 python -m pip install -e .
-```
-
-Optional extras:
-
-```bash
 python -m pip install -e '.[mcp]'
 python -m pip install -e '.[semantic]'
 python -m pip install -e '.[vector]'
 python -m pip install -e '.[retrieval]'
 ```
 
-The current optional semantic/vector wheel declarations support Python through 3.14; their extras are marked not to install on Python 3.15. Core CI still tests Python 3.15.
-
-### Core commands
+### Core workflow
 
 ```bash
 spark ingest path/to/pubmed.xml.gz --db out/spark.db
@@ -55,28 +51,35 @@ spark verify-evidence 123 --quote "exact source text" --db out/spark.db
 spark mcp-search "biomedical"
 ```
 
-MeSH input must be staged from an official release and matched to its production-year DTD. MCP search is metadata-only and does not grant permission to acquire or execute a server.
+MeSH data must be staged from an official release with its matching DTD. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server.
 
-### Local model adapters
+## Reuse philosophy
 
-Stage model files before use. Model loading disables network access and remote custom code. Use the semantic, vector and reranking adapters only after recording model revision, license, artifact hash, hardware and resource limits.
+SPARK does not rebuild mature engines. It integrates established parsers, lexical indexes, biomedical encoders, vector search and ranking methods through Python adapters. Each optional component must pass version, license, offline, security, resource and quality gates before it can become part of a supported profile.
 
-### Docker
+All SPARK-owned executable logic, orchestration, tests and adapters are Python. Third-party engines may use other languages internally; they remain pinned dependencies behind Python interfaces. Declarative formats such as TOML, YAML, JSON, XML and Dockerfiles are not application implementation languages.
 
-Build with `docker build -t spark-retrieval:local .`. The runtime is designed for offline operation, read-only root, non-root execution, dropped Linux capabilities and no network. Stage corpus data under `./data` and outputs under `./out`.
+## Reproducibility and safety
 
-## Evaluation
+- Preserve source release identity, checksums and stable identifiers.
+- Keep source records separate from derived indexes and model artifacts.
+- Make empty, malformed or partial imports visible.
+- Load local model files only; do not enable remote custom code.
+- Treat MCP registry entries and tool descriptions as untrusted data.
+- Do not infer scientific claim support from ranking, matching text or citation identity.
 
-E0 defines independent query authoring, dual relevance judgments, adjudication, pooled candidate evaluation and metric denominator rules. The templates are not a populated benchmark; E0 remains unfrozen until its acceptance checklist is complete.
+## Evaluation status
 
-## Safety and limitations
+E0 defines independent query authoring, dual relevance judgments, adjudication, pooled evaluation and metric denominator rules. Templates are not a populated benchmark. No retrieval-quality claim is valid until E0 is completed and frozen.
 
-SPARK is a research and information-retrieval tool, not a medical device or substitute for professional judgment. Retrieval rank, textual overlap and citation provenance are not proof of clinical or scientific validity.
+## Docker
 
-## Data and source attribution
+Build with `docker build -t spark-retrieval:local .`. The runtime is designed for non-root, read-only and no-network operation. Stage source data under `./data` and outputs under `./out`. Full-corpus offline execution remains a release gate.
 
-PubMed and MeSH data are provided by the U.S. National Library of Medicine. Follow the applicable data-use and article-level license terms. SPARK is independent and is not an NLM product or endorsement.
+## Source data and attribution
 
-## License
+PubMed and MeSH are provided by the U.S. National Library of Medicine. Follow current source-data policies and article-level reuse licenses. SPARK is independent and is not an NLM product or endorsement.
 
-The project license is intentionally pending project-owner selection. No redistribution rights should be inferred from this repository until a license is added.
+## Project license
+
+The project license remains pending owner selection. No redistribution permission should be inferred until a license is added.
