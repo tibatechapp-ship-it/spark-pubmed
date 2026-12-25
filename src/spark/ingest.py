@@ -7,7 +7,8 @@ import json
 import sqlite3
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import BinaryIO, Iterator
+from collections.abc import Iterator
+from typing import BinaryIO
 
 
 def _open_xml(path: Path) -> BinaryIO:
