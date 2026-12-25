@@ -20,6 +20,7 @@ SPARK is organized around capabilities, not imported project identities. Each ca
 | **SPARK Fusion** | Merge ranked candidate lists | `spark.retrieval` | Weighted RRF implemented |
 | **SPARK Rerank** | Bounded candidate re-scoring | `spark.rerank` | Optional Cross-Encoder adapter |
 | **SPARK Evidence** | Record identity, source integrity and exact evidence offsets | `spark.provenance` | Implemented baseline; claim support is not inferred |
+| **SPARK Capsule** | Content-addressed experiment manifest and tamper verification | `spark.run_capsule` | Implemented; CI verification pending |
 | **SPARK Bridge** | Discover and later connect approved MCP capabilities | `spark.mcp_registry` | Metadata discovery only; no acquisition or execution |
 | **SPARK Evaluate** | Independent relevance and resource measurement | E0 protocol and evaluation tooling | Protocol drafted; benchmark not frozen |
 | **SPARK Runtime** | Reproducible, offline and constrained execution | Python CLI + OCI runtime | Container smoke tests pass; full workload proof pending |
@@ -54,6 +55,6 @@ SPARK is organized around capabilities, not imported project identities. Each ca
 | Evidence integrity | Exact source span, offsets, PMID mapping and tamper detection |
 | MCP safety | Metadata-only default, reviewed immutable artifacts, sandbox adversarial tests |
 | Offline runtime | Full container workflow with network disabled and resource limits |
-| Reproducibility | Pinned dependencies, model/data hashes, run manifest and repeatable outputs |
+| Reproducibility | Pinned dependencies, model/data hashes, verified Run Capsule and repeatable outputs |
 
 This architecture names the product experience. It does not upgrade an adapter or a drafted gate into a completed capability.
