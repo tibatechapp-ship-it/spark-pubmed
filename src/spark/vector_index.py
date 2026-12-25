@@ -45,7 +45,7 @@ class FaissCosineIndex:
         return cls(index, ids)
 
     def search(self, query_vector, *, limit: int = 10) -> list[tuple[str, float]]:
-        faiss, np = _dependencies()
+        _, np = _dependencies()
         query = np.asarray(query_vector, dtype="float32")
         if query.ndim == 1:
             query = query.reshape(1, -1)
@@ -58,6 +58,7 @@ class FaissCosineIndex:
         if np.linalg.norm(query) == 0:
             raise ValueError("zero query vector cannot be cosine-normalized")
         query = query.copy()
+        faiss, _ = _dependencies()
         faiss.normalize_L2(query)
         scores, positions = self._index.search(query, limit)
         return [
