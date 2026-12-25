@@ -28,6 +28,20 @@ class TestRunCapsule(unittest.TestCase):
             self.assertTrue(verify_capsule(manifest)["valid"])
             self.assertEqual(verify_capsule(manifest)["verified_files"], 2)
 
+    def test_capsule_uses_relative_paths_for_sibling_data_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            output = root / "out"
+            data.mkdir()
+            output.mkdir()
+            source = data / "corpus.xml.gz"
+            source.write_bytes(b"corpus")
+            manifest = output / "run.capsule.json"
+            capsule = create_capsule(manifest, inputs=[source])
+            self.assertEqual(capsule["sources"][0]["path"], "../data/corpus.xml.gz")
+            self.assertTrue(verify_capsule(manifest)["valid"])
+
     def test_source_tampering_is_detected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
