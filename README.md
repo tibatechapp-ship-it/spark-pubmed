@@ -54,6 +54,10 @@ The initial evaluation protocol should report at least:
 
 Metrics must not be presented without their evaluation-set definition. A result on a small sample must not be generalized to the full PubMed collection.
 
+## Technical asset inventory
+
+The technology-only inventory, machine-readable catalog, source references, reuse dispositions, and verification gates are maintained in [docs/TECHNICAL_ASSETS.md](docs/TECHNICAL_ASSETS.md). The inventory does not select an engine or authorize dependency adoption.
+
 ## Repository map
 
 The initial repository foundation is being introduced through a reviewed pull request. The package layout and implementation details will be documented as they become real; this README does not imply that unimplemented components exist.
