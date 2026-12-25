@@ -30,6 +30,32 @@ class TestPythonCore(unittest.TestCase):
             self.assertTrue(evidence["quote_found"])
             self.assertEqual(evidence["start_offset"], 18)
 
+    def test_duplicate_pmid_updates_document_and_fts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "index.db"
+            first = root / "first.xml"
+            second = root / "second.xml"
+            first.write_bytes(XML)
+            second.write_bytes(XML.replace(b"Heart failure", b"Updated oncology"))
+            ingest_file(first, database)
+            ingest_file(second, database)
+            self.assertEqual(search(str(database), "oncology")[0]["pmid"], "123")
+            self.assertEqual(search(str(database), "heart failure"), [])
+
+    def test_empty_pubmed_set_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, database = root / "empty.xml", root / "index.db"
+            source.write_text("<PubmedArticleSet/>", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "No PubMedArticle"):
+                ingest_file(source, database)
+
+    def test_missing_input_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(FileNotFoundError):
+                ingest_file(Path(directory) / "missing.xml", Path(directory) / "index.db")
+
     def test_rrf_is_deterministic(self) -> None:
         result = reciprocal_rank_fusion([["A", "B"], ["B", "C"]])
         self.assertEqual(result[0][0], "B")
