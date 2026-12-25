@@ -4,7 +4,7 @@ SPARK is a reproducible research-software project for locating scientific litera
 
 The long-term direction is a literature-understanding and evidence-comparison platform. The first deliverable is deliberately narrower: **reliable retrieval of a requested PubMed record and verification of its provenance**.
 
-> Current status: repository foundation. No retrieval benchmark, production readiness, or scientific-validity claim is made by this README.
+> Current status: Python core implementation. No retrieval benchmark, production readiness, or scientific-validity claim is made by this README.
 
 ## Current scope
 
@@ -60,15 +60,24 @@ The technology-only inventory, machine-readable catalog, source references, reus
 
 ## Repository map
 
-The initial repository foundation is being introduced through a reviewed pull request. The package layout and implementation details will be documented as they become real; this README does not imply that unimplemented components exist.
+The initial repository foundation is being introduced through a reviewed pull request. The Python package is `spark`. Streaming ingestion, local lexical retrieval, rank fusion, and evidence-span verification are implemented as an initial runnable core. Dense retrieval, model inference, and full claim-support validation remain separate research gates.
 
 ## Development
 
-Use Python 3.15 as the development default; CI checks Python 3.12–3.15. Install with `python -m pip install -e .`. Optional MCP client/server tooling is installed with `python -m pip install -e '.[mcp]'`; it is excluded from the minimal runtime by default.
+Use Python 3.15 as the development default; CI checks Python 3.12–3.15. The distribution is `spark-retrieval` and the import namespace is `spark`. Install with `python -m pip install -e .`. Optional MCP client/server tooling is installed with `python -m pip install -e '.[mcp]'`; it is excluded from the minimal runtime by default.
+
+### Python core commands
+
+```bash
+python -m spark.cli --help
+spark ingest path/to/pubmed.xml.gz --db out/spark.db
+spark search "heart failure" --db out/spark.db --limit 100
+spark verify-evidence 123 --quote "exact source text" --db out/spark.db
+```
 
 ### Docker
 
-Build with `docker build -t spark-pubmed:local .`. Run the isolated offline service with `docker compose up --build`. The runtime has no network, a read-only root filesystem, no Linux capabilities and a non-root user. Stage corpus data under `./data` and outputs under `./out`.
+Build with `docker build -t spark-retrieval:local .`. Run the isolated offline service with `docker compose up --build`. The runtime has no network, a read-only root filesystem, no Linux capabilities and a non-root user. Stage corpus data under `./data` and outputs under `./out`.
 
 ### MCP integration
 
