@@ -15,6 +15,7 @@
 | STDIO | Local server transport | Launch only pinned reviewed package inside sandbox |
 | Streamable HTTP | Remote/local endpoint transport | Disabled in offline evaluation; TLS/OAuth/egress controls |
 | OCI/Docker | Stage/run server packages | Pin digest; verify provenance, SBOM and license |
+| Docker MCP CLI/catalog tooling | Operator discovery and management of containerized MCP servers | Optional operator tooling only; inspect catalog source, server manifest, digest and sandbox flags; never grant blanket trust |
 | JSON Schema | Validate tool arguments/results | Strict schemas, bounded payloads |
 | Audit/provenance | Record invocations | Hash inputs/outputs and record server digest |
 
@@ -46,7 +47,7 @@ Never execute a registry result directly. Never install `latest` or unpinned pac
 - Python 3.12–3.15 in CI; 3.15 development default.
 - Optional SDK: `mcp[cli]==2.4.1`; SDK v2 requires Python 3.11+.
 - Protocol baseline: 2026-07-28; test older protocol versions only if SPARK explicitly supports them.
-- Docker Engine/Compose are host prerequisites, not Python package dependencies.
+- Docker Engine/Compose are host prerequisites, not Python package dependencies. The current Engine 29 release line includes 29.10.2 (2026-12-10); Docker Desktop release notes list Compose 5.7.0 and Docker MCP CLI 0.44.3. Confirm the latest patch for the host OS before installation.
 
 ## Commands
 
