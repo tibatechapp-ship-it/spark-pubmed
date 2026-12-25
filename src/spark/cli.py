@@ -6,6 +6,7 @@ import json
 
 from spark import __version__
 from spark.ingest import ingest_file
+from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
 from spark.retrieval import search
 
@@ -17,10 +18,18 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("ingest", help="stream PubMed XML into a local SQLite index")
     ingest.add_argument("xml_file")
     ingest.add_argument("--db", required=True)
+    mesh = commands.add_parser("mesh-ingest", help="import a staged MeSH XML descriptor file")
+    mesh.add_argument("xml_file")
+    mesh.add_argument("--db", required=True)
     lookup = commands.add_parser("search", help="search the local lexical index")
     lookup.add_argument("query")
     lookup.add_argument("--db", required=True)
     lookup.add_argument("--limit", type=int, default=100)
+    lookup.add_argument(
+        "--mesh-expand",
+        action="store_true",
+        help="expand an exact MeSH preferred term or synonym from the local MeSH index",
+    )
     evidence = commands.add_parser("verify-evidence", help="verify an exact quote in an abstract")
     evidence.add_argument("pmid")
     evidence.add_argument("--quote", required=True)
@@ -32,8 +41,10 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.command == "ingest":
         result = ingest_file(args.xml_file, args.db)
+    elif args.command == "mesh-ingest":
+        result = ingest_mesh(args.xml_file, args.db)
     elif args.command == "search":
-        result = search(args.db, args.query, args.limit)
+        result = search(args.db, args.query, args.limit, mesh_expand=args.mesh_expand)
     elif args.command == "verify-evidence":
         result = verify_evidence(args.db, args.pmid, args.quote)
     else:
