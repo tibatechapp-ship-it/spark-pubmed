@@ -64,7 +64,15 @@ The initial repository foundation is being introduced through a reviewed pull re
 
 ## Development
 
-Development instructions will be added with the package scaffold. Until then, do not assume an installation command or CLI interface.
+Use Python 3.15 as the development default; CI checks Python 3.12–3.15. Install with `python -m pip install -e .`. Optional MCP client/server tooling is installed with `python -m pip install -e '.[mcp]'`; it is excluded from the minimal runtime by default.
+
+### Docker
+
+Build with `docker build -t spark-pubmed:local .`. Run the isolated offline service with `docker compose up --build`. The runtime has no network, a read-only root filesystem, no Linux capabilities and a non-root user. Stage corpus data under `./data` and outputs under `./out`.
+
+### MCP integration
+
+Registry discovery retrieves metadata only; it does not approve or execute a server. Review [MCP acquisition and security controls](docs/MCP_INTEGRATION_AND_ACQUISITION.md) before adding any connector.
 
 ## Data and source attribution
 
