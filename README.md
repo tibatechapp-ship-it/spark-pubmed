@@ -18,6 +18,7 @@ SPARK is a Python-first research retrieval engine. It ingests source records, in
 | **SPARK Fusion** | Weighted Reciprocal Rank Fusion | Implemented |
 | **SPARK Rerank** | Bounded Cross-Encoder reranking | Optional local adapter |
 | **SPARK Evidence** | SHA-256 integrity and exact abstract quote offsets | Implemented baseline |
+| **SPARK Capsule** | Experiment manifest covering source, model, config and code revision | Implemented; CI verification pending |
 | **SPARK Bridge** | MCP registry metadata discovery | Metadata-only; no server installation or execution |
 | **SPARK Evaluate** | Independent relevance and resource evaluation | Protocol drafted; E0 not frozen |
 | **SPARK Runtime** | Reproducible offline container execution | Smoke-tested; full workload proof pending |
@@ -71,6 +72,17 @@ All SPARK-owned executable logic, orchestration, tests and adapters are Python. 
 ## Evaluation status
 
 E0 defines independent query authoring, dual relevance judgments, adjudication, pooled evaluation and metric denominator rules. Templates are not a populated benchmark. No retrieval-quality claim is valid until E0 is completed and frozen.
+
+## Reproducible experiment capsules
+
+Create a content-addressed record of the exact source and model artifacts used by a run:
+
+```bash
+spark capsule create --input data/pubmed.xml.gz --artifact models/encoder.bin --config-json '{"channel":"lexical","top_k":100}' --evaluation-id E0-v1 --revision GIT_SHA --output out/run.capsule.json
+spark capsule verify out/run.capsule.json
+```
+
+The verifier checks the capsule digest and every referenced file. A capsule is an integrity record, not a digital signature. See [SPARK Run Capsule](docs/SPARK_RUN_CAPSULE.md).
 
 ## Docker
 
