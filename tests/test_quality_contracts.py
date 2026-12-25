@@ -6,6 +6,7 @@ import math
 import sqlite3
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from spark.ingest import ingest_file
@@ -27,7 +28,7 @@ class TestSparkIngestionContracts(unittest.TestCase):
             root = Path(directory)
             source, database = root / "partial.xml", root / "spark.db"
             source.write_bytes(PUBMED.replace(b"</PubmedArticleSet>", b"<truncated>"))
-            with self.assertRaises(Exception):
+            with self.assertRaises(ET.ParseError):
                 ingest_file(source, database)
             with sqlite3.connect(database) as connection:
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0], 0)
