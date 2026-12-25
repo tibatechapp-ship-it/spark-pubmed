@@ -12,6 +12,9 @@ license = { text = "License not yet selected" }
 authors = [{ name = "SPARK contributors" }]
 dependencies = []
 
+[project.optional-dependencies]
+mcp = ["mcp[cli]==2.4.1"]
+
 [project.scripts]
 spark = "spark_pubmed.cli:main"
 
