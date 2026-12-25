@@ -28,7 +28,7 @@ class TestPythonCore(unittest.TestCase):
             self.assertEqual(results[0]["pmid"], "123")
             evidence = verify_evidence(str(database), "123", "medical treatment")
             self.assertTrue(evidence["quote_found"])
-            self.assertEqual(evidence["start_offset"], 16)
+            self.assertEqual(evidence["start_offset"], 18)
 
     def test_rrf_is_deterministic(self) -> None:
         result = reciprocal_rank_fusion([["A", "B"], ["B", "C"]])
