@@ -98,6 +98,8 @@ def verify_capsule(manifest: str | Path) -> dict[str, Any]:
     issues: list[dict[str, str]] = []
     if not isinstance(expected, str) or expected != actual:
         issues.append({"kind": "manifest", "path": str(path), "status": "hash_mismatch"})
+
+    verified_files = 0
     for group in ("sources", "artifacts"):
         entries = payload.get(group)
         if not isinstance(entries, list):
@@ -117,22 +119,12 @@ def verify_capsule(manifest: str | Path) -> dict[str, Any]:
                 status = "hash_mismatch"
             else:
                 status = "verified"
+                verified_files += 1
             if status != "verified":
                 issues.append({"kind": group, "path": entry["path"], "status": status})
     return {
         "valid": not issues,
         "capsule_sha256": expected,
-        "verified_files": sum(
-            1 for group in ("sources", "artifacts")
-            for entry in payload.get(group, [])
-            if isinstance(entry, dict)
-            and isinstance(entry.get("path"), str)
-            and (Path(entry["path"]) if Path(entry["path"]).is_absolute()
-                 else path.parent / entry["path"]).is_file()
-            and (Path(entry["path"]) if Path(entry["path"]).is_absolute()
-                 else path.parent / entry["path"]).stat().st_size == entry.get("size_bytes")
-            and _sha256(Path(entry["path"]) if Path(entry["path"]).is_absolute()
-                        else path.parent / entry["path"]) == entry.get("sha256")
-        ),
+        "verified_files": verified_files,
         "issues": issues,
     }
