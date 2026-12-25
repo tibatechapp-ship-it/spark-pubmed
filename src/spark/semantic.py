@@ -1,8 +1,8 @@
 """Local-only biomedical embedding adapter (optional dependency)."""
 from __future__ import annotations
 
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 
 
 def encode_texts(
