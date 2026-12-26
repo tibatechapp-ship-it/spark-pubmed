@@ -13,12 +13,19 @@ def evaluate_run(
     *,
     mrr_cutoff: int = 10,
     recall_cutoff: int = 100,
+    require_topn_coverage: bool = False,
 ) -> dict[str, object]:
     """Evaluate rankings against adjudicated record-level judgments.
 
     MRR includes every eligible query in its denominator. Pooled recall is
     calculated per query over all adjudicated relevant records in that query's
     frozen pool; U judgments are excluded from both relevant counts.
+
+    Coverage reporting follows the E0 protocol (sections 4 and 6): pool depth,
+    per-label counts, result counts, and the number of top-N retrieved records
+    that carry no adjudicated judgment. Such records never become relevant; with
+    ``require_topn_coverage`` the run fails closed instead of scoring over an
+    under-judged coverage window.
     """
     if not rankings or set(rankings) != set(judgments):
         raise ValueError("rankings and judgments must contain the same non-empty query set")
@@ -28,6 +35,8 @@ def evaluate_run(
     per_query: dict[str, dict[str, float | int]] = {}
     reciprocal_ranks: list[float] = []
     recalls: list[float] = []
+    zero_result_count = 0
+    unjudged_in_topn_total = 0
 
     for query_id in sorted(rankings):
         ranked = list(rankings[query_id])
@@ -55,6 +64,14 @@ def evaluate_run(
         if not relevant:
             raise ValueError(f"query {query_id!r} has no adjudicated relevant records")
 
+        topn = ranked[:recall_cutoff]
+        unjudged_in_topn = sum(1 for pmid in topn if pmid not in qrels)
+        if require_topn_coverage and unjudged_in_topn:
+            raise ValueError(
+                f"query {query_id!r} has {unjudged_in_topn} unjudged record(s) inside the "
+                f"top {recall_cutoff} coverage window"
+            )
+
         first_relevant_rank = next(
             (
                 rank
@@ -64,17 +81,26 @@ def evaluate_run(
             0,
         )
         reciprocal_rank = 1.0 / first_relevant_rank if first_relevant_rank else 0.0
-        retrieved_relevant = len(set(ranked[:recall_cutoff]) & relevant)
+        retrieved_relevant = len(set(topn) & relevant)
         recall = retrieved_relevant / len(relevant)
 
         reciprocal_ranks.append(reciprocal_rank)
         recalls.append(recall)
+        if not ranked:
+            zero_result_count += 1
+        unjudged_in_topn_total += unjudged_in_topn
         per_query[query_id] = {
             "first_relevant_rank": first_relevant_rank,
             "mrr": reciprocal_rank,
+            "result_count": len(ranked),
+            "pool_depth": len(qrels),
+            "r_count": sum(1 for label in qrels.values() if label == "R"),
+            "n_count": sum(1 for label in qrels.values() if label == "N"),
+            "u_count": sum(1 for label in qrels.values() if label == "U"),
             "relevant_in_pool": len(relevant),
             "retrieved_relevant": retrieved_relevant,
             "pooled_recall": recall,
+            "unjudged_in_topn": unjudged_in_topn,
         }
 
     return {
@@ -84,5 +110,7 @@ def evaluate_run(
         "recall_cutoff": recall_cutoff,
         "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
         "pooled_recall": sum(recalls) / len(recalls),
+        "zero_result_count": zero_result_count,
+        "unjudged_in_topn_total": unjudged_in_topn_total,
         "per_query": per_query,
     }
