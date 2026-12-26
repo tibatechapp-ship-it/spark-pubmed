@@ -444,6 +444,7 @@ class TestDnsPinning(unittest.TestCase):
 
         class FakeContext:
             server_hostname = None
+
             def wrap_socket(self, sock, *, server_hostname):
                 self.server_hostname = server_hostname
                 return sock
@@ -503,6 +504,7 @@ class TestDnsPinning(unittest.TestCase):
                 self.assertEqual(response.read(), b"ok")
         self.assertEqual(resolver.call_count, 1)
         self.assertEqual(transport.call_args.args[2][3][0], "93.184.216.34")
+
 
 if __name__ == "__main__":
     unittest.main()
