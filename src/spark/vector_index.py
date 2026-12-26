@@ -6,13 +6,13 @@ SHA-256, preventing mixed-generation pairs after interruption.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import uuid
-from collections.abc import Sequence
-from pathlib import Path
 
 
 _GENERATION_RE = re.compile(r"^[0-9a-f]{32}$")
