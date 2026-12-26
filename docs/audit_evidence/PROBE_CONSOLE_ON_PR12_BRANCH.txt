@@ -1,0 +1,35 @@
+[REFUTED] PROBE1a_delete_only_raises: no exception raised
+[REFUTED] PROBE1b_deleted_pmid_still_searchable: stats={'parsed': 1, 'imported': 1, 'skipped_empty': 0, 'deleted': 1} deleted PMID 111 in search results: []
+[REFUTED] PROBE2_tables_no_lifecycle: tables=['deletion_ledger', 'docs', 'docs_fts', 'docs_fts_config', 'docs_fts_content', 'docs_fts_data', 'docs_fts_docsize', 'docs_fts_idx']
+[CONFIRMED] PROBE3_labels_lost: stored abstract = 'Double-blind RCT. No significant difference.'
+[REFUTED] CONTRACT_all_empty_records_no_error: raised ValueError: all 2 parsed records in /tmp/spark-probe-w_sg_wln/all_empty.xml lacked title and abstract
+[REFUTED] PROBE4_mesh_expand_injection: no crash
+[REFUTED] PROBE5_config_contradiction: raised ValueError: SPARK_DEFAULT_SEARCH_LIMIT must not exceed SPARK_MAX_SEARCH_LIMIT
+[CONFIRMED] PROBE6_title_quote_not_found: quote_found=False for the literal article title
+[CONFIRMED] PROBE7_search_keys_minimal: keys=['abstract', 'doi', 'pmcid', 'pmid', 'score', 'title']
+[CONFIRMED] PROBE_CAPSULE_parent_path_recorded: recorded path='../outside.txt'
+[REFUTED] PROBE_CAPSULE_outside_accepted: verify_capsule valid=False verified_files=0
+[CONFIRMED] PROBE_XML_XXE: ParseError: undefined entity &xxe;: line 1, column 79
+[CONFIRMED] PROBE_XML_BILLION_LAUGHS: ParseError: limit on input amplification factor (from DTD and entities) breached: line 1, column 417
+[CONFIRMED] PROBE_REDIRECT_302_followed: raw urlopen followed to 127.0.0.1; second host requests=[('second_host', '/stolen-path')]; api_key forwarded to target query=False
+[CONFIRMED] PROBE_REDIRECT_fetch_checks_after_connect: spark.fetch connected to untrusted host BEFORE rejecting: error="URL must use HTTPS for trusted host 'eutils.ncbi.nlm.nih.gov'"
+
+expat: 1.3.0 | python: 3.12.16
+
+SUMMARY: {
+ "PROBE1a_delete_only_raises": "REFUTED",
+ "PROBE1b_deleted_pmid_still_searchable": "REFUTED",
+ "PROBE2_tables_no_lifecycle": "REFUTED",
+ "PROBE3_labels_lost": "CONFIRMED",
+ "CONTRACT_all_empty_records_no_error": "REFUTED",
+ "PROBE4_mesh_expand_injection": "REFUTED",
+ "PROBE5_config_contradiction": "REFUTED",
+ "PROBE6_title_quote_not_found": "CONFIRMED",
+ "PROBE7_search_keys_minimal": "CONFIRMED",
+ "PROBE_CAPSULE_parent_path_recorded": "CONFIRMED",
+ "PROBE_CAPSULE_outside_accepted": "REFUTED",
+ "PROBE_XML_XXE": "CONFIRMED",
+ "PROBE_XML_BILLION_LAUGHS": "CONFIRMED",
+ "PROBE_REDIRECT_302_followed": "CONFIRMED",
+ "PROBE_REDIRECT_fetch_checks_after_connect": "CONFIRMED"
+}
