@@ -78,7 +78,9 @@ def _parse_listing(html: str) -> dict[str, dict[int, dict[str, str]]]:
         }
         release = years.setdefault(year, {})
         if number in release:
-            raise ValueError(f"baseline listing contains duplicate artifact number {number} for pubmed{year}")
+            raise ValueError(
+                f"baseline listing contains duplicate artifact number {number} for pubmed{year}"
+            )
         release[number] = entry
     if not years:
         raise ValueError("baseline listing contained no PubMed artifacts")
