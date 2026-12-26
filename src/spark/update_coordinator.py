@@ -230,9 +230,19 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
 
 
 def _apply_source_file(
-    connection: sqlite3.Connection, run_id: int, source: source_manifest.SourceFile
+    connection: sqlite3.Connection,
+    run_id: int,
+    source: source_manifest.SourceFile,
+    allow_reinstate: bool = False,
 ) -> dict[str, int]:
-    """Apply one file inside a single transaction; journal row commits with it."""
+    """Apply one file inside a single transaction; journal row commits with it.
+
+    Tombstone lifecycle mirrors ``spark.ingest.ingest_file``: deletions are
+    recorded in ``deletion_ledger`` (even for absent PMIDs, so provenance can
+    report them) and a later upsert of a tombstoned PMID is rejected unless
+    ``allow_reinstate`` is set — deletion wins over a same-file re-add because
+    deletes are applied after upserts.
+    """
     started_at = ingest_journal.utcnow_iso()
     counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
     deletes: list[str] = []
@@ -245,10 +255,20 @@ def _apply_source_file(
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
                     continue
+                if not allow_reinstate and connection.execute(
+                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                ).fetchone() is not None:
+                    raise ValueError(
+                        f"PMID {record['pmid']} is tombstoned; reinstatement "
+                        "requires explicit permission from a verified newer source"
+                    )
                 exists = connection.execute(
                     "SELECT 1 FROM docs WHERE pmid=?", (record["pmid"],)
                 ).fetchone() is not None
                 _upsert_record(connection, record)
+                connection.execute(
+                    "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                )
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             else:
@@ -256,6 +276,13 @@ def _apply_source_file(
         for pmid in deletes:  # deletes win within a file, applied after upserts
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+            connection.execute(
+                """INSERT INTO deletion_ledger VALUES (?, ?, ?)
+                ON CONFLICT(pmid) DO UPDATE SET
+                source_file=excluded.source_file,
+                deleted_at_utc=excluded.deleted_at_utc""",
+                (pmid, source.filename, started_at),
+            )
             counters["deleted"] += 1 if removed.rowcount else 0
         if events == 0:
             raise ValueError(f"no usable PubMed records found in {source.filename}")
@@ -312,12 +339,14 @@ def run_ingestion(
     files: Iterable[str | Path],
     update_starts: dict[str, int] | None = None,
     verify_md5: bool = True,
+    allow_reinstate: bool = False,
 ) -> CoordinatorResult:
     """Plan, apply, validate and promote one coordinated ingestion run.
 
     ``update_starts`` extends the registered continuation-numbering
     boundaries; ``verify_md5`` toggles the official NLM ``.md5`` sidecar
-    cross-check.
+    cross-check; ``allow_reinstate`` permits upserting PMIDs recorded in
+    ``deletion_ledger`` (same contract as ``spark.ingest.ingest_file``).
     """
     manifest = source_manifest.build_source_manifest(
         files, update_starts=update_starts, verify_md5=verify_md5
@@ -347,7 +376,9 @@ def run_ingestion(
         staging = store.staging_database()
         connection = sqlite3.connect(staging)
         try:
-            return _run_staged(store, connection, manifest, plan, decisions)
+            return _run_staged(
+                store, connection, manifest, plan, decisions, allow_reinstate
+            )
         finally:
             connection.close()
 
@@ -358,6 +389,7 @@ def _run_staged(
     manifest: source_manifest.SourceManifest,
     plan: CoordinatorPlan,
     decisions: tuple[dict[str, str], ...],
+    allow_reinstate: bool = False,
 ) -> CoordinatorResult:
     staging = store.staging_database()
     initialize_database(connection)
@@ -386,7 +418,9 @@ def _run_staged(
     totals = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
     for action in plan.applications:
         try:
-            counters = _apply_source_file(connection, run_id, action.source)
+            counters = _apply_source_file(
+                connection, run_id, action.source, allow_reinstate=allow_reinstate
+            )
         except Exception as exc:
             quarantined = store.quarantine(Path(action.source.path), action.source.sha256, str(exc))
             with connection:

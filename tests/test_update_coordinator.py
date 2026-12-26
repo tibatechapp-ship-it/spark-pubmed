@@ -57,6 +57,7 @@ UPDATE1_XML = _xml(
     deletes=("222",),
 )
 UPDATE2_XML = _xml(deletes=("999",))
+REINSTATE_XML = _xml(_article("222", "Oncology screening restored", "Record reinstated."))
 
 
 def _write_gz(path: Path, data: bytes) -> Path:
@@ -312,6 +313,64 @@ class TestSourceIdentity(unittest.TestCase):
             self.assertEqual([kind for kind, _ in events], ["upsert", "upsert", "delete"])
             self.assertEqual(events[0][1]["pmid"], "111")
             self.assertEqual(events[2][1], "222")
+
+
+class TestTombstoneLifecycle(CoordinatorTestBase):
+    def _ledger(self) -> list[tuple[str, str]]:
+        connection = sqlite3.connect(f"file:{self.store.active_path()}?mode=ro", uri=True)
+        try:
+            return connection.execute(
+                "SELECT pmid, source_file FROM deletion_ledger ORDER BY pmid"
+            ).fetchall()
+        finally:
+            connection.close()
+
+    def test_deletes_write_ledger_and_block_silent_reinstatement(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        run_ingestion(self.store, [baseline])
+        run_ingestion(self.store, [update])
+        self.assertEqual(self._ledger(), [("222", "pubmed25in0001.xml.gz")])
+
+        reinstatement = self._source("pubmed25in0002.xml.gz", REINSTATE_XML)
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [reinstatement])
+        self.assertIn("tombstoned", str(context.exception))
+        # aborted inside the file transaction: snapshot untouched, no promotion
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "333"})
+
+    def test_absent_pmid_deletion_still_tombstones(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        run_ingestion(self.store, [self._source("pubmed25in0001.xml.gz", UPDATE2_XML)])
+        self.assertEqual(self._ledger(), [("999", "pubmed25in0001.xml.gz")])
+
+    def test_explicit_reinstatement_applies_and_clears_ledger(self) -> None:
+        run_ingestion(self.store, [self._source("pubmed25n0001.xml.gz", BASELINE_XML)])
+        run_ingestion(self.store, [self._source("pubmed25in0001.xml.gz", UPDATE1_XML)])
+        reinstatement = self._source("pubmed25in0002.xml.gz", REINSTATE_XML)
+        result = run_ingestion(self.store, [reinstatement], allow_reinstate=True)
+        self.assertTrue(result.promoted)
+        self.assertEqual(result.records["new"], 1)
+        docs = _docs(self.store.active_path())
+        self.assertEqual(set(docs), {"111", "222", "333"})
+        self.assertEqual(docs["222"], "Oncology screening restored")
+        self.assertEqual(self._ledger(), [])
+
+    def test_reinstatement_in_same_file_loses_to_deletion(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        both = self._source(
+            "pubmed25in0001.xml.gz",
+            _xml(
+                _article("222", "Oncology resurgent", "Re-added before delete."),
+                deletes=("222",),
+            ),
+        )
+        run_ingestion(self.store, [baseline])
+        run_ingestion(self.store, [both])
+        docs = _docs(self.store.active_path())
+        self.assertNotIn("222", docs)
+        self.assertEqual(self._ledger(), [("222", "pubmed25in0001.xml.gz")])
 
 
 if __name__ == "__main__":
