@@ -32,6 +32,11 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("ingest", help="stream PubMed XML into a local SQLite index")
     ingest.add_argument("xml_file")
     ingest.add_argument("--db", required=True)
+    ingest.add_argument(
+        "--allow-reinstate",
+        action="store_true",
+        help="explicitly reinstate tombstoned PMIDs only from a verified newer source release",
+    )
     mesh = commands.add_parser("mesh-ingest", help="import a staged MeSH XML descriptor file")
     mesh.add_argument("xml_file")
     mesh.add_argument("--db", required=True)
@@ -89,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "ingest":
-        return ingest_file(args.xml_file, args.db)
+        return ingest_file(args.xml_file, args.db, allow_reinstate=args.allow_reinstate)
     if args.command == "mesh-ingest":
         return ingest_mesh(args.xml_file, args.db)
     if args.command == "search":
