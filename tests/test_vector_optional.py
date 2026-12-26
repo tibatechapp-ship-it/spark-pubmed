@@ -32,7 +32,6 @@ class TestFaissVectorIndex(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unique"):
             FaissCosineIndex.build([[1.0, 0.0], [0.0, 1.0]], ["dup", "dup"])
 
-
     def test_same_count_stale_sidecar_is_rejected_by_generation_hash(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "vectors.faiss"
@@ -52,6 +51,7 @@ class TestFaissVectorIndex(unittest.TestCase):
             ids_path.write_text('["x", "y", "z"]', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "ID generation checksum"):
                 FaissCosineIndex.load(path)
+
 
 if __name__ == "__main__":
     unittest.main()
