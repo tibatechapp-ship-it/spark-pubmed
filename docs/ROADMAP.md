@@ -29,6 +29,8 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 - [x] Implement transactional SQLite/FTS5 storage and duplicate-PMID updates.
 - [x] Reject empty/missing input rather than reporting a false successful import.
 - [x] Record parsed, imported and skipped-empty counts.
+- [x] Add bounded metadata-only PubMed E-utilities search (esearch + esummary; fail-closed HTTPS, response-size caps, no corpus download or execution).
+- [x] Guarantee deterministic retrieval output order (BM25 ties break by ascending PMID) for reproducible frozen rankings.
 - [ ] Record the exact NLM baseline artifact, retrieval date, size, and published checksum.
 - [ ] Run a complete baseline import and verify counts against the source release.
 - [ ] Measure indexing time, peak memory, and index size.

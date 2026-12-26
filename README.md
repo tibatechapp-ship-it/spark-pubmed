@@ -13,6 +13,7 @@ SPARK is a Python-first research retrieval engine. It ingests source records, in
 | **SPARK Intake** | Streaming PubMed XML/GZIP ingestion | Implemented baseline |
 | **SPARK Index** | SQLite document storage and FTS5 indexing | Implemented baseline |
 | **SPARK Recall** | Lexical BM25 retrieval | Implemented baseline |
+| **SPARK PubMed** | Bounded metadata-only E-utilities search (esearch + esummary) | Implemented; no corpus download, no execution |
 | **SPARK Concepts** | Staged MeSH ingestion and exact-term expansion | Implemented; release-scale validation pending |
 | **SPARK Vector** | Dense-vector search | Optional FAISS adapter |
 | **SPARK Fusion** | Weighted Reciprocal Rank Fusion with per-channel rank/score trace | Implemented |
@@ -29,7 +30,7 @@ See [SPARK Capability Architecture](docs/SPARK_CAPABILITY_ARCHITECTURE.md) for b
 
 - Distribution: `spark-retrieval`
 - Import namespace: `spark`
-- Command: `spark`
+- Command: `spark` (also runnable as `python -m spark`)
 - Core support: Python 3.12–3.15
 - Core dependencies: Python standard library; optional capabilities are installed explicitly.
 
@@ -48,12 +49,13 @@ spark ingest path/to/pubmed.xml.gz --db out/spark.db
 spark mesh-ingest path/to/desc.xml --db out/spark.db
 spark search "heart failure" --db out/spark.db --limit 100
 spark search "Heart Diseases" --db out/spark.db --mesh-expand
+spark pubmed-search "heart failure" --limit 20
 spark verify-evidence 123 --quote "exact source text" --db out/spark.db
 spark evaluate --rankings out/rankings.json --judgments out/judgments.json
 spark mcp-search "biomedical"
 ```
 
-MeSH data must be staged from an official release with its matching DTD. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server.
+MeSH data must be staged from an official release with its matching DTD. `pubmed-search` retrieves metadata only through the NCBI E-utilities API; results are candidate records for later verification, never evidence, and no corpus download or content execution happens. Set `SPARK_PUBMED_API_KEY` to use your own NCBI API key for the published rate limits; HTTPS origin, timeout and response-size caps are enforced from the runtime settings. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server.
 
 ## Technical asset inventory
 
