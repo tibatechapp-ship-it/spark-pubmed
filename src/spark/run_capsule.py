@@ -107,9 +107,19 @@ def create_capsule(
     return payload
 
 
-def verify_capsule(manifest: str | Path) -> dict[str, Any]:
-    """Verify capsule self-integrity and every referenced source/artifact file."""
+def verify_capsule(
+    manifest: str | Path, *, allow_outside_paths: bool = False
+) -> dict[str, Any]:
+    """Verify capsule self-integrity and every referenced source/artifact file.
+
+    A manifest is not trusted to point outside its own folder by default: any
+    entry whose path escapes the manifest directory is reported as
+    ``path_escape`` and never opened, so an untrusted manifest cannot probe
+    arbitrary files. Pass ``allow_outside_paths=True`` only for trusted
+    manifests that deliberately reference sibling directories.
+    """
     path = Path(manifest)
+    base = path.parent.resolve()
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or payload.get("schema") != SCHEMA_VERSION:
         raise ValueError("unsupported SPARK Run Capsule schema")
@@ -132,6 +142,19 @@ def verify_capsule(manifest: str | Path) -> dict[str, Any]:
                 continue
             item = Path(entry["path"])
             target = item if item.is_absolute() else path.parent / item
+            if not allow_outside_paths:
+                try:
+                    resolved = target.resolve()
+                except OSError:
+                    issues.append(
+                        {"kind": group, "path": entry["path"], "status": "path_escape"}
+                    )
+                    continue
+                if base not in resolved.parents:
+                    issues.append(
+                        {"kind": group, "path": entry["path"], "status": "path_escape"}
+                    )
+                    continue
             if not target.is_file():
                 status = "missing"
             elif target.stat().st_size != entry.get("size_bytes"):

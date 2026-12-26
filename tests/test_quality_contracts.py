@@ -43,7 +43,9 @@ class TestSparkIngestionContracts(unittest.TestCase):
             with gzip.open(source, "wb") as stream:
                 stream.write(PUBMED)
             result = ingest_file(source, database)
-            self.assertEqual(result, {"parsed": 1, "imported": 1, "skipped_empty": 0})
+            self.assertEqual(
+                result, {"parsed": 1, "imported": 1, "skipped_empty": 0, "deleted": 0}
+            )
             evidence = verify_evidence(database, "9001", "beta-blocker therapy")
             self.assertTrue(evidence["record_integrity_valid"])
             self.assertTrue(evidence["quote_found"])
