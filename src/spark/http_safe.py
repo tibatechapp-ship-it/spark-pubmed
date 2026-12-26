@@ -58,7 +58,8 @@ def _validated_addresses(hostname: str, port: int, *, allow_private: bool):
     addresses = []
     for family, socktype, proto, _canonname, sockaddr in infos:
         address = ipaddress.ip_address(sockaddr[0].split("%", 1)[0])
-        effective = address.ipv4_mapped if isinstance(address, ipaddress.IPv6Address) else address
+        mapped = address.ipv4_mapped if isinstance(address, ipaddress.IPv6Address) else None
+        effective = mapped if mapped is not None else address
         if not allow_private and not effective.is_global:
             raise UnsafeRedirectError(
                 f"host {hostname!r} resolves to a non-public address ({address})"
