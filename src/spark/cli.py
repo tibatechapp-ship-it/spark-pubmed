@@ -54,6 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--judgments", required=True)
     evaluate.add_argument("--mrr-cutoff", type=int, default=10)
     evaluate.add_argument("--recall-cutoff", type=int, default=100)
+    evaluate.add_argument(
+        "--require-topn-coverage",
+        action="store_true",
+        help="fail closed if any top-N result lacks an adjudicated judgment",
+    )
     validate = commands.add_parser(
         "validate-e0", help="validate a populated E0 query CSV against the freeze criteria"
     )
@@ -127,6 +132,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             judgments,
             mrr_cutoff=args.mrr_cutoff,
             recall_cutoff=args.recall_cutoff,
+            require_topn_coverage=args.require_topn_coverage,
         )
     if args.command == "validate-e0":
         return validate_query_set(
