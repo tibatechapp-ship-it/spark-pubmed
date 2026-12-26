@@ -104,6 +104,26 @@ class TestCli(unittest.TestCase):
             self.assertAlmostEqual(payload["mrr"], 0.5)
             self.assertAlmostEqual(payload["pooled_recall"], 1.0)
 
+    def test_python_dash_m_spark_entry_point(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "spark", "--version"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("spark 0.1.0.dev0", result.stdout)
+
+    def test_pubmed_search_help_is_registered(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "spark.cli", "pubmed-search", "--help"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--limit", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

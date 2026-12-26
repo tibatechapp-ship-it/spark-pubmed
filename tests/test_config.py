@@ -45,6 +45,26 @@ class TestLoadSettings(unittest.TestCase):
         settings = load_settings({"SPARK_DEFAULT_SEARCH_LIMIT": "  "})
         self.assertEqual(settings.default_search_limit, 100)
 
+    def test_pubmed_settings_default_to_ncbi_https_without_key(self) -> None:
+        settings = load_settings({})
+        self.assertEqual(settings.pubmed_base, "https://eutils.ncbi.nlm.nih.gov")
+        self.assertEqual(settings.pubmed_timeout_seconds, 15.0)
+        self.assertEqual(settings.pubmed_api_key, "")
+
+    def test_pubmed_base_override_is_https_only(self) -> None:
+        settings = load_settings({"SPARK_PUBMED_BASE": "https://mirror.example.com"})
+        self.assertEqual(settings.pubmed_base, "https://mirror.example.com")
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            load_settings({"SPARK_PUBMED_BASE": "http://mirror.example.com"})
+
+    def test_pubmed_timeout_and_key_are_bounded(self) -> None:
+        with self.assertRaises(ValueError):
+            load_settings({"SPARK_PUBMED_TIMEOUT_SECONDS": "0.5"})
+        with self.assertRaises(ValueError):
+            load_settings({"SPARK_PUBMED_TIMEOUT_SECONDS": "500"})
+        settings = load_settings({"SPARK_PUBMED_API_KEY": "  abc123  "})
+        self.assertEqual(settings.pubmed_api_key, "abc123")
+
 
 if __name__ == "__main__":
     unittest.main()

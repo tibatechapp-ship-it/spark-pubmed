@@ -69,6 +69,46 @@ class TestSearchSafety(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "between 1 and 5"):
                     search(database, "heart", limit=6)
 
+    def test_oversized_queries_fail_closed(self) -> None:
+        with self.assertRaisesRegex(ValueError, "exceed"):
+            build_fts_query(" ".join(["heart"] * 65))
+        with self.assertRaisesRegex(ValueError, "exceed"):
+            build_fts_query("a" * 4097)
+        # Boundary values still pass.
+        build_fts_query(" ".join(["heart"] * 64))
+        build_fts_query("a" * 4096)
+
+    def test_equal_bm25_scores_have_deterministic_order(self) -> None:
+        twin = (
+            b'<?xml version="1.0"?><PubmedArticleSet>'
+            b"<PubmedArticle><MedlineCitation><PMID>2</PMID><Article>"
+            b"<ArticleTitle>Identical wording</ArticleTitle>"
+            b"<Abstract><AbstractText>Shared treatment language.</AbstractText></Abstract>"
+            b"</Article></MedlineCitation></PubmedArticle>"
+            b"<PubmedArticle><MedlineCitation><PMID>1</PMID><Article>"
+            b"<ArticleTitle>Identical wording</ArticleTitle>"
+            b"<Abstract><AbstractText>Shared treatment language.</AbstractText></Abstract>"
+            b"</Article></MedlineCitation></PubmedArticle>"
+            b"</PubmedArticleSet>"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, database = root / "twins.xml", root / "twins.db"
+            source.write_bytes(twin)
+            ingest_file(source, database)
+            results = search(str(database), "treatment")
+            self.assertEqual([row["pmid"] for row in results], ["1", "2"])
+            self.assertEqual(
+                [row["pmid"] for row in results],
+                [row["pmid"] for row in search(str(database), "treatment")],
+            )
+
+    def test_uninitialized_database_fails_with_actionable_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "missing.db"
+            with self.assertRaisesRegex(ValueError, "run 'spark ingest' first"):
+                search(str(database), "heart")
+
 
 if __name__ == "__main__":
     unittest.main()

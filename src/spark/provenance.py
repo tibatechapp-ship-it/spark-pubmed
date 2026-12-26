@@ -6,6 +6,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+MAX_QUOTE_LENGTH = 10_000
+
 
 def sha256_file(path: str | Path) -> str:
     digest = hashlib.sha256()
@@ -23,6 +25,8 @@ def verify_evidence(database: str | Path, pmid: str, quote: str) -> dict[str, ob
     """
     if not quote.strip():
         raise ValueError("quote must not be empty")
+    if len(quote) > MAX_QUOTE_LENGTH:
+        raise ValueError(f"quote must not exceed {MAX_QUOTE_LENGTH} characters")
     connection = sqlite3.connect(database)
     try:
         row = connection.execute(

@@ -118,6 +118,11 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
         raise ValueError("query must not be empty")
     connection = sqlite3.connect(database)
     try:
+        exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_terms'"
+        ).fetchone()
+        if exists is None:
+            raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
         rows = connection.execute(
             """SELECT DISTINCT term FROM mesh_terms
             WHERE lower(term)=lower(?) ORDER BY lower(term), term""",

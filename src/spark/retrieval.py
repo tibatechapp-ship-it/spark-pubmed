@@ -6,6 +6,9 @@ import sqlite3
 
 from spark.config import load_settings
 
+MAX_QUERY_CHARS = 4096
+MAX_QUERY_TOKENS = 64
+
 
 def build_fts_query(user_query: str) -> str:
     """Convert free text into a safe FTS5 expression.
@@ -15,10 +18,17 @@ def build_fts_query(user_query: str) -> str:
     or unbalanced syntax that crashes MATCH. Tokens are joined by spaces, which
     FTS5 treats as an implicit AND. Operator syntax is deliberately not exposed
     through this entry point; MeSH expansion builds its own quoted OR expression.
+
+    Oversized queries fail closed instead of reaching MATCH, so a pathological
+    input can never turn into an unbounded query plan or memory spike.
     """
     tokens = user_query.split()
     if not tokens:
         raise ValueError("query must not be empty")
+    if len(user_query) > MAX_QUERY_CHARS or len(tokens) > MAX_QUERY_TOKENS:
+        raise ValueError(
+            f"query must not exceed {MAX_QUERY_CHARS} characters or {MAX_QUERY_TOKENS} tokens"
+        )
     return " ".join('"' + token.replace('"', '""') + '"' for token in tokens)
 
 
@@ -58,11 +68,15 @@ def search(
         rows = connection.execute(
             """SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
             FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid
-            WHERE docs_fts MATCH ? ORDER BY score LIMIT ?""",
+            WHERE docs_fts MATCH ? ORDER BY score, d.pmid LIMIT ?""",
             (expression, limit),
         ).fetchall()
         return [dict(row) for row in rows]
     except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            raise ValueError(
+                "index database is missing or uninitialized; run 'spark ingest' first"
+            ) from exc
         raise ValueError(f"invalid search expression: {exc}") from exc
     finally:
         connection.close()
@@ -95,6 +109,7 @@ def reciprocal_rank_fusion(
             seen.add(identifier)
             scores[identifier] = scores.get(identifier, 0.0) + weight / (k + rank)
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+
 
 def explain_fusion(
     channels: dict[str, list[str]],
