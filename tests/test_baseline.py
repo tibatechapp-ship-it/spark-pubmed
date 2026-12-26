@@ -50,6 +50,7 @@ class TestListingParsing(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "duplicate artifact number"):
             _parse_listing(duplicate)
+
     def test_empty_listing_fails_closed(self) -> None:
         with self.assertRaisesRegex(ValueError, "no PubMed artifacts"):
             _parse_listing("<html><body><pre></pre></body></html>")
