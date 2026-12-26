@@ -191,6 +191,7 @@ def ingest_file(
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
     imported = skipped = parsed = deleted = 0
+    pending_deletions: set[str] = set()
     try:
         initialize_database(connection)
         with connection:
@@ -198,16 +199,7 @@ def ingest_file(
                 source, max_decompressed_bytes=max_decompressed_bytes
             ):
                 if kind == "delete":
-                    deleted += 1
-                    connection.execute("DELETE FROM docs WHERE pmid=?", (payload,))
-                    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (payload,))
-                    connection.execute(
-                        """INSERT INTO deletion_ledger VALUES (?, ?, ?)
-                        ON CONFLICT(pmid) DO UPDATE SET
-                        source_file=excluded.source_file,
-                        deleted_at_utc=excluded.deleted_at_utc""",
-                        (payload, source.name, datetime.now(UTC).isoformat()),
-                    )
+                    pending_deletions.add(str(payload))
                     continue
                 record = payload  # type: ignore[assignment]
                 parsed += 1
@@ -241,6 +233,19 @@ def ingest_file(
                     "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                 )
                 imported += 1
+            # Deletions in one update file must win regardless of XML element order.
+            # Apply them after all article events, and count each PMID once.
+            for pmid in sorted(pending_deletions):
+                connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
+                connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+                connection.execute(
+                    """INSERT INTO deletion_ledger VALUES (?, ?, ?)
+                    ON CONFLICT(pmid) DO UPDATE SET
+                    source_file=excluded.source_file,
+                    deleted_at_utc=excluded.deleted_at_utc""",
+                    (pmid, source.name, datetime.now(UTC).isoformat()),
+                )
+                deleted += 1
             if parsed == 0 and deleted == 0:
                 raise ValueError(f"No PubMedArticle records found in {source}")
             if imported == 0 and deleted == 0:
