@@ -1,27 +1,28 @@
-"""Hardened HTTP plumbing shared by SPARK's network-facing modules.
+"""Origin-pinned HTTP transport for SPARK's trusted metadata endpoints.
 
-The safe opener validates the initial URL and every redirect target against
-the trusted origin *before* a connection is attempted, so an attacker-controlled
-hop never receives a request. Public DNS resolution is also asserted for the
-trusted host, so loopback, link-local and private network targets fail closed
-instead of being contacted.
+Every redirect is validated before its target is contacted. DNS answers are
+validated and the selected numeric address is used for the socket connection,
+so a second DNS lookup cannot rebind the hostname between validation and use.
+TLS still verifies the original hostname through SNI and certificate checking.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
+import ssl
 import urllib.parse
 import urllib.request
 
 
 class UnsafeRedirectError(ValueError):
-    """A URL failed validation before any connection was attempted."""
+    """A URL or resolved endpoint failed validation before connection."""
 
 
 def assert_trusted_https_url(
     url: str, trusted_host: str, *, allow_http: bool = False
 ) -> urllib.parse.ParseResult:
-    """Validate scheme, origin and absence of user info before connecting."""
+    """Validate scheme, host and user-info before resolving or connecting."""
     parsed = urllib.parse.urlparse(url)
     scheme_ok = parsed.scheme == "https" or (allow_http and parsed.scheme == "http")
     if not scheme_ok:
@@ -30,46 +31,143 @@ def assert_trusted_https_url(
         )
     if parsed.username is not None or parsed.password is not None:
         raise UnsafeRedirectError("URL must not embed user information")
-    hostname = (parsed.hostname or "").lower()
-    if hostname != trusted_host.lower():
+    hostname = (parsed.hostname or "").rstrip(".").lower()
+    if not hostname or hostname != trusted_host.rstrip(".").lower():
         raise UnsafeRedirectError(
             f"host {hostname!r} is outside the trusted origin {trusted_host!r}"
         )
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise UnsafeRedirectError("URL contains an invalid port") from exc
+    if port is not None and not 1 <= port <= 65535:
+        raise UnsafeRedirectError("URL port is outside the valid range")
     return parsed
 
 
-def assert_no_private_addresses(hostname: str) -> None:
-    """Fail closed unless every resolved address for ``hostname`` is public."""
-    infos = socket.getaddrinfo(hostname, None)
+def _validated_addresses(hostname: str, port: int, *, allow_private: bool):
+    """Resolve once, validate every answer, and return socket addresses to pin."""
+    try:
+        infos = socket.getaddrinfo(
+            hostname, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP
+        )
+    except OSError as exc:
+        raise UnsafeRedirectError(f"DNS resolution failed for {hostname!r}") from exc
     if not infos:
         raise UnsafeRedirectError(f"no addresses resolved for {hostname!r}")
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0])
-        if (
-            address.is_private
-            or address.is_loopback
-            or address.is_link_local
-            or address.is_reserved
-            or address.is_multicast
-            or address.is_unspecified
-        ):
+    addresses = []
+    for family, socktype, proto, _canonname, sockaddr in infos:
+        address = ipaddress.ip_address(sockaddr[0].split("%", 1)[0])
+        mapped = address.ipv4_mapped if isinstance(address, ipaddress.IPv6Address) else None
+        effective = mapped if mapped is not None else address
+        if not allow_private and not effective.is_global:
             raise UnsafeRedirectError(
                 f"host {hostname!r} resolves to a non-public address ({address})"
             )
+        addresses.append((family, socktype, proto, sockaddr))
+    return addresses
 
 
-class _ValidatedRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Follow redirects only after the next hop passes origin validation."""
+def assert_no_private_addresses(hostname: str) -> None:
+    """Compatibility helper: fail closed unless every DNS answer is globally routable."""
+    _validated_addresses(hostname, 443, allow_private=False)
 
-    def __init__(self, trusted_host: str, *, allow_http: bool = False) -> None:
-        self._trusted_host = trusted_host
-        self._allow_http = allow_http
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        assert_trusted_https_url(
-            newurl, self._trusted_host, allow_http=self._allow_http
-        )
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, host: str, port: int, address, timeout: float):
+        super().__init__(host, port=port, timeout=timeout)
+        self._validated_address = address
+
+    def connect(self) -> None:
+        family, socktype, proto, sockaddr = self._validated_address
+        sock = socket.socket(family, socktype, proto)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect(sockaddr)
+        except BaseException:
+            sock.close()
+            raise
+        self.sock = sock
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host: str, port: int, address, timeout: float):
+        super().__init__(host, port=port, timeout=timeout, context=ssl.create_default_context())
+        self._validated_address = address
+
+    def connect(self) -> None:
+        family, socktype, proto, sockaddr = self._validated_address
+        raw = socket.socket(family, socktype, proto)
+        try:
+            raw.settimeout(self.timeout)
+            raw.connect(sockaddr)
+            # Use the original DNS hostname for SNI and certificate validation.
+            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        except BaseException:
+            raw.close()
+            raise
+
+
+class _SafeResponse:
+    """Small response adapter preserving the API used by SPARK callers."""
+
+    def __init__(self, connection, response, url: str):
+        self._connection = connection
+        self._response = response
+        self._url = url
+        self.status = response.status
+        self.headers = response.headers
+
+    def read(self, amount: int = -1) -> bytes:
+        return self._response.read(amount)
+
+    def geturl(self) -> str:
+        return self._url
+
+    def close(self) -> None:
+        try:
+            self._response.close()
+        finally:
+            self._connection.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()
+
+
+def _request_pinned(
+    parsed: urllib.parse.ParseResult,
+    *,
+    timeout: float,
+    headers: dict[str, str],
+    allow_private_addresses: bool,
+) -> _SafeResponse:
+    scheme = parsed.scheme
+    port = parsed.port or (443 if scheme == "https" else 80)
+    if scheme == "https" and port != 443 and not allow_private_addresses:
+        raise UnsafeRedirectError("only HTTPS port 443 is allowed")
+    if scheme == "http" and not allow_private_addresses:
+        raise UnsafeRedirectError("cleartext HTTP is not allowed")
+    addresses = _validated_addresses(
+        parsed.hostname or "", port, allow_private=allow_private_addresses
+    )
+    last_error = None
+    for address in addresses:
+        if scheme == "https":
+            connection = _PinnedHTTPSConnection(parsed.hostname or "", port, address, timeout)
+        else:
+            connection = _PinnedHTTPConnection(parsed.hostname or "", port, address, timeout)
+        try:
+            target = urllib.parse.urlunsplit(("", "", parsed.path or "/", parsed.query, ""))
+            connection.request("GET", target, headers=headers)
+            response = connection.getresponse()
+            return _SafeResponse(connection, response, parsed.geturl())
+        except OSError as exc:
+            last_error = exc
+            connection.close()
+    raise OSError(f"could not connect to validated addresses for {parsed.hostname}") from last_error
 
 
 def safe_open(
@@ -81,17 +179,28 @@ def safe_open(
     allow_http: bool = False,
     allow_private_addresses: bool = False,
 ):
-    """Open ``url`` with pre-connection validation of origin and redirects.
-
-    Redirect targets are checked against ``trusted_host`` before being
-    followed, so no request ever reaches an unvalidated host. The response
-    object still supports the final-URL re-check as defense in depth.
-    """
-    parsed = assert_trusted_https_url(url, trusted_host, allow_http=allow_http)
-    if not allow_private_addresses:
-        assert_no_private_addresses(parsed.hostname or trusted_host)
-    request = urllib.request.Request(url, headers=headers or {})
-    opener = urllib.request.build_opener(
-        _ValidatedRedirectHandler(trusted_host, allow_http=allow_http)
-    )
-    return opener.open(request, timeout=timeout)
+    """Open a trusted-origin URL with DNS pinning and pre-contact redirect checks."""
+    current = url
+    request_headers = dict(headers or {})
+    for redirect_count in range(6):
+        parsed = assert_trusted_https_url(
+            current, trusted_host, allow_http=allow_http
+        )
+        response = _request_pinned(
+            parsed,
+            timeout=timeout,
+            headers=request_headers,
+            allow_private_addresses=allow_private_addresses,
+        )
+        if response.status not in {301, 302, 303, 307, 308}:
+            return response
+        location = response.headers.get("Location")
+        response.close()
+        if not location:
+            raise UnsafeRedirectError("redirect response did not include a Location")
+        if redirect_count == 5:
+            raise UnsafeRedirectError("too many redirects")
+        # Resolve relative redirects, then validate the next origin before contact.
+        current = urllib.parse.urljoin(current, location)
+        assert_trusted_https_url(current, trusted_host, allow_http=allow_http)
+    raise UnsafeRedirectError("too many redirects")

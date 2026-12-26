@@ -57,13 +57,24 @@ def verify_evidence(
             (pmid,),
         ).fetchone()
         if row is None:
+            ledger_exists = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deletion_ledger'"
+            ).fetchone()
+            is_deleted = (
+                connection.execute(
+                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (pmid,)
+                ).fetchone()
+                is not None
+                if ledger_exists is not None
+                else False
+            )
             return {
                 "pmid": pmid,
                 "document_found": False,
                 "quote_found": False,
                 "match_field": None,
                 "record_integrity_valid": False,
-                "is_deleted": False,
+                "is_deleted": is_deleted,
             }
         stored_pmid, title, abstract, doi, pmcid, mesh_json, stored_digest = row
         candidates: list[tuple[str, str]] = []

@@ -175,8 +175,14 @@ def ingest_file(
     database: str | Path,
     *,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+    allow_reinstate: bool = False,
 ) -> dict[str, int]:
     """Import one PubMed baseline/update XML file transactionally.
+
+    A previously deleted PMID remains tombstoned by default. Set
+    ``allow_reinstate=True`` only after verifying that this input is a newer
+    authoritative release than the deletion source; otherwise an old baseline
+    re-import could resurrect a withdrawn citation.
 
     ``DeleteCitation`` entries remove their PMIDs from ``docs``, ``docs_fts``
     and the searchable index inside the same transaction and record a
@@ -190,7 +196,8 @@ def ingest_file(
     db = Path(database)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
-    imported = skipped = parsed = deleted = 0
+    imported = skipped = parsed = deleted = skipped_deleted = 0
+    pending_deletions: set[str] = set()
     try:
         initialize_database(connection)
         with connection:
@@ -198,19 +205,16 @@ def ingest_file(
                 source, max_decompressed_bytes=max_decompressed_bytes
             ):
                 if kind == "delete":
-                    deleted += 1
-                    connection.execute("DELETE FROM docs WHERE pmid=?", (payload,))
-                    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (payload,))
-                    connection.execute(
-                        """INSERT INTO deletion_ledger VALUES (?, ?, ?)
-                        ON CONFLICT(pmid) DO UPDATE SET
-                        source_file=excluded.source_file,
-                        deleted_at_utc=excluded.deleted_at_utc""",
-                        (payload, source.name, datetime.now(UTC).isoformat()),
-                    )
+                    pending_deletions.add(str(payload))
                     continue
                 record = payload  # type: ignore[assignment]
                 parsed += 1
+                pmid = str(record["pmid"])
+                if not allow_reinstate and connection.execute(
+                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (pmid,)
+                ).fetchone():
+                    skipped_deleted += 1
+                    continue
                 title = str(record["title"])
                 abstract = str(record["abstract"])
                 if not title and not abstract:
@@ -241,12 +245,37 @@ def ingest_file(
                     "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                 )
                 imported += 1
+            # Deletions in one update file must win regardless of XML element order.
+            # Apply them after all article events, and count each PMID once.
+            for pmid in sorted(pending_deletions):
+                connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
+                connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+                connection.execute(
+                    """INSERT INTO deletion_ledger VALUES (?, ?, ?)
+                    ON CONFLICT(pmid) DO UPDATE SET
+                    source_file=excluded.source_file,
+                    deleted_at_utc=excluded.deleted_at_utc""",
+                    (pmid, source.name, datetime.now(UTC).isoformat()),
+                )
+                deleted += 1
             if parsed == 0 and deleted == 0:
                 raise ValueError(f"No PubMedArticle records found in {source}")
-            if imported == 0 and deleted == 0:
+            active_records = parsed - skipped_deleted
+            if (
+                imported == 0
+                and deleted == 0
+                and active_records > 0
+                and skipped == active_records
+            ):
                 raise ValueError(
                     f"all {parsed} parsed records in {source} lacked title and abstract"
                 )
     finally:
         connection.close()
-    return {"parsed": parsed, "imported": imported, "skipped_empty": skipped, "deleted": deleted}
+    return {
+        "parsed": parsed,
+        "imported": imported,
+        "skipped_empty": skipped,
+        "skipped_deleted": skipped_deleted,
+        "deleted": deleted,
+    }
