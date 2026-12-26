@@ -341,6 +341,7 @@ class TestEvidenceFieldAndDeletion(unittest.TestCase):
             self.assertFalse(evidence["quote_found"])
             self.assertTrue(evidence["is_deleted"])
 
+
 class TestCapsulePathEscapes(unittest.TestCase):
     def test_parent_path_is_rejected_by_default_and_allowed_explicitly(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
