@@ -1,8 +1,9 @@
 """Command-line interface for SPARK.
 
 Exit-code contract: 0 on success (including the bare help path), 1 when a
-command fails. Failures print a single JSON error object to stderr instead of
-a raw traceback, so automation can parse the outcome.
+command fails or a validation reports findings. Failures print a single JSON
+error object to stderr instead of a raw traceback, so automation can parse
+the outcome.
 """
 from __future__ import annotations
 
@@ -14,7 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from spark import __version__, eval_harness
+from spark.baseline import DEFAULT_MD5_SAMPLE_COUNT, build_baseline_manifest
 from spark.config import Settings, load_settings
+from spark.e0_queries import validate_query_set
 from spark.evaluation import evaluate_run
 from spark.fetch import search_pubmed
 from spark.ingest import ingest_file
@@ -73,6 +76,38 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate_trec.add_argument(
         "--output-dir", help="write runfile, metrics.json and freeze_manifest.json here"
     )
+    evaluate.add_argument(
+        "--require-topn-coverage",
+        action="store_true",
+        help="fail closed if any top-N result lacks an adjudicated judgment",
+    )
+    validate = commands.add_parser(
+        "validate-e0", help="validate a populated E0 query CSV against the freeze criteria"
+    )
+    validate.add_argument("query_csv")
+    validate.add_argument("--target", type=int, default=50)
+    validate.add_argument("--min-strata", type=int, default=4)
+    validate.add_argument("--max-stratum-share", type=float, default=0.5)
+    baseline = commands.add_parser(
+        "baseline-manifest",
+        help=(
+            "record the official NLM baseline release identity"
+            " (metadata only; never downloads corpus files)"
+        ),
+    )
+    baseline.add_argument(
+        "--year",
+        type=int,
+        default=None,
+        help="full release year such as 2026 for pubmed26; default auto-detects the newest",
+    )
+    baseline.add_argument(
+        "--md5-sample",
+        type=int,
+        default=DEFAULT_MD5_SAMPLE_COUNT,
+        help="number of published MD5 sidecars to fetch as verification samples",
+    )
+    baseline.add_argument("--output", default=None, help="optional path for the manifest JSON")
     registry = commands.add_parser(
         "mcp-search", help="search MCP server metadata without installing or executing servers"
     )
@@ -125,6 +160,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             judgments,
             mrr_cutoff=args.mrr_cutoff,
             recall_cutoff=args.recall_cutoff,
+            require_topn_coverage=args.require_topn_coverage,
         )
     if args.command == "evaluate-trec":
         if args.runfile and (args.db or args.topics):
@@ -183,6 +219,20 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
                 ),
             )
         return metrics
+    if args.command == "validate-e0":
+        return validate_query_set(
+            args.query_csv,
+            target=args.target,
+            min_strata=args.min_strata,
+            max_stratum_share=args.max_stratum_share,
+        )
+    if args.command == "baseline-manifest":
+        manifest = build_baseline_manifest(year=args.year, md5_sample_count=args.md5_sample)
+        if args.output:
+            Path(args.output).write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        return manifest
     if args.command == "mcp-search":
         return search_servers(args.query, limit=args.limit, max_pages=args.pages)
     if args.command == "pubmed-search":
@@ -217,6 +267,8 @@ def main() -> int:
     if result is None:
         return 0
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if isinstance(result, dict) and result.get("ok") is False:
+        return 1
     return 0
 
 

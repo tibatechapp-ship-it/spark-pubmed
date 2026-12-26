@@ -1,7 +1,12 @@
 """Regression tests for SPARK's frozen-evaluation metric contract."""
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from spark.evaluation import evaluate_run
 
@@ -53,5 +58,59 @@ class TestEvaluationMetrics(unittest.TestCase):
             evaluate_run({"q1": ["r1"]}, {"q1": {"r1": "R"}}, mrr_cutoff=0)
 
 
+class TestCoverageAndDenominatorReporting(unittest.TestCase):
+    def test_unjudged_topn_records_are_reported_not_silently_ignored(self) -> None:
+        result = evaluate_run(
+            {"q1": ["r1", "x9"]},
+            {"q1": {"r1": "R", "n1": "N", "u1": "U"}},
+        )
+        self.assertEqual(result["pooled_recall"], 1.0)
+        entry = result["per_query"]["q1"]
+        self.assertEqual(entry["unjudged_in_topn"], 1)
+        self.assertEqual(result["unjudged_in_topn_total"], 1)
+        self.assertEqual(entry["pool_depth"], 3)
+        self.assertEqual(entry["result_count"], 2)
+        self.assertEqual((entry["r_count"], entry["n_count"], entry["u_count"]), (1, 1, 1))
+
+    def test_unjudged_topn_records_fail_closed_when_required(self) -> None:
+        with self.assertRaisesRegex(ValueError, "unjudged record"):
+            evaluate_run(
+                {"q1": ["r1", "x9"]},
+                {"q1": {"r1": "R", "n1": "N"}},
+                require_topn_coverage=True,
+            )
+
+    def test_zero_result_query_stays_in_the_mrr_denominator(self) -> None:
+        result = evaluate_run(
+            {"q1": ["r1"], "q2": []},
+            {"q1": {"r1": "R"}, "q2": {"r2": "R"}},
+        )
+        self.assertAlmostEqual(result["mrr"], 0.5)
+        self.assertEqual(result["zero_result_count"], 1)
+        self.assertEqual(result["per_query"]["q2"]["result_count"], 0)
+
+
+class TestEvaluationCliCoverageGate(unittest.TestCase):
+    def test_cli_can_fail_closed_on_unjudged_topn_results(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rankings = root / "rankings.json"
+            judgments = root / "judgments.json"
+            rankings.write_text(json.dumps({"q1": ["r1", "x9"]}), encoding="utf-8")
+            judgments.write_text(
+                json.dumps({"q1": {"r1": "R", "n1": "N"}}), encoding="utf-8"
+            )
+            result = subprocess.run(
+                [
+                    sys.executable, "-m", "spark.cli", "evaluate",
+                    "--rankings", str(rankings), "--judgments", str(judgments),
+                    "--require-topn-coverage",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("unjudged record", result.stderr)
 if __name__ == "__main__":
     unittest.main()

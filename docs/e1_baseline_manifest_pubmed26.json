@@ -1,0 +1,92 @@
+{
+  "schema": "spark.baseline-manifest/v1",
+  "tool": "spark baseline-manifest",
+  "baseline_release": "pubmed26",
+  "release_year": 2026,
+  "listing_url": "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/",
+  "retrieved_at_utc": "2026-12-26T07:38:38Z",
+  "artifact_count": 1334,
+  "file_number_range": {
+    "first": 1,
+    "last": 1334
+  },
+  "numbering_contiguous": true,
+  "artifacts_preview": [
+    {
+      "file": "pubmed26n0001.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "19M"
+    },
+    {
+      "file": "pubmed26n0002.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "17M"
+    },
+    {
+      "file": "pubmed26n0003.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "16M"
+    },
+    {
+      "file": "pubmed26n0004.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "17M"
+    },
+    {
+      "file": "pubmed26n0005.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "17M"
+    },
+    {
+      "file": "pubmed26n1330.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "85M"
+    },
+    {
+      "file": "pubmed26n1331.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "77M"
+    },
+    {
+      "file": "pubmed26n1332.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "80M"
+    },
+    {
+      "file": "pubmed26n1333.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "66M"
+    },
+    {
+      "file": "pubmed26n1334.xml.gz",
+      "listing_last_modified": "2026-01-29",
+      "listing_size_label": "13M"
+    }
+  ],
+  "published_md5_samples": [
+    {
+      "file": "pubmed26n0001.xml.gz",
+      "md5": "fb7c05737f47f7e07245f0c064c6e00a",
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/pubmed26n0001.xml.gz.md5"
+    },
+    {
+      "file": "pubmed26n0002.xml.gz",
+      "md5": "a33e0fc73c1acc5807eb4cfefd8c4486",
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/pubmed26n0002.xml.gz.md5"
+    },
+    {
+      "file": "pubmed26n0003.xml.gz",
+      "md5": "fd95b0e9fa120f15c4a5c6c29b7848bf",
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/pubmed26n0003.xml.gz.md5"
+    }
+  ],
+  "readme": {
+    "url": "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/README.txt",
+    "size_bytes": 4599,
+    "sha256": "3f3cf62990cde9eca955e52a8b8282d4ab8342fb107ca3412ba2834de94a1ac7"
+  },
+  "local_verification": {
+    "status": "pending_import",
+    "note": "Metadata-only record: no corpus bytes were downloaded. Listing sizes are approximate labels. The baseline import run must record exact byte sizes, per-artifact published MD5 values and local SHA-256 checksums."
+  }
+}

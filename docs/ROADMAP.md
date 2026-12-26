@@ -21,13 +21,14 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 - [x] Specify candidate pooling, judgment coverage, and pooled Recall@100 interpretation.
 - [x] Define MRR@10, pooled Recall@100, denominator rules, and supporting operational metrics.
 - [x] Add query, judgment, and freeze-manifest templates under `docs/e0/`.
-- [ ] Populate and approve 50 eligible independent queries.
+- [ ] Populate and approve 50 eligible independent queries (validator: `spark validate-e0`).
 - [ ] Build the blinded candidate pool and complete two independent judgments plus adjudication.
-- [ ] Identify the exact PubMed corpus release and record artifact checksums.
-- [ ] Validate metric implementation and denominator/coverage tests.
+- [ ] Identify the exact PubMed corpus release and record artifact checksums (release identified as pubmed26; full per-artifact checksum verification completes with the E1 import).
+- [x] Validate metric implementation and denominator/coverage tests (coverage metrics, zero-result denominator rule, and a fail-closed top-100 coverage gate in `src/spark/evaluation.py`, 2026-12-26).
+- [x] Add automated query-set validation for the population step: template header, target count, UTC authoring, restricted anchors, leakage checks (`spark validate-e0`, 2026-12-26).
 - [ ] Freeze the query set, criteria, pool, judgments, corpus identity, and hashes before retrieval tuning.
 
-**Current E0 status:** protocol drafted; evaluation data are empty templates; no benchmark set is frozen.
+**Current E0 status:** protocol drafted; metric coverage reporting and automated query-set validation in place; evaluation data are empty templates; no benchmark set is frozen.
 
 ## E1 — reproducible PubMed baseline
 - [x] Implement streaming PubMed XML and gzip parsing with per-record memory release.
@@ -36,12 +37,13 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 - [x] Record parsed, imported and skipped-empty counts.
 - [x] Add bounded metadata-only PubMed E-utilities search (esearch + esummary; fail-closed HTTPS, response-size caps, no corpus download or execution).
 - [x] Guarantee deterministic retrieval output order (BM25 ties break by ascending PMID) for reproducible frozen rankings.
-- [ ] Record the exact NLM baseline artifact, retrieval date, size, and published checksum.
+- [x] Record the baseline release identity from the official NLM listing: pubmed26, artifact count, numbering integrity, README checksum and sampled published MD5 sidecars (`spark baseline-manifest`, manifest `docs/e1_baseline_manifest_pubmed26.json`, 2026-12-26).
+- [ ] Record exact per-artifact byte sizes, per-artifact published MD5 values, and local SHA-256 checksums during the baseline import run.
 - [ ] Run a complete baseline import and verify counts against the source release.
 - [ ] Measure indexing time, peak memory, and index size.
 - [ ] Run the frozen evaluation and report MRR@10, pooled Recall@100, and query-level latency.
 
-**Current E1 status:** implementation and synthetic regression tests exist; no complete official PubMed baseline import or performance benchmark is claimed.
+**Current E1 status:** implementation and synthetic regression tests exist; official pubmed26 release identity recorded (metadata only); no complete official PubMed baseline import or performance benchmark is claimed.
 
 ## E2 — retrieval engine decision
 - [ ] Compare candidate engines on the same corpus and frozen evaluation (SQLite FTS5 baseline versus Tantivy and at least one lexical alternative used by comparable projects).

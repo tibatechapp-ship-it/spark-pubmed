@@ -18,6 +18,8 @@ DEFAULT_MCP_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 DEFAULT_MCP_TIMEOUT_SECONDS = 10.0
 DEFAULT_PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov"
 DEFAULT_PUBMED_TIMEOUT_SECONDS = 15.0
+DEFAULT_BASELINE_BASE = "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/"
+DEFAULT_BASELINE_TIMEOUT_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,8 @@ class Settings:
     pubmed_base: str = DEFAULT_PUBMED_BASE
     pubmed_timeout_seconds: float = DEFAULT_PUBMED_TIMEOUT_SECONDS
     pubmed_api_key: str = ""
+    baseline_base: str = DEFAULT_BASELINE_BASE
+    baseline_timeout_seconds: float = DEFAULT_BASELINE_TIMEOUT_SECONDS
 
 
 def _bounded_int(
@@ -108,4 +112,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             source, "SPARK_PUBMED_TIMEOUT_SECONDS", DEFAULT_PUBMED_TIMEOUT_SECONDS, 1.0, 120.0
         ),
         pubmed_api_key=(source.get("SPARK_PUBMED_API_KEY") or "").strip(),
+        baseline_base=_https_url(source, "SPARK_BASELINE_BASE", DEFAULT_BASELINE_BASE),
+        baseline_timeout_seconds=_bounded_float(
+            source, "SPARK_BASELINE_TIMEOUT_SECONDS", DEFAULT_BASELINE_TIMEOUT_SECONDS, 1.0, 120.0
+        ),
     )
