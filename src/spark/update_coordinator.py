@@ -1,0 +1,464 @@
+"""Ordered update coordination over verified PubMed manifests.
+
+The coordinator is the only writer of snapshot content. Given a manifest
+it plans one decision per file (apply, skip duplicate, reject stale,
+reject gap, supersede), applies the planned files in canonical order
+inside per-file transactions, records every outcome in the ingest
+journal, runs the validation gate and promotes the staging snapshot
+atomically. An old, duplicate, corrupt or interrupted feed therefore can
+never replace the last good snapshot with an incomplete one: all writes
+land in a staging copy, and the active pointer moves only after every
+gate check passes.
+
+Runs that would change nothing (pure duplicates) return a no-op result
+without promoting a new generation; their decisions are returned for
+caller-side audit instead of copying the whole snapshot.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import xml.etree.ElementTree as ET
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from spark import ingest_journal, integrity, source_manifest
+from spark.ingest import (
+    DEFAULT_MAX_DECOMPRESSED_BYTES,
+    _record,
+    initialize_database,
+    open_xml,
+)
+from spark.integrity import CheckResult, ValidationReport
+from spark.snapshot_manager import SnapshotStore
+
+DECISION_APPLY = "apply"
+DECISION_SKIP_DUPLICATE = "skip_duplicate"
+DECISION_REJECT_STALE = "reject_stale"
+DECISION_REJECT_GAP = "reject_gap"
+DECISION_SUPERSEDED = "superseded"
+
+REJECT_DECISIONS = frozenset({DECISION_REJECT_STALE, DECISION_REJECT_GAP})
+
+
+class IngestAbortedError(RuntimeError):
+    """Raised when a run cannot produce a complete, validated snapshot."""
+
+
+def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
+    """Yield ``("upsert", record)`` and ``("delete", pmid)`` in stream order.
+
+    ``DeleteCitation`` elements are siblings of ``PubmedArticle`` inside
+    ``PubmedArticleSet``; both are cleared while streaming so memory stays
+    bounded to one element. Reuses the importer's record parser so stored
+    payloads and hashes remain byte-identical across ingestion paths.
+    """
+    stack: list[ET.Element] = []
+    with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
+        for event, element in ET.iterparse(stream, events=("start", "end")):
+            if event == "start":
+                stack.append(element)
+                continue
+            if element.tag == "PubmedArticle":
+                record = _record(element)
+                if len(stack) > 1:
+                    stack[-2].remove(element)
+                element.clear()
+                stack.pop()
+                if record is not None:
+                    yield "upsert", record
+                continue
+            if element.tag == "DeleteCitation":
+                pmids = [
+                    "".join(child.itertext()).strip()
+                    for child in element
+                    if child.tag == "PMID"
+                ]
+                if len(stack) > 1:
+                    stack[-2].remove(element)
+                element.clear()
+                stack.pop()
+                for pmid in pmids:
+                    if pmid:
+                        yield "delete", pmid
+                continue
+            stack.pop()
+
+
+@dataclass(frozen=True)
+class PlannedFile:
+    """One manifest file and the decision the coordinator made about it."""
+
+    source: source_manifest.SourceFile
+    decision: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class CoordinatorPlan:
+    """Mode, target baseline and per-file decisions for one run."""
+
+    mode: str
+    target_baseline_release: str | None
+    actions: tuple[PlannedFile, ...]
+
+    @property
+    def applications(self) -> tuple[PlannedFile, ...]:
+        return tuple(action for action in self.actions if action.decision == DECISION_APPLY)
+
+
+def plan_manifest(
+    manifest: source_manifest.SourceManifest,
+    journal_connection: sqlite3.Connection | None,
+) -> CoordinatorPlan:
+    """Decide the fate of every manifest file against the journal state.
+
+    ``journal_connection`` may be ``None`` (fresh store): no file is
+    considered applied yet. A new baseline release switches the run to a
+    fresh rebuild; everything from older releases is superseded.
+    """
+    baselines = [f for f in manifest.files if f.kind == source_manifest.BASELINE]
+    applied_baseline = ingest_journal.applied_baseline_release(journal_connection)
+    if baselines and (applied_baseline is None or baselines[-1].release > applied_baseline):
+        mode, target_release = "fresh", baselines[-1].release
+    else:
+        mode, target_release = "incremental", applied_baseline
+
+    actions: list[PlannedFile] = []
+    expected: dict[tuple[str, str], int] = {}
+    seen_digests: set[str] = set()
+    for source in manifest.files:
+        decision, reason = _decide(
+            source, journal_connection, mode, target_release, expected, seen_digests,
+            manifest.update_starts,
+        )
+        actions.append(PlannedFile(source=source, decision=decision, reason=reason))
+    return CoordinatorPlan(
+        mode=mode, target_baseline_release=target_release, actions=tuple(actions)
+    )
+
+
+def _decide(
+    source: source_manifest.SourceFile,
+    journal_connection: sqlite3.Connection | None,
+    mode: str,
+    target_release: str | None,
+    expected: dict[tuple[str, str], int],
+    seen_digests: set[str],
+    update_starts: dict[str, int] | None = None,
+) -> tuple[str, str]:
+    if source.sha256 in seen_digests:
+        return DECISION_SKIP_DUPLICATE, "identical content already presented in this manifest"
+    seen_digests.add(source.sha256)
+    applied = ingest_journal.find_applied_sha(journal_connection, source.sha256)
+    if applied is not None:
+        return (
+            DECISION_SKIP_DUPLICATE,
+            f"content already applied as {applied['filename']} (sha256 match)",
+        )
+    if source.kind == source_manifest.BASELINE:
+        if mode == "fresh" and target_release is not None and source.release < target_release:
+            return DECISION_SUPERSEDED, f"superseded by baseline release {target_release}"
+    elif target_release is None:
+        return DECISION_REJECT_GAP, "no baseline release applied yet"
+    elif source.release < target_release:
+        return (
+            DECISION_SUPERSEDED,
+            f"release {source.release} superseded by baseline {target_release}",
+        )
+    elif source.release > target_release:
+        return DECISION_REJECT_GAP, f"baseline release {source.release} not applied yet"
+
+    key = (source.kind, source.release)
+    if key not in expected:
+        last = ingest_journal.last_applied_sequence(journal_connection, *key)
+        if last is None:
+            expected[key] = source_manifest.first_sequence(
+                source.kind, source.release, source.naming, update_starts
+            )
+        else:
+            expected[key] = last + 1
+    expected_sequence = expected[key]
+    if source.sequence < expected_sequence:
+        return (
+            DECISION_REJECT_STALE,
+            f"sequence {source.sequence} is older than applied {expected_sequence - 1}",
+        )
+    if source.sequence > expected_sequence:
+        return (
+            DECISION_REJECT_GAP,
+            f"missing {source.kind} release {source.release} sequence {expected_sequence}",
+        )
+    expected[key] = expected_sequence + 1
+    return DECISION_APPLY, "queued for ordered application"
+
+
+def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> None:
+    """Upsert one document; kept byte-identical to spark.ingest semantics."""
+    title, abstract = str(record["title"]), str(record["abstract"])
+    mesh = list(record["mesh"])
+    payload = json.dumps(
+        [record["pmid"], title, abstract, record["doi"], record["pmcid"], mesh],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    digest = hashlib.sha256(payload).hexdigest()
+    connection.execute(
+        """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(pmid) DO UPDATE SET
+        title=excluded.title, abstract=excluded.abstract, doi=excluded.doi,
+        pmcid=excluded.pmcid, mesh_json=excluded.mesh_json,
+        content_sha256=excluded.content_sha256""",
+        (
+            record["pmid"],
+            title,
+            abstract,
+            record["doi"],
+            record["pmcid"],
+            json.dumps(mesh, ensure_ascii=False),
+            digest,
+        ),
+    )
+    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (record["pmid"],))
+    connection.execute(
+        "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES(?,?,?,?)",
+        (record["pmid"], title, abstract, " ".join(mesh)),
+    )
+
+
+def _apply_source_file(
+    connection: sqlite3.Connection, run_id: int, source: source_manifest.SourceFile
+) -> dict[str, int]:
+    """Apply one file inside a single transaction; journal row commits with it."""
+    started_at = ingest_journal.utcnow_iso()
+    counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    deletes: list[str] = []
+    events = 0
+    with connection:  # crash here rolls the whole file back, journal row included
+        for event, payload in iter_pubmed_events(source.path):
+            events += 1
+            if event == "upsert":
+                record = payload
+                if not str(record["title"]) and not str(record["abstract"]):
+                    counters["skipped_empty"] += 1
+                    continue
+                exists = connection.execute(
+                    "SELECT 1 FROM docs WHERE pmid=?", (record["pmid"],)
+                ).fetchone() is not None
+                _upsert_record(connection, record)
+                counters["upserted"] += 1
+                counters["revised" if exists else "new"] += 1
+            else:
+                deletes.append(str(payload))
+        for pmid in deletes:  # deletes win within a file, applied after upserts
+            removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
+            connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+            counters["deleted"] += 1 if removed.rowcount else 0
+        if events == 0:
+            raise ValueError(f"no usable PubMed records found in {source.filename}")
+        ingest_journal.record_file_applied(connection, run_id, source, counters, started_at)
+    return counters
+
+
+@dataclass(frozen=True)
+class CoordinatorResult:
+    """Outcome of one coordinated run against a snapshot store."""
+
+    generation: str
+    mode: str
+    promoted: bool
+    applied_files: tuple[str, ...]
+    decisions: tuple[dict[str, str], ...]
+    docs_count: int
+    records: dict[str, int]
+    validation: ValidationReport
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "generation": self.generation,
+            "mode": self.mode,
+            "promoted": self.promoted,
+            "applied_files": list(self.applied_files),
+            "decisions": [dict(decision) for decision in self.decisions],
+            "docs_count": self.docs_count,
+            "records": dict(self.records),
+            "validation": self.validation.as_dict(),
+        }
+
+
+def _decisions_of(
+    manifest: source_manifest.SourceManifest, plan: CoordinatorPlan
+) -> tuple[dict[str, str], ...]:
+    decisions = [
+        {"filename": action.source.filename, "decision": action.decision, "reason": action.reason}
+        for action in plan.actions
+    ]
+    decisions += [
+        {"filename": name, "decision": "reject_unrecognized", "reason": reason}
+        for name, reason in manifest.rejected
+    ]
+    decisions += [
+        {"filename": name, "decision": "skip_duplicate", "reason": reason}
+        for name, reason in manifest.duplicates
+    ]
+    return tuple(decisions)
+
+
+def run_ingestion(
+    store: SnapshotStore,
+    files: Iterable[str | Path],
+    update_starts: dict[str, int] | None = None,
+    verify_md5: bool = True,
+) -> CoordinatorResult:
+    """Plan, apply, validate and promote one coordinated ingestion run.
+
+    ``update_starts`` extends the registered continuation-numbering
+    boundaries; ``verify_md5`` toggles the official NLM ``.md5`` sidecar
+    cross-check.
+    """
+    manifest = source_manifest.build_source_manifest(
+        files, update_starts=update_starts, verify_md5=verify_md5
+    )
+    with store.locked():
+        active = store.active_path()
+        probe = None
+        if active is not None:
+            probe = sqlite3.connect(f"file:{active}?mode=ro", uri=True)
+        try:
+            plan = plan_manifest(manifest, probe)
+        finally:
+            if probe is not None:
+                probe.close()
+
+        decisions = _decisions_of(manifest, plan)
+        hard_rejects = [d for d in decisions if d["decision"].startswith("reject_")]
+        if hard_rejects:
+            summary = "; ".join(f"{d['filename']}: {d['reason']}" for d in hard_rejects)
+            raise IngestAbortedError(f"run aborted before staging, rejected files: {summary}")
+        if plan.mode == "fresh" and not plan.applications:
+            raise IngestAbortedError("fresh rebuild produced no applicable files")
+        if not plan.applications:
+            return _no_op_result(store, plan, decisions, manifest)
+
+        store.prepare_staging(plan.mode)
+        staging = store.staging_database()
+        connection = sqlite3.connect(staging)
+        try:
+            return _run_staged(store, connection, manifest, plan, decisions)
+        finally:
+            connection.close()
+
+
+def _run_staged(
+    store: SnapshotStore,
+    connection: sqlite3.Connection,
+    manifest: source_manifest.SourceManifest,
+    plan: CoordinatorPlan,
+    decisions: tuple[dict[str, str], ...],
+) -> CoordinatorResult:
+    staging = store.staging_database()
+    initialize_database(connection)
+    ingest_journal.initialize_journal(connection)
+    docs_count_before = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+    with connection:
+        run_id = ingest_journal.record_run_start(connection, plan.mode, docs_count_before)
+    for action in plan.actions:
+        if action.decision == DECISION_APPLY:
+            continue
+        source = action.source
+        with connection:
+            ingest_journal.record_decision(
+                connection,
+                run_id,
+                source.filename,
+                action.decision.replace("skip_", "skipped_"),
+                action.reason,
+                kind=source.kind,
+                release=source.release,
+                sequence=source.sequence,
+                sha256=source.sha256,
+                size_bytes=source.size_bytes,
+            )
+
+    totals = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    for action in plan.applications:
+        try:
+            counters = _apply_source_file(connection, run_id, action.source)
+        except Exception as exc:
+            quarantined = store.quarantine(Path(action.source.path), action.source.sha256, str(exc))
+            with connection:
+                ingest_journal.record_decision(
+                    connection, run_id, action.source.filename,
+                    ingest_journal.QUARANTINED, f"{exc}; parked at {quarantined.name}",
+                    kind=action.source.kind, release=action.source.release,
+                    sequence=action.source.sequence, sha256=action.source.sha256,
+                    size_bytes=action.source.size_bytes,
+                )
+            with connection:
+                ingest_journal.record_run_finish(connection, run_id, ingest_journal.RUN_ABORTED)
+            store.discard_staging()
+            raise IngestAbortedError(
+                f"file {action.source.filename} failed inside its transaction and was "
+                f"quarantined ({exc}); the active snapshot was not touched"
+            ) from exc
+        for key in totals:
+            totals[key] += counters[key]
+
+    with connection:
+        ingest_journal.record_run_finish(connection, run_id, ingest_journal.RUN_APPLIED)
+    expected_docs = docs_count_before + totals["new"] - totals["deleted"]
+    report = integrity.validate_snapshot(staging, expected_docs=expected_docs)
+    if not report.ok:
+        with connection:
+            ingest_journal.record_run_finish(connection, run_id, ingest_journal.RUN_GATE_FAILED)
+        store.discard_staging()
+        failed = "; ".join(f"{c.name} ({c.detail})" for c in report.failures)
+        raise IngestAbortedError(f"validation gate failed: {failed}")
+    generation = store.promote(report)
+    docs_count = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+    return CoordinatorResult(
+        generation=generation,
+        mode=plan.mode,
+        promoted=True,
+        applied_files=tuple(action.source.filename for action in plan.applications),
+        decisions=decisions,
+        docs_count=docs_count,
+        records=totals,
+        validation=report,
+    )
+
+
+def _no_op_result(
+    store: SnapshotStore,
+    plan: CoordinatorPlan,
+    decisions: tuple[dict[str, str], ...],
+    manifest: source_manifest.SourceManifest,
+) -> CoordinatorResult:
+    generation = store.active_generation() or ""
+    active = store.active_path()
+    docs_count = 0
+    report = ValidationReport(
+        (CheckResult("no_op", True, "no files to apply; active snapshot untouched"),)
+    )
+    if active is not None:
+        connection = sqlite3.connect(f"file:{active}?mode=ro", uri=True)
+        try:
+            docs_count = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+        finally:
+            connection.close()
+    return CoordinatorResult(
+        generation=generation,
+        mode=plan.mode,
+        promoted=False,
+        applied_files=(),
+        decisions=decisions + tuple(
+            {"filename": name, "decision": "skip_duplicate", "reason": reason}
+            for name, reason in manifest.duplicates
+        ),
+        docs_count=docs_count,
+        records={"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0},
+        validation=report,
+    )

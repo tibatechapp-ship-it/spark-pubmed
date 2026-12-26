@@ -18,6 +18,15 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def md5_file(path: str | Path) -> str:
+    """Stream an MD5 digest, mirroring ``sha256_file`` for official sidecars."""
+    digest = hashlib.md5()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def verify_evidence(
     database: str | Path,
     pmid: str,
