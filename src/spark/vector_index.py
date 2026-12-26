@@ -1,9 +1,21 @@
-"""Exact cosine-similarity vector index using optional FAISS CPU bindings."""
+"""Exact cosine-similarity vector index using optional FAISS CPU bindings.
+
+Each saved index is an immutable generation. A single atomically replaced
+manifest selects the active generation and binds the index and ID sidecar by
+SHA-256, preventing mixed-generation pairs after interruption.
+"""
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
+
+
+_GENERATION_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
 def _dependencies():
@@ -15,6 +27,19 @@ def _dependencies():
             "Install the optional SPARK vector dependencies before using FAISS"
         ) from exc
     return faiss, np
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _fsync_file(path: Path) -> None:
+    with path.open("rb") as stream:
+        os.fsync(stream.fileno())
 
 
 class FaissCosineIndex:
@@ -45,7 +70,7 @@ class FaissCosineIndex:
         return cls(index, ids)
 
     def search(self, query_vector, *, limit: int = 10) -> list[tuple[str, float]]:
-        _, np = _dependencies()
+        faiss, np = _dependencies()
         query = np.asarray(query_vector, dtype="float32")
         if query.ndim == 1:
             query = query.reshape(1, -1)
@@ -58,7 +83,6 @@ class FaissCosineIndex:
         if np.linalg.norm(query) == 0:
             raise ValueError("zero query vector cannot be cosine-normalized")
         query = query.copy()
-        faiss, _ = _dependencies()
         faiss.normalize_L2(query)
         scores, positions = self._index.search(query, limit)
         return [
@@ -68,32 +92,81 @@ class FaissCosineIndex:
         ]
 
     def save(self, index_path: str | Path) -> None:
+        """Persist a new immutable generation, then atomically select it."""
         faiss, _ = _dependencies()
         target = Path(index_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        ids_path = target.with_suffix(target.suffix + ".ids.json")
-        temporary = target.with_suffix(target.suffix + ".tmp")
-        ids_temporary = ids_path.with_name(ids_path.name + ".tmp")
-        faiss.write_index(self._index, str(temporary))
-        temporary.replace(target)
-        # Both writes land through atomic replace; load() additionally checks
-        # index.ntotal against the sidecar so a partial pair fails closed.
-        ids_temporary.write_text(
-            json.dumps(self._identifiers, ensure_ascii=False), encoding="utf-8"
+        generations = target.parent / f"{target.name}.generations"
+        generations.mkdir(parents=True, exist_ok=True)
+
+        generation = uuid.uuid4().hex
+        generation_dir = generations / generation
+        generation_dir.mkdir()
+        index_file = generation_dir / "index.faiss"
+        ids_file = generation_dir / "ids.json"
+        manifest_path = target.with_suffix(target.suffix + ".manifest.json")
+        manifest_tmp = manifest_path.with_name(
+            manifest_path.name + f".{generation}.tmp"
         )
-        ids_temporary.replace(ids_path)
+
+        faiss.write_index(self._index, str(index_file))
+        _fsync_file(index_file)
+        with ids_file.open("w", encoding="utf-8") as stream:
+            json.dump(self._identifiers, stream, ensure_ascii=False, separators=(",", ":"))
+            stream.flush()
+            os.fsync(stream.fileno())
+
+        manifest = {
+            "schema": "spark.faiss-generation/v1",
+            "generation": generation,
+            "index_sha256": _sha256(index_file),
+            "ids_sha256": _sha256(ids_file),
+            "count": len(self._identifiers),
+        }
+        with manifest_tmp.open("w", encoding="utf-8") as stream:
+            json.dump(manifest, stream, sort_keys=True, separators=(",", ":"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        # This one pointer replacement is the only publication/commit point.
+        os.replace(manifest_tmp, manifest_path)
 
     @classmethod
     def load(cls, index_path: str | Path) -> FaissCosineIndex:
         faiss, _ = _dependencies()
         target = Path(index_path)
-        ids_path = target.with_suffix(target.suffix + ".ids.json")
-        identifiers = json.loads(ids_path.read_text(encoding="utf-8"))
-        if not isinstance(identifiers, list) or not all(
-            isinstance(value, str) and value for value in identifiers
+        manifest_path = target.with_suffix(target.suffix + ".manifest.json")
+        if not manifest_path.is_file():
+            raise ValueError(
+                "vector generation manifest is missing; rebuild legacy vector artifacts"
+            )
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        generation = manifest.get("generation")
+        if (
+            manifest.get("schema") != "spark.faiss-generation/v1"
+            or not isinstance(generation, str)
+            or not _GENERATION_RE.fullmatch(generation)
         ):
-            raise ValueError("invalid vector identifier sidecar")
-        index = faiss.read_index(str(target))
+            raise ValueError("invalid vector generation manifest")
+
+        generation_dir = target.parent / f"{target.name}.generations" / generation
+        index_file = generation_dir / "index.faiss"
+        ids_file = generation_dir / "ids.json"
+        if not index_file.is_file() or not ids_file.is_file():
+            raise ValueError("active vector generation is incomplete")
+        if _sha256(index_file) != manifest.get("index_sha256"):
+            raise ValueError("vector index generation checksum mismatch")
+        if _sha256(ids_file) != manifest.get("ids_sha256"):
+            raise ValueError("vector ID generation checksum mismatch")
+
+        identifiers = json.loads(ids_file.read_text(encoding="utf-8"))
+        if (
+            not isinstance(identifiers, list)
+            or not all(isinstance(value, str) and value for value in identifiers)
+            or len(identifiers) != manifest.get("count")
+            or len(set(identifiers)) != len(identifiers)
+        ):
+            raise ValueError("invalid vector identifier generation")
+        index = faiss.read_index(str(index_file))
         if index.ntotal != len(identifiers):
-            raise ValueError("vector index and identifier sidecar are inconsistent")
+            raise ValueError("vector index and identifier generation are inconsistent")
         return cls(index, identifiers)
