@@ -125,6 +125,7 @@ class TestDeleteCitationHandling(unittest.TestCase):
                         "SELECT 1 FROM deletion_ledger WHERE pmid='111'"
                     ).fetchone()
                 )
+
     def test_reimporting_a_deleted_pmid_reinstates_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
