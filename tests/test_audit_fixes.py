@@ -74,7 +74,13 @@ class TestDeleteCitationHandling(unittest.TestCase):
             result = ingest_file(source, database)
             self.assertEqual(
                 result,
-                {"parsed": 0, "imported": 0, "skipped_empty": 0, "skipped_deleted": 0, "deleted": 1},
+                {
+                    "parsed": 0,
+                    "imported": 0,
+                    "skipped_empty": 0,
+                    "skipped_deleted": 0,
+                    "deleted": 1,
+                },
             )
             with sqlite3.connect(database) as connection:
                 row = connection.execute(
