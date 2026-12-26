@@ -16,6 +16,8 @@ MAX_SEARCH_LIMIT = 1000
 DEFAULT_MCP_REGISTRY_BASE = "https://registry.modelcontextprotocol.io"
 DEFAULT_MCP_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 DEFAULT_MCP_TIMEOUT_SECONDS = 10.0
+DEFAULT_PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov"
+DEFAULT_PUBMED_TIMEOUT_SECONDS = 15.0
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,9 @@ class Settings:
     mcp_registry_base: str = DEFAULT_MCP_REGISTRY_BASE
     mcp_max_response_bytes: int = DEFAULT_MCP_MAX_RESPONSE_BYTES
     mcp_timeout_seconds: float = DEFAULT_MCP_TIMEOUT_SECONDS
+    pubmed_base: str = DEFAULT_PUBMED_BASE
+    pubmed_timeout_seconds: float = DEFAULT_PUBMED_TIMEOUT_SECONDS
+    pubmed_api_key: str = ""
 
 
 def _bounded_int(
@@ -90,4 +95,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         mcp_timeout_seconds=_bounded_float(
             source, "SPARK_MCP_TIMEOUT_SECONDS", DEFAULT_MCP_TIMEOUT_SECONDS, 1.0, 120.0
         ),
+        pubmed_base=_https_url(source, "SPARK_PUBMED_BASE", DEFAULT_PUBMED_BASE),
+        pubmed_timeout_seconds=_bounded_float(
+            source, "SPARK_PUBMED_TIMEOUT_SECONDS", DEFAULT_PUBMED_TIMEOUT_SECONDS, 1.0, 120.0
+        ),
+        pubmed_api_key=(source.get("SPARK_PUBMED_API_KEY") or "").strip(),
     )

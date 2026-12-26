@@ -16,6 +16,7 @@ from typing import Any
 from spark import __version__
 from spark.config import Settings, load_settings
 from spark.evaluation import evaluate_run
+from spark.fetch import search_pubmed
 from spark.ingest import ingest_file
 from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
@@ -56,6 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
     registry.add_argument("query")
     registry.add_argument("--limit", type=int, default=25)
     registry.add_argument("--pages", type=int, default=2)
+    pubmed = commands.add_parser(
+        "pubmed-search",
+        help="bounded metadata-only PubMed search through NCBI E-utilities",
+    )
+    pubmed.add_argument("query")
+    pubmed.add_argument("--limit", type=int, default=20)
     capsule = commands.add_parser("capsule", help="create or verify a reproducibility capsule")
     capsule_commands = capsule.add_subparsers(dest="capsule_command", required=True)
     capsule_create = capsule_commands.add_parser("create", help="hash run inputs and artifacts")
@@ -93,6 +100,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         )
     if args.command == "mcp-search":
         return search_servers(args.query, limit=args.limit, max_pages=args.pages)
+    if args.command == "pubmed-search":
+        return search_pubmed(args.query, limit=args.limit)
     if args.command == "capsule":
         if args.capsule_command == "create":
             try:
