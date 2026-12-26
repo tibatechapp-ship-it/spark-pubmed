@@ -1,9 +1,8 @@
 # SPARK — Audit Evidence and Source Register
 
-**Audit date:** 2026-12-26  
+**Audit date:** 2026-12-26 (v1 + v2 refresh)  
 **Audited base:** `main@05bd25bff5eca04b033430ddc273b4a5e6ad3e36`  
-**PR under review:** #10, `4765c9fc57f76331acf3fc485f49c59e49463bd3`  
-**Follow-up verification:** `docs/SPARK_CLAIM_VERIFICATION.md` records a later local clone and independent test/probe pass; its scope and evidence limitations are distinguished below.
+**PRs under review:** #10 `4765c9fc57f76331acf3fc485f49c59e49463bd3`; #11 (this branch); #12 `4cbcc511df24515ffc04d7ae6c92403ee726182d`
 
 ## 1. Live GitHub evidence
 
@@ -56,7 +55,7 @@
    https://pypi.org/project/tantivy/
 6. Sentence Transformers PyPI: 6.3.0 current in this snapshot (2026-11-11); Apache-2.0; Python >=3.10, classifiers through 3.14; documented PyTorch/Transformers requirements.  
    https://pypi.org/project/sentence-transformers/
-7. FAISS CPU PyPI: 1.16.1 (2026-12-04); package metadata says Python >=3.10, but the published wheels inspected cover cp310–cp314 and no cp315 wheel was found; MIT AND BSD-3-Clause; no PyPI provenance shown for this release.  
+7. FAISS CPU PyPI: 1.16.1 (2026-12-04); Python >=3.10,<3.15; MIT AND BSD-3-Clause; no PyPI provenance shown for this release.  
    https://pypi.org/project/faiss-cpu/1.16.1/
 8. MedCPT technical architecture: query encoder + article encoder dense retriever and separate Cross-Encoder reranker; model card lists public-domain license.  
    https://github.com/ncbi/MedCPT  
@@ -83,6 +82,34 @@
 
 ## 6. Audit limitations
 
-The initial audit pass used GitHub repository metadata, selected exact files, PR diffs and CI job summaries; that pass did not have a recursive tree listing or local checkout, so it was not exhaustive. A subsequent follow-up verification, documented in `SPARK_CLAIM_VERIFICATION.md`, reports a local clone with 56 tracked files, inspection of 14 source modules and 13 test files, 76 tests run (2 skipped), and independent reproduction of the listed probes. These are separate evidence passes, not contradictory claims.
+**Chronology of evidence passes (kept distinct, not contradictory):** the v1 audit pass used GitHub metadata, selected files, PR diffs and CI summaries without a recursive tree or local execution. The v2 pass (this register, §7) added a full local clone, executed tests and committed re-runnable probe artifacts. The two passes are separate evidence layers over the same audited base.
 
-The follow-up document does not include the raw test log or the standalone PROBE script/output as committed artifacts. Therefore those local execution claims are recorded but are not independently reproducible from this repository snapshot alone. CI evidence is independently queryable from GitHub. Full PubMed26 import, full-scale performance, daily update/recovery, complete MeSH lifecycle, frozen E0 judgments, and full adversarial DNS-rebinding tests remain unverified; the audit must not be labeled operationally complete until those gates are closed.
+**Remaining limits:** full PubMed26 import, full-scale performance, the complete daily update/recovery cycle, release-scale MeSH lifecycle, frozen E0 judgments, live adversarial DNS-rebinding against PR #12's residual TOCTOU window (G-025), and FAISS generation-pair atomicity beyond PR #12 (G-026) remain unverified; the audit must not be labeled operationally complete until those gates are closed.
+
+## 7. v2 refresh evidence (executed locally, 2026-12-26)
+
+**Local execution (grade A):**
+
+- Full clone of the private repository; 56 tracked files inventoried; all 14 `src/spark/` modules, 13 test files, `ci.yml`, `pyproject.toml`, `Dockerfile`, `compose.yaml`, `.python-version` and `docs/` read.
+- Test suite on `main` @ `05bd25b`: `Ran 76 tests in 0.657s — OK (skipped=2)` on Python 3.12.16 (2 faiss skips; the MCP SDK test ran because `mcp` is installed in this environment — consistent with the v1 report's 73/3 split on a machine without `mcp`).
+- Test suite on PR #12 @ `4cbcc51`: `Ran 97 tests in 1.690s — OK (skipped=2)`; `ruff 0.17.4` clean; `compileall` clean.
+- All fifteen v1 probe scenarios independently reproduced pre-fix (delete-only ValueError; deleted PMID still searchable; no lifecycle tables; structured-abstract `Label` loss; all-empty import silently successful; `mesh_expand` crash on hostile query; config 5000>10 accepted; title quote rejected; capsule `../` recorded and accepted; XXE + billion-laughs blocked by expat 2.11.0; 302 followed with the untrusted host contacted before rejection and no `api_key` forwarded). Post-fix re-run on PR #12: every reproduced failure mode is gone (delete-only succeeds with `deleted: 1`; PMID absent everywhere; `deletion_ledger` present; all-empty raises; hostile MeSH query safe; config contradiction raises; capsule escape rejected by default; fetch rejects untrusted scheme/host before any connection — the untrusted target received zero requests from SPARK code). The probe script and both run logs are committed under `docs/audit_evidence/` (`probe_spark.py`, `PROBE_RESULTS_ON_MAIN.json` — 15/15 defects confirmed on `main`; `PROBE_RESULTS_ON_PR12_BRANCH.json` — 7 fixed behaviors gone on PR #12; console transcripts included), so the local-execution claims are re-runnable from this branch rather than transcript-only.
+
+**Live GitHub state (grade A):**
+
+- PR #10 open non-draft @ `4765c9f` (11 files, +939/−9); CI run #51918481060 success (seven jobs).
+- PR #11 open draft; head `24ce34c` adds `SPARK_CLAIM_VERIFICATION.md`; CI successful (seven jobs + GitGuardian).
+- PR #12 open draft @ `4cbcc51` (14 files: 1 new module, 9 modified modules, 1 new test file, 2 updated test files, `ci.yml`); pull-request CI run #51942703194 success (seven jobs); its earlier push run was cancelled by `cancel-in-progress` when the PR opened — cancellation, not failure.
+- Legacy commit status on the audited `main` SHA: one successful status, context `daring-flow - spark-pubmed` (Railway deployment integration) — this refines v1/v2 check-run findings: the Railway status exists on the legacy Status API only, not among the CI check-runs.
+- Branch heads: 13 remote heads at v2 (including the previously empty `fix/spark-audit-verified-fixes` now carrying PR #12).
+
+**External verification (grade C, refreshed):**
+
+- PyPI JSON API: faiss-cpu 1.16.1 (2026-12-04; `requires_python >= 3.10`; wheels cp310–cp314, **no cp315 wheel**); sentence-transformers 6.3.0 (2026-11-11; pure wheel); mcp 2.4.1 (2026-12-23; >= 3.11); tantivy 0.27.0 (2026-10-22; >= 3.11); lxml 6.2.1 (2026-11-30) with 6.1.0 (2026-04-18); ir-measures 0.4.3 (2025-11-25; >= 3.9); duckdb 2.0.1 (>= 3.11.0); bm25s 0.3.17; sqlite-vec 0.1.9; ranx 0.3.21.
+- lxml CVE-2026-41066 confirmed: XXE in the default configuration of `iterparse()`/`ETCompatXMLParser`, prior to 6.1.0; fixed in 6.1.0 (2026-04-17). Sources: https://www.cve.org/CVERecord?id=CVE-2026-41066, https://github.com/advisories/GHSA-vfmq-68hx-4jfw, https://lxml.de/changes-6.1.0.html.
+- Lucene 10.6.1 released 2026-12-08 (https://lucene.apache.org/core/corenews.html).
+- NLM 2027 baseline bulletin: `NotIndexed` value, no DTD change, February 2027 baseline, new FTP generation process with test files (https://www.nlm.nih.gov/pubs/techbull/so26/so26_pubmed_2027_baseline.html). The specific week ("week of 8 February 2027") is not stated on the checked page; only "February 2027" is confirmed.
+- MeSH: descriptor/qualifier XML annual; SCR updated daily, Monday–Friday (https://www.nlm.nih.gov/databases/download/mesh.html).
+- MCP security best practices (2026-07-28 documentation) covering DNS rebinding/SSRF: https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices.
+
+**Remaining grade-D items (not verified by anyone, including this audit):** full PubMed26 download/import; ordered daily-update cycle at release scale; performance/memory/disk at scale; release-scale MeSH import incl. SCR deltas; E0 population/freeze; live DNS-rebinding adversarial exercise; MCP server execution. Full claim-by-claim classification of the prior audit reports is preserved in `SPARK_CLAIM_VERIFICATION.md` on this branch.

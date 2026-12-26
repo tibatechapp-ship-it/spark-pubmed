@@ -122,3 +122,21 @@ flowchart TD
 ## Explicitly deferred
 
 No distributed search service, mandatory GPU, cloud dependency, automatic third-party MCP execution, generated clinical recommendations, or full-text ingestion is required for the first trusted PubMed record-retrieval release.
+
+## v2 alignment: target nodes versus current state
+
+| Target node | State on `main` | Delivered by open PRs | Owning stage |
+|---|---|---|---|
+| `DELTA` (ordered idempotent upsert/delete) | Per-file upsert only; no delete handling | PR #12 adds delete + tombstone ledger per file | Stage 1 (ordered coordinator still missing) |
+| `SNAP` (atomic snapshot + checkpoints) | Absent | Not delivered | Stage 1 |
+| `RAW`/`MAN` (immutable artifacts + release manifest) | Absent for corpus; PR #10 adds pubmed26 baseline identity manifest (unmerged) | PR #10 (partial) | Stage 1/3 |
+| `MESH` versioned graph | Descriptor-only, unversioned | Not delivered | Stage 6 |
+| `LEXQ` lexical channel | Implemented | — | Keep |
+| `VEC`/`DENSE` channels | Adapters only, not wired | Not delivered | Stage 5 |
+| `MERGE`/`FUSION`/`RERANK` orchestration | Helper functions only | Not delivered | Stage 5 (post-E0) |
+| `EVID` source-linked evidence | Normalized hash + abstract offsets | PR #12 adds field selector + deletion status | Stage 6 (source-artifact lineage) |
+| `E0` frozen qrels | Empty templates; validator in PR #10 | PR #10 (tooling only) | Stage 2 |
+| `MCP`/`SANDBOX` | Metadata discovery only; post-redirect URL check | PR #12 moves to pre-connection origin/hop/DNS validation | Stage 7 (server, sandbox, egress) |
+| `OBS` observability | Absent | Not delivered | Stage 7/8 |
+| `CAPS` signed capsule | Hash-only; PR #12 rejects escaping paths by default | PR #12 (hardening only) | Stage 8 (attestation) |
+
