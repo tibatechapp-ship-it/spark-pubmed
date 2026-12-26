@@ -1,6 +1,7 @@
 """Runtime contract tests for the optional FAISS CPU adapter."""
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from importlib.util import find_spec
@@ -31,6 +32,26 @@ class TestFaissVectorIndex(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unique"):
             FaissCosineIndex.build([[1.0, 0.0], [0.0, 1.0]], ["dup", "dup"])
 
+
+    def test_same_count_stale_sidecar_is_rejected_by_generation_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vectors.faiss"
+            index = FaissCosineIndex.build(
+                [[1.0, 0.0], [0.0, 1.0], [0.7, 0.7]], ["a", "b", "c"]
+            )
+            index.save(path)
+            manifest_path = path.with_suffix(path.suffix + ".manifest.json")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            ids_path = (
+                path.parent
+                / f"{path.name}.generations"
+                / manifest["generation"]
+                / "ids.json"
+            )
+            # Same item count used to pass the old ntotal-only consistency check.
+            ids_path.write_text('["x", "y", "z"]', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "ID generation checksum"):
+                FaissCosineIndex.load(path)
 
 if __name__ == "__main__":
     unittest.main()
