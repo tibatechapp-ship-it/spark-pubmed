@@ -23,6 +23,7 @@ from spark.config import load_settings
 from spark.fetch import _fetch_json
 from spark.http_safe import (
     UnsafeRedirectError,
+    _PinnedHTTPSConnection,
     assert_no_private_addresses,
     assert_trusted_https_url,
     safe_open,
@@ -426,6 +427,74 @@ class TestPreConnectionRedirectValidation(unittest.TestCase):
         ):
             assert_no_private_addresses("example.com")
 
+
+class TestDnsPinning(unittest.TestCase):
+    def test_https_socket_connects_to_validated_ip_and_keeps_tls_hostname(self) -> None:
+        class FakeSocket:
+            connected = None
+            def settimeout(self, value):
+                self.timeout = value
+            def connect(self, address):
+                self.connected = address
+            def close(self):
+                pass
+
+        class FakeContext:
+            server_hostname = None
+            def wrap_socket(self, sock, *, server_hostname):
+                self.server_hostname = server_hostname
+                return sock
+
+        fake_socket = FakeSocket()
+        context = FakeContext()
+        connection = _PinnedHTTPSConnection(
+            "eutils.ncbi.nlm.nih.gov",
+            443,
+            (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, ("93.184.216.34", 443)),
+            3,
+        )
+        connection._context = context
+        with patch("spark.http_safe.socket.socket", return_value=fake_socket):
+            connection.connect()
+        self.assertEqual(fake_socket.connected, ("93.184.216.34", 443))
+        self.assertEqual(context.server_hostname, "eutils.ncbi.nlm.nih.gov")
+        connection.close()
+
+    def test_dns_is_resolved_once_and_pinned_address_is_passed_to_transport(self) -> None:
+        class FakeResponse:
+            status = 200
+            headers = {}
+            def read(self, amount=-1):
+                return b"ok"
+            def close(self):
+                pass
+
+        class FakeConnection:
+            def request(self, method, target, headers):
+                self.requested = (method, target)
+            def getresponse(self):
+                return FakeResponse()
+            def close(self):
+                pass
+
+        with patch(
+            "spark.http_safe.socket.getaddrinfo",
+            return_value=[(
+                socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "",
+                ("93.184.216.34", 443),
+            )],
+        ) as resolver, patch(
+            "spark.http_safe._PinnedHTTPSConnection",
+            return_value=FakeConnection(),
+        ) as transport:
+            with safe_open(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils",
+                trusted_host="eutils.ncbi.nlm.nih.gov",
+                timeout=2,
+            ) as response:
+                self.assertEqual(response.read(), b"ok")
+        self.assertEqual(resolver.call_count, 1)
+        self.assertEqual(transport.call_args.args[2][3][0], "93.184.216.34")
 
 if __name__ == "__main__":
     unittest.main()
