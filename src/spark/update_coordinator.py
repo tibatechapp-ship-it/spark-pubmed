@@ -132,7 +132,8 @@ def plan_manifest(
     seen_digests: set[str] = set()
     for source in manifest.files:
         decision, reason = _decide(
-            source, journal_connection, mode, target_release, expected, seen_digests
+            source, journal_connection, mode, target_release, expected, seen_digests,
+            manifest.update_starts,
         )
         actions.append(PlannedFile(source=source, decision=decision, reason=reason))
     return CoordinatorPlan(
@@ -147,6 +148,7 @@ def _decide(
     target_release: str | None,
     expected: dict[tuple[str, str], int],
     seen_digests: set[str],
+    update_starts: dict[str, int] | None = None,
 ) -> tuple[str, str]:
     if source.sha256 in seen_digests:
         return DECISION_SKIP_DUPLICATE, "identical content already presented in this manifest"
@@ -173,7 +175,12 @@ def _decide(
     key = (source.kind, source.release)
     if key not in expected:
         last = ingest_journal.last_applied_sequence(journal_connection, *key)
-        expected[key] = 1 if last is None else last + 1
+        if last is None:
+            expected[key] = source_manifest.first_sequence(
+                source.kind, source.release, source.naming, update_starts
+            )
+        else:
+            expected[key] = last + 1
     expected_sequence = expected[key]
     if source.sequence < expected_sequence:
         return (
@@ -301,10 +308,20 @@ def _decisions_of(
 
 
 def run_ingestion(
-    store: SnapshotStore, files: Iterable[str | Path]
+    store: SnapshotStore,
+    files: Iterable[str | Path],
+    update_starts: dict[str, int] | None = None,
+    verify_md5: bool = True,
 ) -> CoordinatorResult:
-    """Plan, apply, validate and promote one coordinated ingestion run."""
-    manifest = source_manifest.build_source_manifest(files)
+    """Plan, apply, validate and promote one coordinated ingestion run.
+
+    ``update_starts`` extends the registered continuation-numbering
+    boundaries; ``verify_md5`` toggles the official NLM ``.md5`` sidecar
+    cross-check.
+    """
+    manifest = source_manifest.build_source_manifest(
+        files, update_starts=update_starts, verify_md5=verify_md5
+    )
     with store.locked():
         active = store.active_path()
         probe = None
