@@ -42,6 +42,17 @@ def _fsync_file(path: Path) -> None:
         os.fsync(stream.fileno())
 
 
+def _fsync_directory(path: Path) -> None:
+    """Persist directory entries on POSIX before publishing their manifest."""
+    if os.name != "posix":
+        return
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 class FaissCosineIndex:
     """Small exact-search baseline; ANN variants remain benchmark-gated."""
 
@@ -98,6 +109,7 @@ class FaissCosineIndex:
         target.parent.mkdir(parents=True, exist_ok=True)
         generations = target.parent / f"{target.name}.generations"
         generations.mkdir(parents=True, exist_ok=True)
+        _fsync_directory(target.parent)
 
         generation = uuid.uuid4().hex
         generation_dir = generations / generation
@@ -115,6 +127,8 @@ class FaissCosineIndex:
             json.dump(self._identifiers, stream, ensure_ascii=False, separators=(",", ":"))
             stream.flush()
             os.fsync(stream.fileno())
+        _fsync_directory(generation_dir)
+        _fsync_directory(generations)
 
         manifest = {
             "schema": "spark.faiss-generation/v1",
@@ -129,6 +143,7 @@ class FaissCosineIndex:
             os.fsync(stream.fileno())
         # This one pointer replacement is the only publication/commit point.
         os.replace(manifest_tmp, manifest_path)
+        _fsync_directory(target.parent)
 
     @classmethod
     def load(cls, index_path: str | Path) -> FaissCosineIndex:
