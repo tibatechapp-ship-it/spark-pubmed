@@ -73,11 +73,15 @@ class FaissCosineIndex:
         target.parent.mkdir(parents=True, exist_ok=True)
         ids_path = target.with_suffix(target.suffix + ".ids.json")
         temporary = target.with_suffix(target.suffix + ".tmp")
+        ids_temporary = ids_path.with_name(ids_path.name + ".tmp")
         faiss.write_index(self._index, str(temporary))
         temporary.replace(target)
-        ids_path.write_text(
+        # Both writes land through atomic replace; load() additionally checks
+        # index.ntotal against the sidecar so a partial pair fails closed.
+        ids_temporary.write_text(
             json.dumps(self._identifiers, ensure_ascii=False), encoding="utf-8"
         )
+        ids_temporary.replace(ids_path)
 
     @classmethod
     def load(cls, index_path: str | Path) -> FaissCosineIndex:

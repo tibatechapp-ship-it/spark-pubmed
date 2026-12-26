@@ -1,29 +1,29 @@
 """MeSH XML ingestion and deterministic exact-term expansion."""
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path
-from typing import BinaryIO
 
-
-def _open(path: Path) -> BinaryIO:
-    return gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
+from spark.ingest import DEFAULT_MAX_DECOMPRESSED_BYTES, open_xml
 
 
 def _value(node: ET.Element | None) -> str:
     return " ".join("".join(node.itertext()).split()) if node is not None else ""
 
 
-def iter_descriptors(path: str | Path) -> Iterator[dict[str, object]]:
+def iter_descriptors(
+    path: str | Path,
+    *,
+    max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+) -> Iterator[dict[str, object]]:
     """Stream descriptor records from an NLM MeSH XML snapshot."""
     source = Path(path)
     stack: list[ET.Element] = []
-    with _open(source) as stream:
+    with open_xml(source, max_decompressed_bytes) as stream:
         for event, element in ET.iterparse(stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
@@ -73,7 +73,12 @@ def initialize_mesh_database(connection: sqlite3.Connection) -> None:
     )
 
 
-def ingest_mesh(path: str | Path, database: str | Path) -> dict[str, int]:
+def ingest_mesh(
+    path: str | Path,
+    database: str | Path,
+    *,
+    max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+) -> dict[str, int]:
     """Import a staged MeSH descriptor XML file; no network access is performed."""
     source = Path(path)
     if not source.is_file():
@@ -85,7 +90,9 @@ def ingest_mesh(path: str | Path, database: str | Path) -> dict[str, int]:
     try:
         with connection:
             initialize_mesh_database(connection)
-            for record in iter_descriptors(source):
+            for record in iter_descriptors(
+                source, max_decompressed_bytes=max_decompressed_bytes
+            ):
                 records += 1
                 for term in record["terms"]:
                     connection.execute(
@@ -111,8 +118,12 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
     """Expand an exact MeSH term to its preferred term and recorded synonyms.
 
     This is deterministic lexical expansion, not semantic inference or clinical
-    synonym validation. The original query remains in the returned FTS5 expression.
+    synonym validation. The original query is always returned through
+    :func:`spark.retrieval.build_fts_query`, so an unmatched term can never
+    leak raw text into FTS5 MATCH syntax.
     """
+    from spark.retrieval import build_fts_query
+
     cleaned = query.strip()
     if not cleaned:
         raise ValueError("query must not be empty")
@@ -129,7 +140,7 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
             (cleaned,),
         ).fetchall()
         if not rows:
-            return query
+            return build_fts_query(query)
         ui_rows = connection.execute(
             "SELECT DISTINCT descriptor_ui FROM mesh_terms WHERE lower(term)=lower(?)",
             (cleaned,),
@@ -143,7 +154,7 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
         ).fetchall()
         values = list(dict.fromkeys([cleaned, *(row[0] for row in expanded)]))
         if len(values) == 1:
-            return query
+            return build_fts_query(query)
         return "(" + " OR ".join('"' + value.replace('"', '""') + '"' for value in values) + ")"
     finally:
         connection.close()

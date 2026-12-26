@@ -7,12 +7,52 @@ import json
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
 
+# Real PubMed baseline files decompress to roughly 0.1-1.5 GB, so the default
+# cap leaves generous headroom while still failing closed on decompression
+# bombs before they can exhaust CPU or disk-backed scratch space.
+DEFAULT_MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
 
-def _open_xml(path: Path) -> BinaryIO:
-    return gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
+
+class _CappedStream:
+    """Fail closed once the decompressed byte count exceeds a safety cap."""
+
+    def __init__(self, stream: BinaryIO, max_bytes: int) -> None:
+        self._stream = stream
+        self._remaining = max_bytes
+
+    def read(self, size: int = -1) -> bytes:
+        if size is None or size < 0:
+            size = max(self._remaining, 0) + 1
+        chunk = self._stream.read(size)
+        self._remaining -= len(chunk)
+        if self._remaining < 0:
+            raise ValueError(
+                "decompressed XML exceeded the configured byte safety limit"
+            )
+        return chunk
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def __enter__(self) -> _CappedStream:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+
+def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
+    """Open ``path`` for streaming, optionally capping decompressed bytes."""
+    stream: BinaryIO = (
+        gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
+    )
+    if max_decompressed_bytes is None:
+        return stream
+    return _CappedStream(stream, max_decompressed_bytes)
 
 
 def _text(node: ET.Element | None) -> str:
@@ -54,11 +94,20 @@ def _record(article: ET.Element) -> dict[str, object] | None:
     }
 
 
-def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
-    """Yield normalized records with memory bounded to one PubMed article."""
+def iter_pubmed_stream(
+    path: str | Path,
+    *,
+    max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+) -> Iterator[tuple[str, object]]:
+    """Yield ``("article", record)`` and ``("delete", pmid)`` events.
+
+    Memory stays bounded to one PubMed element, and ``DeleteCitation`` blocks
+    are surfaced explicitly so callers can remove withdrawn citations instead
+    of silently keeping them searchable.
+    """
     source = Path(path)
     stack: list[ET.Element] = []
-    with _open_xml(source) as stream:
+    with open_xml(source, max_decompressed_bytes) as stream:
         for event, element in ET.iterparse(stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
@@ -70,13 +119,33 @@ def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
                 element.clear()
                 stack.pop()
                 if record is not None:
-                    yield record
+                    yield "article", record
+                continue
+            if element.tag == "DeleteCitation":
+                pmids = [
+                    pmid
+                    for pmid in (_text(child) for child in element.findall("PMID"))
+                    if pmid
+                ]
+                if len(stack) > 1:
+                    stack[-2].remove(element)
+                element.clear()
+                stack.pop()
+                for pmid in pmids:
+                    yield "delete", pmid
                 continue
             stack.pop()
 
 
+def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
+    """Yield normalized article records with memory bounded to one article."""
+    for kind, payload in iter_pubmed_stream(path):
+        if kind == "article":
+            yield payload  # type: ignore[misc]
+
+
 def initialize_database(connection: sqlite3.Connection) -> None:
-    """Create the durable document, metadata and full-text schema."""
+    """Create the durable document, full-text and deletion-ledger schema."""
     connection.executescript(
         """
         PRAGMA foreign_keys=ON;
@@ -92,15 +161,28 @@ def initialize_database(connection: sqlite3.Connection) -> None:
         CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
             pmid UNINDEXED, title, abstract, mesh
         );
+        CREATE TABLE IF NOT EXISTS deletion_ledger (
+            pmid TEXT PRIMARY KEY,
+            source_file TEXT NOT NULL,
+            deleted_at_utc TEXT NOT NULL
+        );
         """
     )
 
 
-def ingest_file(path: str | Path, database: str | Path) -> dict[str, int]:
+def ingest_file(
+    path: str | Path,
+    database: str | Path,
+    *,
+    max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+) -> dict[str, int]:
     """Import one PubMed baseline/update XML file transactionally.
 
-    Empty inputs are rejected so a wrong path, empty archive or invalid feed
-    cannot be mistaken for a successful corpus import.
+    ``DeleteCitation`` entries remove their PMIDs from ``docs``, ``docs_fts``
+    and the searchable index inside the same transaction and record a
+    tombstone in ``deletion_ledger``. Empty inputs are rejected, and so is a
+    file that parses records but contains no usable title, abstract or
+    deletion, so a corrupted feed cannot be mistaken for a successful import.
     """
     source = Path(path)
     if not source.is_file():
@@ -108,11 +190,26 @@ def ingest_file(path: str | Path, database: str | Path) -> dict[str, int]:
     db = Path(database)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
-    imported = skipped = parsed = 0
+    imported = skipped = parsed = deleted = 0
     try:
         initialize_database(connection)
         with connection:
-            for record in iter_pubmed_records(source):
+            for kind, payload in iter_pubmed_stream(
+                source, max_decompressed_bytes=max_decompressed_bytes
+            ):
+                if kind == "delete":
+                    deleted += 1
+                    connection.execute("DELETE FROM docs WHERE pmid=?", (payload,))
+                    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (payload,))
+                    connection.execute(
+                        """INSERT INTO deletion_ledger VALUES (?, ?, ?)
+                        ON CONFLICT(pmid) DO UPDATE SET
+                        source_file=excluded.source_file,
+                        deleted_at_utc=excluded.deleted_at_utc""",
+                        (payload, source.name, datetime.now(UTC).isoformat()),
+                    )
+                    continue
+                record = payload  # type: ignore[assignment]
                 parsed += 1
                 title = str(record["title"])
                 abstract = str(record["abstract"])
@@ -140,9 +237,16 @@ def ingest_file(path: str | Path, database: str | Path) -> dict[str, int]:
                     "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES(?,?,?,?)",
                     (record["pmid"], title, abstract, " ".join(mesh)),
                 )
+                connection.execute(
+                    "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                )
                 imported += 1
-            if parsed == 0:
+            if parsed == 0 and deleted == 0:
                 raise ValueError(f"No PubMedArticle records found in {source}")
+            if imported == 0 and deleted == 0:
+                raise ValueError(
+                    f"all {parsed} parsed records in {source} lacked title and abstract"
+                )
     finally:
         connection.close()
-    return {"parsed": parsed, "imported": imported, "skipped_empty": skipped}
+    return {"parsed": parsed, "imported": imported, "skipped_empty": skipped, "deleted": deleted}
