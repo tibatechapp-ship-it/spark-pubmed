@@ -57,10 +57,13 @@ def load_trec_qrels(path: str | Path) -> dict[str, dict[str, int]]:
 
 
 def load_cds_topics(path: str | Path) -> list[dict[str, str]]:
-    """Parse TREC CDS topic XML (``<topic>`` with number/disease/gene/demographic).
+    """Parse TREC CDS topic XML across both published formats.
 
-    Returns one dict per topic preserving document order; the ``type``
-    attribute is kept under ``"type"`` when present.
+    CDS 2014/2015 carry the topic number as an attribute with
+    ``description``/``summary`` child text; CDS 2016/2017 carry a
+    ``<number>`` child with ``disease``/``gene``/``demographic`` fields.
+    Both are accepted and merged into one dict per topic, preserving
+    document order.
     """
     import xml.etree.ElementTree as ET
 
@@ -70,6 +73,8 @@ def load_cds_topics(path: str | Path) -> list[dict[str, str]]:
         topic: dict[str, str] = {}
         if element.get("type"):
             topic["type"] = element.get("type")
+        if element.get("number"):
+            topic["number"] = element.get("number").strip()
         for child in element:
             tag = child.tag.split("}")[-1]
             text = " ".join("".join(child.itertext()).split())
@@ -82,10 +87,15 @@ def load_cds_topics(path: str | Path) -> list[dict[str, str]]:
     return topics
 
 
-def topic_query(
-    topic: Mapping[str, str], fields: Iterable[str] = ("disease", "gene", "demographic")
-) -> str:
-    """Join the topic's non-empty content fields into one deterministic query."""
+def topic_query(topic: Mapping[str, str], fields: Iterable[str] | None = None) -> str:
+    """Join the topic's non-empty content fields into one deterministic query.
+
+    Defaults to the 2016/2017 structured fields when present, otherwise
+    falls back to the 2014/2015 ``summary``/``description`` text.
+    """
+    if fields is None:
+        structured = ("disease", "gene", "demographic")
+        fields = structured if any(topic.get(f) for f in structured) else ("summary", "description")
     return " ".join(topic[field] for field in fields if topic.get(field))
 
 
