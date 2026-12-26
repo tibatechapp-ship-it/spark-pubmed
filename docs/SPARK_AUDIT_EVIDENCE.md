@@ -46,13 +46,13 @@ The MCP skip was confirmed in the job log after the package installation succeed
 
 | Claim | Evidence path | Observed fact |
 |---|---|---|
-| Coordinator exists | `src/spark/update_coordinator.py` | `run_ingestion` plans, applies, validates and promotes |
-| Coordinator is active CLI path | `src/spark/cli.py` | **False**; `ingest` dispatch calls legacy `ingest_file` |
-| Empty update rejected | `src/spark/update_coordinator.py` | **Not guaranteed**; check is `events == 0`, not accepted records |
-| Source bytes match hash | `source_manifest.py` + coordinator | **Not proven**; path is hashed then reopened |
-| Snapshot crash matrix covered | `tests/test_update_coordinator.py` | **Not proven**; mid-file crash and manual rollback tests exist |
-| FTS one-to-one consistency | `integrity.py` | **Not fully proven**; count + orphan checks do not enforce uniqueness/reverse membership |
-| MCP SDK v2 test runs | `tests/test_mcp_sdk_optional.py` + CI log | **False** in run #278; test skipped |
+| Coordinator exists | `src/spark/update_coordinator.py#L337-L360` | `run_ingestion` plans, applies, validates and promotes |
+| Coordinator is active CLI path | `src/spark/cli.py#L147-L149` | **False**; `ingest` dispatch calls legacy `ingest_file` |
+| Empty update rejected | `src/spark/update_coordinator.py#L252-L288` | **Not guaranteed**; check is `events == 0`, not accepted records |
+| Source bytes match hash | `source_manifest.py#L197-L228` + `update_coordinator.py#L252-L253` | **Not proven**; path is hashed then reopened |
+| Snapshot crash matrix covered | `snapshot_manager.py#L118-L168`; `tests/test_update_coordinator.py#L184-L221` | **Not proven**; mid-file crash and manual rollback tests exist |
+| FTS one-to-one consistency | `integrity.py#L100-L108` | **Not fully proven**; count + orphan checks do not enforce uniqueness/reverse membership |
+| MCP SDK v2 test runs | `tests/test_mcp_sdk_optional.py#L10-L26` + CI log | **False** in run #278; test skipped |
 | E0 frozen | `docs/e0/queries.template.csv` | **False**; header only |
 | Hybrid search integrated | `cli.py`, `retrieval.py`, `semantic.py`, `rerank.py` | **False**; CLI search uses FTS5; other modules are separate adapters/helpers |
 | MeSH lifecycle complete | `mesh.py` | **False**; DescriptorRecord-only, unversioned table |
