@@ -1,0 +1,77 @@
+[
+ [
+  "PROBE1a_delete_only_raises",
+  "REFUTED",
+  "no exception raised"
+ ],
+ [
+  "PROBE1b_deleted_pmid_still_searchable",
+  "REFUTED",
+  "stats={'parsed': 1, 'imported': 1, 'skipped_empty': 0, 'deleted': 1} deleted PMID 111 in search results: []"
+ ],
+ [
+  "PROBE2_tables_no_lifecycle",
+  "REFUTED",
+  "tables=['deletion_ledger', 'docs', 'docs_fts', 'docs_fts_config', 'docs_fts_content', 'docs_fts_data', 'docs_fts_docsize', 'docs_fts_idx']"
+ ],
+ [
+  "PROBE3_labels_lost",
+  "CONFIRMED",
+  "stored abstract = 'Double-blind RCT. No significant difference.'"
+ ],
+ [
+  "CONTRACT_all_empty_records_no_error",
+  "REFUTED",
+  "raised ValueError: all 2 parsed records in /tmp/spark-probe-w_sg_wln/all_empty.xml lacked title and abstract"
+ ],
+ [
+  "PROBE4_mesh_expand_injection",
+  "REFUTED",
+  "no crash"
+ ],
+ [
+  "PROBE5_config_contradiction",
+  "REFUTED",
+  "raised ValueError: SPARK_DEFAULT_SEARCH_LIMIT must not exceed SPARK_MAX_SEARCH_LIMIT"
+ ],
+ [
+  "PROBE6_title_quote_not_found",
+  "CONFIRMED",
+  "quote_found=False for the literal article title"
+ ],
+ [
+  "PROBE7_search_keys_minimal",
+  "CONFIRMED",
+  "keys=['abstract', 'doi', 'pmcid', 'pmid', 'score', 'title']"
+ ],
+ [
+  "PROBE_CAPSULE_parent_path_recorded",
+  "CONFIRMED",
+  "recorded path='../outside.txt'"
+ ],
+ [
+  "PROBE_CAPSULE_outside_accepted",
+  "REFUTED",
+  "verify_capsule valid=False verified_files=0"
+ ],
+ [
+  "PROBE_XML_XXE",
+  "CONFIRMED",
+  "ParseError: undefined entity &xxe;: line 1, column 79"
+ ],
+ [
+  "PROBE_XML_BILLION_LAUGHS",
+  "CONFIRMED",
+  "ParseError: limit on input amplification factor (from DTD and entities) breached: line 1, column 417"
+ ],
+ [
+  "PROBE_REDIRECT_302_followed",
+  "CONFIRMED",
+  "raw urlopen followed to 127.0.0.1; second host requests=[('second_host', '/stolen-path')]; api_key forwarded to target query=False"
+ ],
+ [
+  "PROBE_REDIRECT_fetch_checks_after_connect",
+  "CONFIRMED",
+  "spark.fetch connected to untrusted host BEFORE rejecting: error=\"URL must use HTTPS for trusted host 'eutils.ncbi.nlm.nih.gov'\""
+ ]
+]

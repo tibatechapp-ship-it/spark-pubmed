@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 
 MAX_QUOTE_LENGTH = 10_000
+EVIDENCE_FIELDS = ("abstract", "title", "any")
 
 
 def sha256_file(path: str | Path) -> str:
@@ -17,12 +18,24 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
-def verify_evidence(database: str | Path, pmid: str, quote: str) -> dict[str, object]:
-    """Verify exact abstract text and independently recompute the stored record hash.
+def verify_evidence(
+    database: str | Path,
+    pmid: str,
+    quote: str,
+    *,
+    field: str = "abstract",
+) -> dict[str, object]:
+    """Verify exact record text and independently recompute the stored record hash.
 
-    Offsets are Python Unicode code-point offsets into the normalized abstract.
-    A text match is not evidence that the quote scientifically supports a claim.
+    ``field`` selects the searchable text: ``"abstract"`` (default, backward
+    compatible), ``"title"``, or ``"any"`` (abstract first, then title).
+    Offsets are Python Unicode code-point offsets into the matched text. The
+    response also reports whether the PMID sits in the deletion ledger, when
+    one exists. A text match is not evidence that the quote scientifically
+    supports a claim.
     """
+    if field not in EVIDENCE_FIELDS:
+        raise ValueError(f"field must be one of: {', '.join(EVIDENCE_FIELDS)}")
     if not quote.strip():
         raise ValueError("quote must not be empty")
     if len(quote) > MAX_QUOTE_LENGTH:
@@ -39,10 +52,23 @@ def verify_evidence(database: str | Path, pmid: str, quote: str) -> dict[str, ob
                 "pmid": pmid,
                 "document_found": False,
                 "quote_found": False,
+                "match_field": None,
                 "record_integrity_valid": False,
+                "is_deleted": False,
             }
         stored_pmid, title, abstract, doi, pmcid, mesh_json, stored_digest = row
-        start = abstract.find(quote)
+        candidates: list[tuple[str, str]] = []
+        if field in ("abstract", "any"):
+            candidates.append(("abstract", abstract))
+        if field in ("title", "any"):
+            candidates.append(("title", title))
+        start = -1
+        match_field: str | None = None
+        for name, text in candidates:
+            start = text.find(quote)
+            if start >= 0:
+                match_field = name
+                break
         try:
             mesh = json.loads(mesh_json)
             payload = json.dumps(
@@ -55,15 +81,27 @@ def verify_evidence(database: str | Path, pmid: str, quote: str) -> dict[str, ob
         except (TypeError, ValueError):
             computed_digest = None
             integrity_valid = False
+        is_deleted = False
+        if connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deletion_ledger'"
+        ).fetchone() is not None:
+            is_deleted = (
+                connection.execute(
+                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (pmid,)
+                ).fetchone()
+                is not None
+            )
         return {
             "pmid": pmid,
             "document_found": True,
             "record_integrity_valid": integrity_valid,
             "quote_found": start >= 0,
+            "match_field": match_field,
             "start_offset": start if start >= 0 else None,
             "end_offset": start + len(quote) if start >= 0 else None,
             "stored_content_sha256": stored_digest,
             "computed_content_sha256": computed_digest,
+            "is_deleted": is_deleted,
         }
     finally:
         connection.close()

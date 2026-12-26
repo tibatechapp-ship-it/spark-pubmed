@@ -12,6 +12,27 @@ This document defines evidence required to move a capability from prototype to a
 - No network fallback in offline profiles.
 - No MCP package execution based only on registry metadata.
 
+## Test taxonomy and metric protocol (v2)
+
+| Test class | Scope | Where it applies | Tooling |
+|---|---|---|---|
+| Unit | Pure functions and module contracts | Existing 13 test files + per-fix regression files (`tests/test_audit_fixes.py` pattern) | stdlib `unittest`, `ruff` |
+| Integration | Multi-component flows (ingest→index→search→evidence; channel→fusion→rerank) | Stages 1, 5 | stdlib + deterministic fixtures |
+| End-to-end | CLI/container against staged corpus, network off | Stages 3, 7, 8 | Docker/compose, `--network none` |
+| Data integrity | Add/revise/delete replay, ordering, crash/recovery, checksums | Stage 1 | Fixture corpus + checkpoint fault injection |
+| Retrieval quality | Frozen-set scoring per query and aggregate | Stages 2–5 | Frozen E0 qrels; optional `ir-measures` parity |
+| Engine comparison | Same corpus/queries/analyzer across engines | Stage 4 | Shared adapter harness |
+| Hybrid & rerank gain | Channel deltas with and without each stage | Stage 5 | Ablation runs on frozen set |
+| Evidence/citation | Quote offsets, Unicode, tamper, deletion status | Stage 6 | Roundtrip fixtures |
+| Security | Redirect chains, DNS rebinding, private IPs, schema fuzzing, sandbox escape | Stages 1, 7 | Adversarial suites, loopback servers, mock resolvers |
+| Offline/container | No-network full workload, hardened profile, limits | Stages 3, 7, 8 | Docker `--network none`, read-only root, cap-drop |
+| Performance/pressure | Latency percentiles, throughput, peak RSS, index size, restart | Stage 3 | Recorded hardware manifest, repeated runs |
+| Compatibility | Python 3.12–3.15 core; extras per supported minor | CI matrix | Current CI + extras uplift tests |
+
+**Metric definitions (single source of truth):** `Recall@k` = adjudicated-relevant retrieved in top-k / total adjudicated-relevant in pool; `Precision@k` = relevant in top-k / k; `MRR@10` = mean over queries of 1/rank of first relevant within 10; `nDCG@10` with R=2/N=1/U=0 gains, log2 discount; `Judged@k` = fraction of top-k carrying a judgment. Latency reported as p50/p95/max over ≥ 3 warm runs after one cold run; resources as peak RSS and index bytes. Every reported number must be reproducible from a stored run artifact; no number is cited from documentation.
+
+**Measured baseline at v2 (facts, not quality claims):** `main` — 76 unit tests, 74 pass / 2 skipped (faiss extras absent), Python 3.12.16, expat 2.11.0; PR #12 branch — 97 tests pass / 2 skipped, `ruff` clean, CI 7 jobs green. No benchmark, coverage or capacity number exists yet; none may be inferred from these counts.
+
 ## Data and ingestion
 
 | Gate | Acceptance |

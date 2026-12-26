@@ -11,9 +11,9 @@ import json
 from typing import Any
 from urllib.error import URLError
 from urllib.parse import urlencode, urlparse
-from urllib.request import Request, urlopen
 
 from spark.config import load_settings
+from spark.http_safe import safe_open
 
 DEFAULT_PUBMED_BASE = "https://eutils.ncbi.nlm.nih.gov"
 DEFAULT_PUBMED_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -29,15 +29,18 @@ def _fetch_json(
     max_response_bytes: int = DEFAULT_PUBMED_MAX_RESPONSE_BYTES,
     trusted_host: str,
 ) -> dict[str, Any]:
-    request = Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            "User-Agent": f"{TOOL_NAME}/0.1 (metadata-only E-utilities search)",
-        },
-    )
     try:
-        with urlopen(request, timeout=timeout) as response:
+        # Origin and redirect targets are validated before any connection is
+        # attempted, so a 302 can never hand the request to an untrusted host.
+        with safe_open(
+            url,
+            trusted_host=trusted_host,
+            timeout=timeout,
+            headers={
+                "Accept": "application/json",
+                "User-Agent": f"{TOOL_NAME}/0.1 (metadata-only E-utilities search)",
+            },
+        ) as response:
             final_url = urlparse(response.geturl())
             if final_url.scheme != "https" or final_url.hostname != trusted_host:
                 raise ValueError("PubMed endpoint redirected outside the trusted HTTPS origin")

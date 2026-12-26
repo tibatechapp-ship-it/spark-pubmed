@@ -69,19 +69,27 @@ def _https_url(env: Mapping[str, str], name: str, default: str) -> str:
     parsed = urlparse(value)
     if parsed.scheme != "https" or not parsed.hostname:
         raise ValueError(f"{name} must be an HTTPS URL")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"{name} must not embed user information")
     return value
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     """Load settings from ``env`` (defaults to ``os.environ``), failing closed."""
     source = os.environ if env is None else env
+    default_search_limit = _bounded_int(
+        source, "SPARK_DEFAULT_SEARCH_LIMIT", DEFAULT_SEARCH_LIMIT, 1, 10_000
+    )
+    max_search_limit = _bounded_int(
+        source, "SPARK_MAX_SEARCH_LIMIT", MAX_SEARCH_LIMIT, 1, 100_000
+    )
+    if default_search_limit > max_search_limit:
+        raise ValueError(
+            "SPARK_DEFAULT_SEARCH_LIMIT must not exceed SPARK_MAX_SEARCH_LIMIT"
+        )
     return Settings(
-        default_search_limit=_bounded_int(
-            source, "SPARK_DEFAULT_SEARCH_LIMIT", DEFAULT_SEARCH_LIMIT, 1, 10_000
-        ),
-        max_search_limit=_bounded_int(
-            source, "SPARK_MAX_SEARCH_LIMIT", MAX_SEARCH_LIMIT, 1, 100_000
-        ),
+        default_search_limit=default_search_limit,
+        max_search_limit=max_search_limit,
         mcp_registry_base=_https_url(
             source, "SPARK_MCP_REGISTRY_BASE", DEFAULT_MCP_REGISTRY_BASE
         ),

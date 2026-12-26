@@ -78,6 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
     evidence.add_argument("pmid")
     evidence.add_argument("--quote", required=True)
     evidence.add_argument("--db", required=True)
+    evidence.add_argument(
+        "--field",
+        choices=("abstract", "title", "any"),
+        default="abstract",
+        help="record text the quote is matched against (default: abstract)",
+    )
     return parser
 
 
@@ -114,7 +120,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             )
         return verify_capsule(args.manifest)
     if args.command == "verify-evidence":
-        return verify_evidence(args.db, args.pmid, args.quote)
+        return verify_evidence(args.db, args.pmid, args.quote, field=args.field)
     build_parser().print_help()
     return None
 

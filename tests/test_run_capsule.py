@@ -40,7 +40,16 @@ class TestRunCapsule(unittest.TestCase):
             manifest = output / "run.capsule.json"
             capsule = create_capsule(manifest, inputs=[source])
             self.assertEqual(capsule["sources"][0]["path"], "../data/corpus.xml.gz")
-            self.assertTrue(verify_capsule(manifest)["valid"])
+            # Sibling paths are a deliberate portability feature, but the
+            # default verification no longer trusts them; opt in explicitly.
+            self.assertFalse(verify_capsule(manifest)["valid"])
+            self.assertIn(
+                "path_escape",
+                {item["status"] for item in verify_capsule(manifest)["issues"]},
+            )
+            self.assertTrue(
+                verify_capsule(manifest, allow_outside_paths=True)["valid"]
+            )
 
     def test_source_tampering_is_detected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
