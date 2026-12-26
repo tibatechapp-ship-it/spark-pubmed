@@ -76,7 +76,10 @@ def _parse_listing(html: str) -> dict[str, dict[int, dict[str, str]]]:
             "listing_last_modified": parts[0] if parts else "",
             "listing_size_label": parts[-1] if len(parts) >= 2 else "",
         }
-        years.setdefault(year, {})[number] = entry
+        release = years.setdefault(year, {})
+        if number in release:
+            raise ValueError(f"baseline listing contains duplicate artifact number {number} for pubmed{year}")
+        release[number] = entry
     if not years:
         raise ValueError("baseline listing contained no PubMed artifacts")
     return years
@@ -155,7 +158,7 @@ def build_baseline_manifest(
         "retrieved_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "artifact_count": len(artifacts),
         "file_number_range": {"first": numbers[0], "last": numbers[-1]},
-        "numbering_contiguous": numbers == list(range(numbers[0], numbers[-1] + 1)),
+        "numbering_contiguous": numbers == list(range(1, numbers[-1] + 1)),
         "artifacts_preview": artifacts[:5] + artifacts[-5:] if len(artifacts) > 10 else artifacts,
         "published_md5_samples": md5_samples,
         "readme": {
