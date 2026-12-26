@@ -43,6 +43,13 @@ class TestListingParsing(unittest.TestCase):
         self.assertEqual(years["26"][1]["listing_size_label"], "19M")
         self.assertEqual(years["26"][1]["listing_last_modified"], "2026-01-29")
 
+    def test_duplicate_artifact_number_fails_closed(self) -> None:
+        duplicate = LISTING_HTML.replace(
+            '<a href="pubmed26n0002.xml.gz">pubmed26n0002.xml.gz</a>',
+            '<a href="pubmed26n0001.xml.gz">pubmed26n0001.xml.gz</a>',
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate artifact number"):
+            _parse_listing(duplicate)
     def test_empty_listing_fails_closed(self) -> None:
         with self.assertRaisesRegex(ValueError, "no PubMed artifacts"):
             _parse_listing("<html><body><pre></pre></body></html>")
