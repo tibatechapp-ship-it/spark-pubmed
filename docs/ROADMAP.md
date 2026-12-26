@@ -6,8 +6,8 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 - [x] Establish project scope and repository contribution rules.
 - [x] Add a minimal Python package and CI scaffold.
 - [x] Establish the Python-first package identity and optional integration boundaries.
-- [ ] Review the foundation pull request.
-- [ ] Select and document a project license after ownership is confirmed.
+- [x] Review the foundation pull request.
+- [x] Select and document a project license after ownership is confirmed (MIT, 2026-12-25).
 
 ## E0 — independent evaluation protocol
 - [x] Define the target record-retrieval task and query format in `docs/E0_EVALUATION_PROTOCOL.md`.

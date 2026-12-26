@@ -5,10 +5,10 @@ import hashlib
 import json
 import os
 import platform
-import sys
-from datetime import datetime, timezone
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from spark import __version__
 
@@ -29,11 +29,30 @@ def _canonical(value: Any) -> bytes:
     ).encode("utf-8")
 
 
-def _file_entry(value: str | Path, role: str, base: Path) -> dict[str, Any]:
+def _resolve_input(value: str | Path, base: Path) -> Path:
+    """Resolve an input path for hashing.
+
+    Absolute paths are used as-is. Relative paths resolve against the working
+    directory first, then against the capsule folder, so a capsule and its
+    sibling inputs stay portable across ``data/`` and ``out/`` directories.
+    """
     path = Path(value)
-    resolved = (path if path.is_absolute() else (Path.cwd() / path)).resolve()
-    if not resolved.is_file():
-        raise FileNotFoundError(f"{role} file does not exist: {path}")
+    if path.is_absolute():
+        resolved = path.resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"file does not exist: {path}")
+        return resolved
+    for root in (Path.cwd(), base):
+        candidate = root / path
+        if candidate.is_file():
+            return candidate.resolve()
+    raise FileNotFoundError(
+        f"file does not exist relative to the working directory or the capsule folder: {path}"
+    )
+
+
+def _file_entry(value: str | Path, role: str, base: Path) -> dict[str, Any]:
+    resolved = _resolve_input(value, base)
     try:
         portable_path = Path(os.path.relpath(resolved, base.resolve())).as_posix()
     except ValueError:
@@ -70,7 +89,7 @@ def create_capsule(
     artifact_entries = [_file_entry(item, "artifact", base) for item in artifacts]
     payload: dict[str, Any] = {
         "schema": SCHEMA_VERSION,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "spark_version": __version__,
         "runtime": {
             "python": platform.python_version(),

@@ -49,10 +49,15 @@ spark mesh-ingest path/to/desc.xml --db out/spark.db
 spark search "heart failure" --db out/spark.db --limit 100
 spark search "Heart Diseases" --db out/spark.db --mesh-expand
 spark verify-evidence 123 --quote "exact source text" --db out/spark.db
+spark evaluate --rankings out/rankings.json --judgments out/judgments.json
 spark mcp-search "biomedical"
 ```
 
 MeSH data must be staged from an official release with its matching DTD. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server.
+
+## Technical asset inventory
+
+The technology-only inventory, machine-readable catalog, source references, reuse dispositions, and verification gates are maintained in [docs/TECHNICAL_ASSETS.md](docs/TECHNICAL_ASSETS.md). The inventory does not select an engine or authorize dependency adoption.
 
 ## Reuse philosophy
 
@@ -94,4 +99,4 @@ PubMed and MeSH are provided by the U.S. National Library of Medicine. Follow cu
 
 ## Project license
 
-The project license remains pending owner selection. No redistribution permission should be inferred until a license is added.
+SPARK is released under the MIT License (see [LICENSE](LICENSE)). Third-party packages, model weights and datasets follow their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the technical asset register.

@@ -51,6 +51,59 @@ class TestCli(unittest.TestCase):
             self.assertEqual(verified.returncode, 0, verified.stderr)
             self.assertTrue(json.loads(verified.stdout)["valid"])
 
+    def test_command_failure_exits_nonzero_with_json_error(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.xml"
+            failed = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "ingest", str(missing),
+                 "--db", str(Path(directory) / "out.db")],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(failed.returncode, 1)
+            payload = json.loads(failed.stderr)
+            self.assertEqual(payload["command"], "ingest")
+            self.assertTrue(payload["error"])
+            self.assertNotIn("Traceback", failed.stderr)
+
+    def test_search_without_mesh_index_fails_cleanly(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "empty.db"
+            failed = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "search", "heart",
+                 "--db", str(database), "--mesh-expand"],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn("MeSH index not found", failed.stderr)
+
+    def test_evaluate_command_reports_frozen_metrics(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rankings = root / "rankings.json"
+            judgments = root / "judgments.json"
+            rankings.write_text(json.dumps({"q1": ["111", "222", "333"]}), encoding="utf-8")
+            judgments.write_text(
+                json.dumps({"q1": {"111": "N", "222": "R", "333": "N"}}), encoding="utf-8"
+            )
+            result = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "evaluate",
+                 "--rankings", str(rankings), "--judgments", str(judgments)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertAlmostEqual(payload["mrr"], 0.5)
+            self.assertAlmostEqual(payload["pooled_recall"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
