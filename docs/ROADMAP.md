@@ -9,6 +9,11 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 - [x] Review the foundation pull request.
 - [x] Select and document a project license after ownership is confirmed (MIT, 2026-12-25).
 
+## Positioning and competitive intelligence
+- [x] Publish the competitive landscape with per-project reuse decisions (`docs/COMPETITIVE_LANDSCAPE.md`, verified 2026-12-26).
+- [ ] Align E0 query authoring and metrics with one external biomedical benchmark (BioASQ document-retrieval query style) while keeping SPARK judgments independent.
+- [ ] Add the Europe PMC metadata adapter to the later-research backlog with its license and rate-limit review (prior art recorded in the landscape document).
+
 ## E0 — independent evaluation protocol
 - [x] Define the target record-retrieval task and query format in `docs/E0_EVALUATION_PROTOCOL.md`.
 - [x] Specify independent query authoring, blinding, eligibility, and leakage controls.
@@ -39,7 +44,7 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 **Current E1 status:** implementation and synthetic regression tests exist; no complete official PubMed baseline import or performance benchmark is claimed.
 
 ## E2 — retrieval engine decision
-- [ ] Compare candidate engines on the same corpus and frozen evaluation.
+- [ ] Compare candidate engines on the same corpus and frozen evaluation (SQLite FTS5 baseline versus Tantivy and at least one lexical alternative used by comparable projects).
 - [ ] Include operational cost, reproducibility, dependency footprint, and failure behavior.
 - [ ] Select an engine only after publishing measured results.
 
@@ -56,6 +61,7 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 ## MCP and external tool integration
 - [x] Add bounded metadata-only search of the official MCP registry.
 - [x] Filter registry results to active latest versions and preserve execution-disabled status.
+- [ ] Design the SPARK MCP server surface (search, evidence verification, capsule creation) using the integration patterns recorded in the competitive landscape.
 - [ ] Review candidate server source, package provenance, license and transitive dependencies.
 - [ ] Verify artifact hashes, SBOM and signatures.
 - [ ] Design and test isolated container execution, resource limits and explicit tool allowlists.
@@ -63,9 +69,11 @@ This roadmap defines sequencing, not dates. A stage advances only when its accep
 
 ## Later research
 - [ ] Controlled lexical improvements and failure analysis.
+- [ ] Europe PMC metadata adapter as the first external source beyond PubMed, after the E1 baseline.
 - [ ] PMC full-text ingestion and evidence-conflict analysis as a later milestone.
 - [ ] Biomedical entity linking and terminology expansion beyond exact MeSH synonyms.
 - [ ] Hybrid retrieval fusion and candidate-pool tuning, only after E0 freeze.
+- [ ] Optional candidate-provider bridge for systematic-review screening tools (see landscape document), only after measured Recall@100 exists.
 
 ## Non-goals until separately approved
 - Clinical decision support.
