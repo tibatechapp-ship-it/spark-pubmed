@@ -1,0 +1,77 @@
+[
+ [
+  "PROBE1a_delete_only_raises",
+  "CONFIRMED",
+  "ValueError: No PubMedArticle records found in /tmp/spark-probe-qmhyu0gp/delete_only.xml"
+ ],
+ [
+  "PROBE1b_deleted_pmid_still_searchable",
+  "CONFIRMED",
+  "stats={'parsed': 1, 'imported': 1, 'skipped_empty': 0} deleted PMID 111 in search results: ['111']"
+ ],
+ [
+  "PROBE2_tables_no_lifecycle",
+  "CONFIRMED",
+  "tables=['docs', 'docs_fts', 'docs_fts_config', 'docs_fts_content', 'docs_fts_data', 'docs_fts_docsize', 'docs_fts_idx']"
+ ],
+ [
+  "PROBE3_labels_lost",
+  "CONFIRMED",
+  "stored abstract = 'Double-blind RCT. No significant difference.'"
+ ],
+ [
+  "CONTRACT_all_empty_records_no_error",
+  "CONFIRMED",
+  "no exception; result={'parsed': 2, 'imported': 0, 'skipped_empty': 2} (file with records but zero imported passes silently)"
+ ],
+ [
+  "PROBE4_mesh_expand_injection",
+  "CONFIRMED",
+  "ValueError: invalid search expression: unterminated string"
+ ],
+ [
+  "PROBE5_config_contradiction",
+  "CONFIRMED",
+  "default=5000 > max=10 loaded silently"
+ ],
+ [
+  "PROBE6_title_quote_not_found",
+  "CONFIRMED",
+  "quote_found=False for the literal article title"
+ ],
+ [
+  "PROBE7_search_keys_minimal",
+  "CONFIRMED",
+  "keys=['abstract', 'doi', 'pmcid', 'pmid', 'score', 'title']"
+ ],
+ [
+  "PROBE_CAPSULE_parent_path_recorded",
+  "CONFIRMED",
+  "recorded path='../outside.txt'"
+ ],
+ [
+  "PROBE_CAPSULE_outside_accepted",
+  "CONFIRMED",
+  "verify_capsule valid=True verified_files=1"
+ ],
+ [
+  "PROBE_XML_XXE",
+  "CONFIRMED",
+  "ParseError: undefined entity &xxe;: line 1, column 79"
+ ],
+ [
+  "PROBE_XML_BILLION_LAUGHS",
+  "CONFIRMED",
+  "ParseError: limit on input amplification factor (from DTD and entities) breached: line 1, column 417"
+ ],
+ [
+  "PROBE_REDIRECT_302_followed",
+  "CONFIRMED",
+  "raw urlopen followed to 127.0.0.1; second host requests=[('second_host', '/stolen-path'), ('second_host', '/stolen-path')]; api_key forwarded to target query=False"
+ ],
+ [
+  "PROBE_REDIRECT_fetch_checks_after_connect",
+  "CONFIRMED",
+  "spark.fetch connected to untrusted host BEFORE rejecting: error='PubMed endpoint redirected outside the trusted HTTPS origin'"
+ ]
+]
