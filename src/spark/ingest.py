@@ -260,7 +260,8 @@ def ingest_file(
                 deleted += 1
             if parsed == 0 and deleted == 0:
                 raise ValueError(f"No PubMedArticle records found in {source}")
-            if imported == 0 and deleted == 0 and skipped_deleted == 0:
+            active_records = parsed - skipped_deleted
+            if imported == 0 and deleted == 0 and active_records > 0 and skipped == active_records:
                 raise ValueError(
                     f"all {parsed} parsed records in {source} lacked title and abstract"
                 )
