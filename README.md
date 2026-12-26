@@ -52,10 +52,13 @@ spark search "Heart Diseases" --db out/spark.db --mesh-expand
 spark pubmed-search "heart failure" --limit 20
 spark verify-evidence 123 --quote "exact source text" --db out/spark.db
 spark evaluate --rankings out/rankings.json --judgments out/judgments.json
+spark evaluate-trec --runfile out/run.trec --qrels out/qrels.txt
+spark validate-e0 docs/e0/queries.template.csv
+spark baseline-manifest --year 2026 --md5-sample 5
 spark mcp-search "biomedical"
 ```
 
-MeSH data must be staged from an official release with its matching DTD. `pubmed-search` retrieves metadata only through the NCBI E-utilities API; results are candidate records for later verification, never evidence, and no corpus download or content execution happens. Set `SPARK_PUBMED_API_KEY` to use your own NCBI API key for the published rate limits; HTTPS origin, timeout and response-size caps are enforced from the runtime settings. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server.
+MeSH data must be staged from an official release with its matching DTD. `pubmed-search` retrieves metadata only through the NCBI E-utilities API; results are candidate records for later verification, never evidence, and no corpus download or content execution happens. Set `SPARK_PUBMED_API_KEY` to use your own NCBI API key for the published rate limits; HTTPS origin, timeout and response-size caps are enforced from the runtime settings. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server. `evaluate-trec` scores TREC runfiles with trec_eval-convention metrics and a freeze manifest; `validate-e0` enforces the E0 query-freeze criteria against the populated template; `baseline-manifest` records the official NLM baseline release identity (metadata and MD5 sidecar samples only — it never downloads corpus files).
 
 ## Technical asset inventory
 
