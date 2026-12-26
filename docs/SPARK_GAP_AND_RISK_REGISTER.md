@@ -28,6 +28,8 @@
 | G-022 | P2 | Search scores/runs lack a single versioned run schema across channels | retrieval/semantic/vector/rerank | Results hard to compare or reproduce | Define schema for run, channel, candidate, rank, score, timing and warnings |
 | G-023 | P3 | Additional sources and PMC full text are deferred | roadmap | Narrow corpus coverage | Keep backlog; do not add until PubMed E1 and rights controls pass |
 | G-024 | P3 | Distributed index/service deployment is not justified by evidence | current CLI/SQLite scope | Premature operational complexity | Revisit only after measured single-node limits |
+| G-025 | P1 | PR #12's DNS safety precheck is vulnerable to DNS rebinding / TOCTOU: `getaddrinfo()` validates public addresses, then `urllib.request` resolves the hostname again at connect time | `PR #12 src/spark/http_safe.py` (proposed branch, not main) | A hostname can change from public to private/loopback between validation and connection; SSRF protection is not complete | Pin the validated address to the actual socket connection while preserving TLS SNI, Host and certificate checks; add deterministic DNS-rebinding tests and reject non-approved ports |
+| G-026 | P1 | PR #12 makes the FAISS ID sidecar rename atomic but the index + sidecar pair is still not an atomic generation | `PR #12 src/spark/vector_index.py` | Crash between the two renames can pair a new index with an old same-count ID list and silently mislabel results | Write both artifacts into a generation directory, bind them with a manifest/hash, then atomically promote one generation pointer; test crash points and same-count stale-sidecar tampering |
 
 ## Risk notes
 
