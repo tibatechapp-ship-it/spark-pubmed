@@ -26,7 +26,12 @@ from pathlib import Path
 from typing import Any
 
 from spark import ingest_journal, integrity, source_manifest
-from spark.ingest import _open_xml, _record, initialize_database
+from spark.ingest import (
+    DEFAULT_MAX_DECOMPRESSED_BYTES,
+    _record,
+    initialize_database,
+    open_xml,
+)
 from spark.integrity import CheckResult, ValidationReport
 from spark.snapshot_manager import SnapshotStore
 
@@ -52,7 +57,7 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
     payloads and hashes remain byte-identical across ingestion paths.
     """
     stack: list[ET.Element] = []
-    with _open_xml(Path(path)) as stream:
+    with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
         for event, element in ET.iterparse(stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
