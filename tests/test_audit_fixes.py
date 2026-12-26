@@ -432,10 +432,13 @@ class TestDnsPinning(unittest.TestCase):
     def test_https_socket_connects_to_validated_ip_and_keeps_tls_hostname(self) -> None:
         class FakeSocket:
             connected = None
+            
             def settimeout(self, value):
                 self.timeout = value
+
             def connect(self, address):
                 self.connected = address
+
             def close(self):
                 pass
 
@@ -464,16 +467,21 @@ class TestDnsPinning(unittest.TestCase):
         class FakeResponse:
             status = 200
             headers = {}
+            
             def read(self, amount=-1):
                 return b"ok"
+
             def close(self):
                 pass
 
         class FakeConnection:
+            
             def request(self, method, target, headers):
                 self.requested = (method, target)
+
             def getresponse(self):
                 return FakeResponse()
+
             def close(self):
                 pass
 
