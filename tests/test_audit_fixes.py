@@ -328,6 +328,19 @@ class TestEvidenceFieldAndDeletion(unittest.TestCase):
             self.assertTrue(evidence["is_deleted"])
 
 
+    def test_deleted_missing_record_still_reports_its_tombstone(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "index.db"
+            _seed(database)
+            delete_file = root / "deletes.xml"
+            delete_file.write_bytes(SET_OPEN + DELETE_111 + SET_CLOSE)
+            ingest_file(delete_file, database)
+            evidence = verify_evidence(database, "111", "Aspirin")
+            self.assertFalse(evidence["document_found"])
+            self.assertFalse(evidence["quote_found"])
+            self.assertTrue(evidence["is_deleted"])
+
 class TestCapsulePathEscapes(unittest.TestCase):
     def test_parent_path_is_rejected_by_default_and_allowed_explicitly(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
