@@ -74,7 +74,7 @@ class TestDeleteCitationHandling(unittest.TestCase):
             result = ingest_file(source, database)
             self.assertEqual(
                 result,
-                {"parsed": 0, "imported": 0, "skipped_empty": 0, "deleted": 1},
+                {"parsed": 0, "imported": 0, "skipped_empty": 0, "skipped_deleted": 0, "deleted": 1},
             )
             with sqlite3.connect(database) as connection:
                 row = connection.execute(
@@ -126,6 +126,25 @@ class TestDeleteCitationHandling(unittest.TestCase):
                     ).fetchone()
                 )
 
+    def test_reimport_of_tombstoned_pmid_is_skipped_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "index.db"
+            _seed(database)
+            delete_file = root / "deletes.xml"
+            delete_file.write_bytes(SET_OPEN + DELETE_111 + SET_CLOSE)
+            ingest_file(delete_file, database)
+            old_baseline = root / "old-baseline.xml"
+            old_baseline.write_bytes(SET_OPEN + ARTICLE_111 + SET_CLOSE)
+            result = ingest_file(old_baseline, database)
+            self.assertEqual(result["skipped_deleted"], 1)
+            self.assertEqual(search(str(database), "Aspirin"), [])
+            with sqlite3.connect(database) as connection:
+                self.assertIsNotNone(
+                    connection.execute(
+                        "SELECT 1 FROM deletion_ledger WHERE pmid='111'"
+                    ).fetchone()
+                )
     def test_reimporting_a_deleted_pmid_reinstates_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -136,7 +155,7 @@ class TestDeleteCitationHandling(unittest.TestCase):
             ingest_file(delete_file, database)
             reinstate = root / "reinstated.xml"
             reinstate.write_bytes(SET_OPEN + ARTICLE_111 + SET_CLOSE)
-            ingest_file(reinstate, database)
+            ingest_file(reinstate, database, allow_reinstate=True)
             self.assertEqual(search(str(database), "Aspirin")[0]["pmid"], "111")
             with sqlite3.connect(database) as connection:
                 self.assertIsNone(
