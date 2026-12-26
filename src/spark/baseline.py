@@ -13,11 +13,10 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
-from urllib.error import URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
 
 from spark.config import load_settings
+from spark.http_safe import safe_open
 
 README_NAME = "README.txt"
 DEFAULT_MD5_SAMPLE_COUNT = 3
@@ -45,14 +44,15 @@ def _http_get(
     max_response_bytes: int = MAX_BASELINE_RESPONSE_BYTES,
     trusted_host: str,
 ) -> bytes:
-    request = Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urlopen(request, timeout=timeout) as response:
-            final_url = urlparse(response.geturl())
-            if final_url.scheme != "https" or final_url.hostname != trusted_host:
-                raise ValueError("baseline endpoint redirected outside the trusted HTTPS origin")
+        with safe_open(
+            url,
+            trusted_host=trusted_host,
+            timeout=timeout,
+            headers={"User-Agent": USER_AGENT},
+        ) as response:
             raw = response.read(max_response_bytes + 1)
-    except URLError as exc:
+    except OSError as exc:
         raise RuntimeError(f"baseline request failed: {exc}") from exc
     if len(raw) > max_response_bytes:
         raise ValueError(f"baseline response exceeded the {max_response_bytes} byte safety limit")
