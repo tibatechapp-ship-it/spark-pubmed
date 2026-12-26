@@ -2,7 +2,8 @@
 
 **Audit date:** 2026-12-26  
 **Audited base:** `main@05bd25bff5eca04b033430ddc273b4a5e6ad3e36`  
-**PR under review:** #10, `4765c9fc57f76331acf3fc485f49c59e49463bd3`
+**PR under review:** #10, `4765c9fc57f76331acf3fc485f49c59e49463bd3`  
+**Follow-up verification:** `docs/SPARK_CLAIM_VERIFICATION.md` records a later local clone and independent test/probe pass; its scope and evidence limitations are distinguished below.
 
 ## 1. Live GitHub evidence
 
@@ -55,7 +56,7 @@
    https://pypi.org/project/tantivy/
 6. Sentence Transformers PyPI: 6.3.0 current in this snapshot (2026-11-11); Apache-2.0; Python >=3.10, classifiers through 3.14; documented PyTorch/Transformers requirements.  
    https://pypi.org/project/sentence-transformers/
-7. FAISS CPU PyPI: 1.16.1 (2026-12-04); Python >=3.10,<3.15; MIT AND BSD-3-Clause; no PyPI provenance shown for this release.  
+7. FAISS CPU PyPI: 1.16.1 (2026-12-04); package metadata says Python >=3.10, but the published wheels inspected cover cp310–cp314 and no cp315 wheel was found; MIT AND BSD-3-Clause; no PyPI provenance shown for this release.  
    https://pypi.org/project/faiss-cpu/1.16.1/
 8. MedCPT technical architecture: query encoder + article encoder dense retriever and separate Cross-Encoder reranker; model card lists public-domain license.  
    https://github.com/ncbi/MedCPT  
@@ -82,4 +83,6 @@
 
 ## 6. Audit limitations
 
-The connected GitHub read interface returned repository metadata, exact files, PR diffs and CI job summaries, but did not provide a recursive file listing for this private repository in the current session. Therefore the audit does not claim exhaustive inspection of every tracked file or test. No local checkout or execution was performed. This limitation must be closed before the audit is labeled complete.
+The initial audit pass used GitHub repository metadata, selected exact files, PR diffs and CI job summaries; that pass did not have a recursive tree listing or local checkout, so it was not exhaustive. A subsequent follow-up verification, documented in `SPARK_CLAIM_VERIFICATION.md`, reports a local clone with 56 tracked files, inspection of 14 source modules and 13 test files, 76 tests run (2 skipped), and independent reproduction of the listed probes. These are separate evidence passes, not contradictory claims.
+
+The follow-up document does not include the raw test log or the standalone PROBE script/output as committed artifacts. Therefore those local execution claims are recorded but are not independently reproducible from this repository snapshot alone. CI evidence is independently queryable from GitHub. Full PubMed26 import, full-scale performance, daily update/recovery, complete MeSH lifecycle, frozen E0 judgments, and full adversarial DNS-rebinding tests remain unverified; the audit must not be labeled operationally complete until those gates are closed.
