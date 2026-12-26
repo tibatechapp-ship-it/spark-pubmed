@@ -61,6 +61,8 @@ MeSH data must be staged from an official release with its matching DTD. `pubmed
 
 The technology-only inventory, machine-readable catalog, source references, reuse dispositions, and verification gates are maintained in [docs/TECHNICAL_ASSETS.md](docs/TECHNICAL_ASSETS.md). The inventory does not select an engine or authorize dependency adoption.
 
+The competitive landscape — comparable open-source and commercial projects, their capabilities, SPARK's honest positioning, and per-project reuse decisions — is tracked in [docs/COMPETITIVE_LANDSCAPE.md](docs/COMPETITIVE_LANDSCAPE.md).
+
 ## Reuse philosophy
 
 SPARK does not rebuild mature engines. It integrates established parsers, lexical indexes, biomedical encoders, vector search and ranking methods through Python adapters. Each optional component must pass version, license, offline, security, resource and quality gates before it can become part of a supported profile.
