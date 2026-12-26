@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from spark import __version__
+from spark import __version__, eval_harness
 from spark.config import Settings, load_settings
 from spark.evaluation import evaluate_run
 from spark.fetch import search_pubmed
@@ -51,6 +51,23 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--judgments", required=True)
     evaluate.add_argument("--mrr-cutoff", type=int, default=10)
     evaluate.add_argument("--recall-cutoff", type=int, default=100)
+    evaluate_trec = commands.add_parser(
+        "evaluate-trec",
+        help="score a TREC runfile (or a --db/--topics retrieval run) against TREC qrels",
+    )
+    evaluate_trec.add_argument("--runfile", help="existing TREC runfile to score")
+    evaluate_trec.add_argument("--qrels", required=True)
+    evaluate_trec.add_argument("--db", help="local SQLite index to retrieve from")
+    evaluate_trec.add_argument("--topics", help="TREC CDS topics XML")
+    evaluate_trec.add_argument("--limit", type=int, default=100)
+    evaluate_trec.add_argument("--run-name", default="spark-lexical")
+    evaluate_trec.add_argument("--ndcg-cutoff", type=int, default=10)
+    evaluate_trec.add_argument("--mrr-cutoff", type=int, default=10)
+    evaluate_trec.add_argument("--precision-cutoff", type=int, default=5)
+    evaluate_trec.add_argument("--recall-cutoff", type=int, default=100)
+    evaluate_trec.add_argument(
+        "--output-dir", help="write runfile, metrics.json and freeze_manifest.json here"
+    )
     registry = commands.add_parser(
         "mcp-search", help="search MCP server metadata without installing or executing servers"
     )
@@ -104,6 +121,63 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             mrr_cutoff=args.mrr_cutoff,
             recall_cutoff=args.recall_cutoff,
         )
+    if args.command == "evaluate-trec":
+        if args.runfile and (args.db or args.topics):
+            raise ValueError("--runfile cannot be combined with --db/--topics")
+        qrels = eval_harness.load_trec_qrels(args.qrels)
+        artifacts: dict[str, Path] = {"qrels": Path(args.qrels)}
+        if args.runfile:
+            rankings = eval_harness.read_trec_runfile(args.runfile)
+            artifacts["runfile"] = Path(args.runfile)
+        elif args.db and args.topics:
+            topics = eval_harness.load_cds_topics(args.topics)
+            artifacts["topics"] = Path(args.topics)
+            rankings = {
+                topic["number"]: [
+                    str(hit["pmid"])
+                    for hit in search(args.db, eval_harness.topic_query(topic), args.limit)
+                ]
+                for topic in topics
+            }
+        else:
+            raise ValueError("provide either --runfile or both --db and --topics")
+        metrics = eval_harness.evaluate_trec_run(
+            rankings,
+            qrels,
+            ndcg_cutoff=args.ndcg_cutoff,
+            mrr_cutoff=args.mrr_cutoff,
+            precision_cutoff=args.precision_cutoff,
+            recall_cutoff=args.recall_cutoff,
+        )
+        crosscheck = eval_harness.crosscheck_with_ir_measures(
+            rankings, qrels, ndcg_cutoff=args.ndcg_cutoff
+        )
+        if crosscheck is not None:
+            metrics["ir_measures_crosscheck"] = crosscheck
+        if args.output_dir:
+            out_dir = Path(args.output_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            if not args.runfile:
+                artifacts["runfile"] = eval_harness.write_trec_runfile(
+                    out_dir / "runfile.trec", args.run_name, rankings
+                )
+            eval_harness.write_json(out_dir / "metrics.json", metrics)
+            eval_harness.write_json(
+                out_dir / "freeze_manifest.json",
+                eval_harness.freeze_evaluation_manifest(
+                    artifacts,
+                    extra={
+                        "kind": "evaluation-freeze",
+                        "run_name": args.run_name,
+                        "metrics_summary": {
+                            key: value
+                            for key, value in metrics.items()
+                            if not isinstance(value, dict)
+                        },
+                    },
+                ),
+            )
+        return metrics
     if args.command == "mcp-search":
         return search_servers(args.query, limit=args.limit, max_pages=args.pages)
     if args.command == "pubmed-search":
