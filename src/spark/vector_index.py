@@ -37,12 +37,12 @@ def _sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def _fsync_file(path: Path) -> None:
+def _fsync_file(path: pathlib.Path) -> None:
     with path.open("rb") as stream:
         os.fsync(stream.fileno())
 
 
-def _fsync_directory(path: Path) -> None:
+def _fsync_directory(path: pathlib.Path) -> None:
     """Persist directory entries on POSIX before publishing their manifest."""
     if os.name != "posix":
         return
@@ -61,7 +61,9 @@ class FaissCosineIndex:
         self._identifiers = identifiers
 
     @classmethod
-    def build(cls, vectors, identifiers: collections.abc.Sequence[str]) -> FaissCosineIndex:
+    def build(
+        cls, vectors, identifiers: collections.abc.Sequence[str]
+    ) -> FaissCosineIndex:
         faiss, np = _dependencies()
         matrix = np.asarray(vectors, dtype="float32")
         ids = [str(value) for value in identifiers]
@@ -102,7 +104,7 @@ class FaissCosineIndex:
             if int(position) >= 0
         ]
 
-    def save(self, index_path: str | Path) -> None:
+    def save(self, index_path: str | pathlib.Path) -> None:
         """Persist a new immutable generation, then atomically select it."""
         faiss, _ = _dependencies()
         target = pathlib.Path(index_path)
@@ -146,9 +148,9 @@ class FaissCosineIndex:
         _fsync_directory(target.parent)
 
     @classmethod
-    def load(cls, index_path: str | Path) -> FaissCosineIndex:
+    def load(cls, index_path: str | pathlib.Path) -> FaissCosineIndex:
         faiss, _ = _dependencies()
-        target = Path(index_path)
+        target = pathlib.Path(index_path)
         manifest_path = target.with_suffix(target.suffix + ".manifest.json")
         if not manifest_path.is_file():
             raise ValueError(
