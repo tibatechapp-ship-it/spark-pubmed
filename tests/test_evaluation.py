@@ -1,7 +1,12 @@
 """Regression tests for SPARK's frozen-evaluation metric contract."""
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from spark.evaluation import evaluate_run
 
@@ -85,5 +90,27 @@ class TestCoverageAndDenominatorReporting(unittest.TestCase):
         self.assertEqual(result["per_query"]["q2"]["result_count"], 0)
 
 
+class TestEvaluationCliCoverageGate(unittest.TestCase):
+    def test_cli_can_fail_closed_on_unjudged_topn_results(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rankings = root / "rankings.json"
+            judgments = root / "judgments.json"
+            rankings.write_text(json.dumps({"q1": ["r1", "x9"]}), encoding="utf-8")
+            judgments.write_text(
+                json.dumps({"q1": {"r1": "R", "n1": "N"}}), encoding="utf-8"
+            )
+            result = subprocess.run(
+                [
+                    sys.executable, "-m", "spark.cli", "evaluate",
+                    "--rankings", str(rankings), "--judgments", str(judgments),
+                    "--require-topn-coverage",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("unjudged record", result.stderr)
 if __name__ == "__main__":
     unittest.main()
