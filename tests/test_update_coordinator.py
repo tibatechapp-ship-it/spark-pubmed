@@ -1,0 +1,318 @@
+"""Failure-matrix tests for the ordered PubMed update coordinator.
+
+Each test corresponds to a row of the ingestion integrity contract: an
+old, duplicate, corrupt or interrupted feed must never replace a good
+snapshot with an incomplete one.
+"""
+from __future__ import annotations
+
+import gzip
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from spark import update_coordinator
+from spark.integrity import validate_snapshot
+from spark.snapshot_manager import SnapshotStore
+from spark.source_manifest import build_source_manifest, parse_pubmed_filename
+from spark.update_coordinator import IngestAbortedError, iter_pubmed_events, run_ingestion
+
+
+def _article(pmid: str, title: str, abstract: str) -> str:
+    return f"""  <PubmedArticle>
+    <MedlineCitation>
+      <PMID>{pmid}</PMID>
+      <Article>
+        <ArticleTitle>{title}</ArticleTitle>
+        <Abstract><AbstractText>{abstract}</AbstractText></Abstract>
+      </Article>
+    </MedlineCitation>
+    <PubmedData>
+      <ArticleIdList><ArticleId IdType="doi">10.1/{pmid}</ArticleId></ArticleIdList>
+    </PubmedData>
+  </PubmedArticle>"""
+
+
+def _xml(*articles: str, deletes: tuple[str, ...] = ()) -> bytes:
+    delete_block = ""
+    if deletes:
+        pmids = "".join(f"    <PMID>{pmid}</PMID>\n" for pmid in deletes)
+        delete_block = f"  <DeleteCitation>\n{pmids}  </DeleteCitation>\n"
+    body = '<?xml version="1.0"?>\n<PubmedArticleSet>\n'
+    body += "".join(article + "\n" for article in articles)
+    body += delete_block + "</PubmedArticleSet>\n"
+    return body.encode("utf-8")
+
+
+BASELINE_XML = _xml(
+    _article("111", "Heart failure treatment", "Patients received therapy."),
+    _article("222", "Oncology screening", "Tumor markers were measured."),
+)
+UPDATE1_XML = _xml(
+    _article("111", "Heart failure revised therapy", "Updated protocol applied."),
+    _article("333", "Immunotherapy cohort", "Checkpoint inhibitors studied."),
+    deletes=("222",),
+)
+UPDATE2_XML = _xml(deletes=("999",))
+
+
+def _write_gz(path: Path, data: bytes) -> Path:
+    with gzip.open(path, "wb") as stream:
+        stream.write(data)
+    return path
+
+
+def _docs(database: Path) -> dict[str, str]:
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    try:
+        return dict(connection.execute("SELECT pmid, title FROM docs").fetchall())
+    finally:
+        connection.close()
+
+
+def _fts_pmids(database: Path) -> set[str]:
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    try:
+        return {row[0] for row in connection.execute("SELECT pmid FROM docs_fts")}
+    finally:
+        connection.close()
+
+
+def _applied_rows(database: Path) -> list[tuple[str, str]]:
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    try:
+        return connection.execute(
+            "SELECT filename, status FROM ingest_files WHERE status='applied'"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        connection.close()
+
+
+class CoordinatorTestBase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        self.root = Path(self._temporary.name)
+        self.store = SnapshotStore(self.root / "store")
+
+    def _source(self, name: str, data: bytes) -> Path:
+        return _write_gz(self.root / name, data)
+
+
+class TestOrderedIngestion(CoordinatorTestBase):
+    def test_fresh_baseline_promotes_generation(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        result = run_ingestion(self.store, [baseline])
+        self.assertTrue(result.promoted)
+        self.assertEqual(result.generation, "000001")
+        self.assertEqual(result.mode, "fresh")
+        self.assertEqual(result.docs_count, 2)
+        self.assertEqual(result.records["new"], 2)
+        self.assertTrue(result.validation.ok)
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+        self.assertEqual(_fts_pmids(self.store.active_path()), {"111", "222"})
+
+    def test_update_applies_add_revise_delete(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        run_ingestion(self.store, [baseline])
+        result = run_ingestion(self.store, [update])
+        self.assertEqual(result.mode, "incremental")
+        self.assertEqual(result.records, {
+            "upserted": 2, "new": 1, "revised": 1, "deleted": 1, "skipped_empty": 0,
+        })
+        self.assertEqual(result.generation, "000002")
+        docs = _docs(self.store.active_path())
+        self.assertEqual(set(docs), {"111", "333"})
+        self.assertEqual(docs["111"], "Heart failure revised therapy")
+        self.assertEqual(_fts_pmids(self.store.active_path()), {"111", "333"})
+
+    def test_duplicate_file_is_ignored_and_documented(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        result = run_ingestion(self.store, [baseline])
+        self.assertFalse(result.promoted)
+        self.assertEqual(result.generation, "000001")
+        self.assertEqual(result.docs_count, 2)
+        self.assertEqual(result.decisions[0]["decision"], "skip_duplicate")
+        self.assertEqual(len(_applied_rows(self.store.active_path())), 1)
+
+    def test_replayed_file_with_modified_content_is_rejected_stale(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        tampered = self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Tampered title", "Rewritten history.")),
+        )
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [tampered])
+        self.assertIn("older than applied", str(context.exception))
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertIn("111", _docs(self.store.active_path()))
+
+    def test_missing_update_file_rejected_as_gap(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update1 = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        run_ingestion(self.store, [baseline, update1])
+        gap = self._source("pubmed25in0003.xml.gz", UPDATE2_XML)
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [gap])
+        self.assertIn("missing update release 25 sequence 2", str(context.exception))
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertFalse(self.store.staging_dir.exists())
+
+    def test_corrupt_update_aborts_and_quarantines(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        corrupt = self.root / "pubmed25in0001.xml.gz"
+        corrupt.write_bytes(gzip.compress(UPDATE1_XML)[:40])
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [corrupt])
+        self.assertIn("quarantined", str(context.exception))
+        quarantined = list(self.store.quarantine_dir.iterdir())
+        self.assertEqual(len(quarantined), 2)
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertIn("222", _docs(self.store.active_path()))
+        self.assertFalse(self.store.staging_dir.exists())
+
+    def test_interrupted_file_cannot_replace_state_then_resumes(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        run_ingestion(self.store, [baseline])
+
+        def crashing_factory(path: Path):
+            for index, event in enumerate(iter_pubmed_events(path)):
+                if index >= 1:
+                    raise RuntimeError("simulated crash mid-file")
+                yield event
+
+        with mock.patch.object(update_coordinator, "iter_pubmed_events", crashing_factory):
+            with self.assertRaises(IngestAbortedError) as context:
+                run_ingestion(self.store, [update])
+        self.assertIn("simulated crash", str(context.exception))
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertIn("222", _docs(self.store.active_path()))
+
+        result = run_ingestion(self.store, [update])
+        self.assertTrue(result.promoted)
+        docs = _docs(self.store.active_path())
+        self.assertEqual(set(docs), {"111", "333"})
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz", "pubmed25in0001.xml.gz"],
+        )
+
+    def test_delete_of_unknown_pmid_is_harmless(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update1 = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        update2 = self._source("pubmed25in0002.xml.gz", UPDATE2_XML)
+        run_ingestion(self.store, [baseline])
+        run_ingestion(self.store, [update1])
+        result = run_ingestion(self.store, [update2])
+        self.assertEqual(result.records["deleted"], 0)
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "333"})
+
+    def test_rollback_restores_last_good_snapshot(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        run_ingestion(self.store, [baseline])
+        run_ingestion(self.store, [update])
+        self.assertEqual(self.store.rollback(), "000001")
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+
+    def test_new_baseline_release_supersedes_old(self) -> None:
+        baseline24 = self._source("pubmed24n0001.xml.gz", _xml(_article("777", "Old era", "Old.")))
+        run_ingestion(self.store, [baseline24])
+        baseline25 = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        stale_update24 = self._source(
+            "pubmed24in0001.xml.gz", _xml(_article("888", "Stale era", "Stale."))
+        )
+        result = run_ingestion(self.store, [baseline25, stale_update24])
+        self.assertEqual(result.mode, "fresh")
+        decisions = {d["filename"]: d["decision"] for d in result.decisions}
+        self.assertEqual(decisions["pubmed24in0001.xml.gz"], "superseded")
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+
+
+class TestIntegrityGate(CoordinatorTestBase):
+    def test_tampered_record_hash_fails_gate_and_blocks_promotion(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        tampered = self.root / "tampered.db"
+        shutil.copyfile(self.store.active_path(), tampered)
+        connection = sqlite3.connect(tampered)
+        try:
+            connection.execute(
+                "UPDATE docs SET abstract='rewritten history' WHERE pmid='111'"
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        report = validate_snapshot(tampered, expected_docs=2)
+        self.assertFalse(report.ok)
+        self.assertIn("record_hash_sample", [check.name for check in report.failures])
+        with self.assertRaisesRegex(RuntimeError, "promotion refused"):
+            self.store.promote(report)
+
+    def test_gate_detects_fts_orphans(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        broken = self.root / "broken.db"
+        shutil.copyfile(self.store.active_path(), broken)
+        connection = sqlite3.connect(broken)
+        try:
+            connection.execute("DELETE FROM docs_fts WHERE pmid='111'")
+            connection.commit()
+        finally:
+            connection.close()
+        report = validate_snapshot(broken, expected_docs=2)
+        self.assertFalse(report.ok)
+        self.assertIn("index_alignment", [check.name for check in report.failures])
+
+    def test_gate_accepts_healthy_snapshot(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        report = validate_snapshot(self.store.active_path(), expected_docs=2)
+        self.assertTrue(report.ok, report.as_dict())
+
+
+class TestSourceIdentity(unittest.TestCase):
+    def test_parse_pubmed_filename(self) -> None:
+        self.assertEqual(parse_pubmed_filename("pubmed25n0001.xml.gz"), ("baseline", "25", 1))
+        self.assertEqual(parse_pubmed_filename("pubmed25in0042.xml"), ("update", "25", 42))
+        with self.assertRaises(ValueError):
+            parse_pubmed_filename("notes.txt")
+
+    def test_manifest_reports_duplicates_and_gaps(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = _write_gz(root / "pubmed25in0001.xml.gz", UPDATE1_XML)
+            second = _write_gz(root / "pubmed25in0001.xml", UPDATE1_XML)
+            _write_gz(root / "pubmed25in0003.xml.gz", UPDATE2_XML)
+            (root / "unrecognized.xml").write_bytes(UPDATE1_XML)
+            manifest = build_source_manifest([first, second, root / "pubmed25in0003.xml.gz"])
+            self.assertEqual([f.sequence for f in manifest.files], [1, 3])
+            self.assertEqual(manifest.duplicates[0][0], "pubmed25in0001.xml")
+            self.assertTrue(manifest.sequence_gaps)
+            named = build_source_manifest([root / "unrecognized.xml"])
+            self.assertEqual(named.rejected[0][0], "unrecognized.xml")
+            self.assertEqual(
+                named.rejected[0][1], "unrecognized PubMed file name: unrecognized.xml"
+            )
+
+    def test_events_iterator_yields_upserts_then_deletes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = _write_gz(Path(directory) / "update.xml.gz", UPDATE1_XML)
+            events = list(iter_pubmed_events(source))
+            self.assertEqual([kind for kind, _ in events], ["upsert", "upsert", "delete"])
+            self.assertEqual(events[0][1]["pmid"], "111")
+            self.assertEqual(events[2][1], "222")
+
+
+if __name__ == "__main__":
+    unittest.main()
