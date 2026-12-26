@@ -175,8 +175,14 @@ def ingest_file(
     database: str | Path,
     *,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+    allow_reinstate: bool = False,
 ) -> dict[str, int]:
     """Import one PubMed baseline/update XML file transactionally.
+
+    A previously deleted PMID remains tombstoned by default. Set
+    ``allow_reinstate=True`` only after verifying that this input is a newer
+    authoritative release than the deletion source; otherwise an old baseline
+    re-import could resurrect a withdrawn citation.
 
     ``DeleteCitation`` entries remove their PMIDs from ``docs``, ``docs_fts``
     and the searchable index inside the same transaction and record a
@@ -190,7 +196,7 @@ def ingest_file(
     db = Path(database)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
-    imported = skipped = parsed = deleted = 0
+    imported = skipped = parsed = deleted = skipped_deleted = 0
     pending_deletions: set[str] = set()
     try:
         initialize_database(connection)
@@ -203,6 +209,12 @@ def ingest_file(
                     continue
                 record = payload  # type: ignore[assignment]
                 parsed += 1
+                pmid = str(record["pmid"])
+                if not allow_reinstate and connection.execute(
+                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (pmid,)
+                ).fetchone():
+                    skipped_deleted += 1
+                    continue
                 title = str(record["title"])
                 abstract = str(record["abstract"])
                 if not title and not abstract:
@@ -254,4 +266,10 @@ def ingest_file(
                 )
     finally:
         connection.close()
-    return {"parsed": parsed, "imported": imported, "skipped_empty": skipped, "deleted": deleted}
+    return {
+        "parsed": parsed,
+        "imported": imported,
+        "skipped_empty": skipped,
+        "skipped_deleted": skipped_deleted,
+        "deleted": deleted,
+    }
