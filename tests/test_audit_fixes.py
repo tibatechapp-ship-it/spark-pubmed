@@ -103,6 +103,28 @@ class TestDeleteCitationHandling(unittest.TestCase):
                     ).fetchone()
                 )
 
+    def test_delete_wins_over_article_order_within_the_same_update_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "index.db"
+            _seed(database)
+            source = root / "same-file.xml"
+            source.write_bytes(SET_OPEN + DELETE_111 + ARTICLE_111 + SET_CLOSE)
+            result = ingest_file(source, database)
+            self.assertEqual(result["deleted"], 1)
+            self.assertEqual(search(str(database), "Aspirin"), [])
+            with sqlite3.connect(database) as connection:
+                self.assertIsNone(
+                    connection.execute("SELECT 1 FROM docs WHERE pmid='111'").fetchone()
+                )
+                self.assertIsNone(
+                    connection.execute("SELECT 1 FROM docs_fts WHERE pmid='111'").fetchone()
+                )
+                self.assertIsNotNone(
+                    connection.execute(
+                        "SELECT 1 FROM deletion_ledger WHERE pmid='111'"
+                    ).fetchone()
+                )
     def test_reimporting_a_deleted_pmid_reinstates_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
