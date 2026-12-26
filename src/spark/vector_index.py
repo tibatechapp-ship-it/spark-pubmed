@@ -6,11 +6,11 @@ SHA-256, preventing mixed-generation pairs after interruption.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+import collections.abc
 import hashlib
 import json
 import os
-from pathlib import Path
+import pathlib
 import re
 import uuid
 
@@ -29,7 +29,7 @@ def _dependencies():
     return faiss, np
 
 
-def _sha256(path: Path) -> str:
+def _sha256(path: pathlib.Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -61,7 +61,7 @@ class FaissCosineIndex:
         self._identifiers = identifiers
 
     @classmethod
-    def build(cls, vectors, identifiers: Sequence[str]) -> FaissCosineIndex:
+    def build(cls, vectors, identifiers: collections.abc.Sequence[str]) -> FaissCosineIndex:
         faiss, np = _dependencies()
         matrix = np.asarray(vectors, dtype="float32")
         ids = [str(value) for value in identifiers]
@@ -105,7 +105,7 @@ class FaissCosineIndex:
     def save(self, index_path: str | Path) -> None:
         """Persist a new immutable generation, then atomically select it."""
         faiss, _ = _dependencies()
-        target = Path(index_path)
+        target = pathlib.Path(index_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         generations = target.parent / f"{target.name}.generations"
         generations.mkdir(parents=True, exist_ok=True)
