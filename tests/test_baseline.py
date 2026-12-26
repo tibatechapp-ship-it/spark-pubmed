@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
-from spark.baseline import _parse_listing, _parse_md5, build_baseline_manifest
+from spark.baseline import _http_get, _parse_listing, _parse_md5, build_baseline_manifest
 from spark.config import load_settings
 
 LISTING_HTML = """<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">
@@ -126,5 +127,25 @@ class TestBaselineSettings(unittest.TestCase):
         self.assertEqual(settings.baseline_timeout_seconds, 30.0)
 
 
+class TestBaselineHttpSafety(unittest.TestCase):
+    def test_http_get_uses_shared_origin_pinned_transport(self) -> None:
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+            def read(self, amount):
+                return b"metadata"
+
+        with patch("spark.baseline.safe_open", return_value=Response()) as opener:
+            result = _http_get(
+                "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/README.txt",
+                timeout=12,
+                max_response_bytes=100,
+                trusted_host="ftp.ncbi.nlm.nih.gov",
+            )
+        self.assertEqual(result, b"metadata")
+        self.assertEqual(opener.call_args.kwargs["trusted_host"], "ftp.ncbi.nlm.nih.gov")
+        self.assertEqual(opener.call_args.kwargs["timeout"], 12)
 if __name__ == "__main__":
     unittest.main()
