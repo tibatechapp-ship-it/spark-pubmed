@@ -52,5 +52,13 @@ class TestOptionalModelAdapters(unittest.TestCase):
             rerank("/missing/spark-reranker", "query", ["passage"])
 
 
+class TestMeshExpansionSafety(unittest.TestCase):
+    def test_missing_mesh_index_fails_with_actionable_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "empty.db"
+            with self.assertRaisesRegex(ValueError, "mesh-ingest"):
+                expand_mesh_query(database, "Heart Diseases")
+
+
 if __name__ == "__main__":
     unittest.main()
