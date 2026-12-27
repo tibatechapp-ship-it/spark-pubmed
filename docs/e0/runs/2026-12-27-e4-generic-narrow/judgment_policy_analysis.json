@@ -1,0 +1,69 @@
+{
+  "policies": {
+    "strict": "R=1, N=0, U=0 (r1 policy; unadjudicated scored as non-relevant)",
+    "unjudged_excluded": "R=1, N=0, U removed from the ranking before scoring; P@10 denominator is the number of adjudicated (R or N) documents inside the top-10",
+    "optimistic": "R=1, N=0, U=1 (unadjudicated scored as relevant; upper bound)"
+  },
+  "label_counts": {
+    "R": 85,
+    "N": 5,
+    "U": 6
+  },
+  "u_invariant_note": "MRR@10 and pooled Recall@100 are computed R-only in spark.evaluation and are therefore identical under every policy; the sensitivity analysis applies to the binary nDCG@10 / P@10 family",
+  "per_arm_per_policy": {
+    "baseline_and": {
+      "strict": {
+        "ndcg@10": 0.04,
+        "p@10": 0.004,
+        "p10_defined_query_count": 50,
+        "p10_undefined_query_count": 0
+      },
+      "unjudged_excluded": {
+        "ndcg@10": 0.04,
+        "p@10": 1.0,
+        "p10_defined_query_count": 2,
+        "p10_undefined_query_count": 48
+      },
+      "optimistic": {
+        "ndcg@10": 0.04,
+        "p@10": 0.004,
+        "p10_defined_query_count": 50,
+        "p10_undefined_query_count": 0
+      }
+    },
+    "e4_narrow": {
+      "strict": {
+        "ndcg@10": 0.108614,
+        "p@10": 0.014,
+        "p10_defined_query_count": 50,
+        "p10_undefined_query_count": 0
+      },
+      "unjudged_excluded": {
+        "ndcg@10": 0.108614,
+        "p@10": 0.875,
+        "p10_defined_query_count": 8,
+        "p10_undefined_query_count": 42
+      },
+      "optimistic": {
+        "ndcg@10": 0.100876,
+        "p@10": 0.014,
+        "p10_defined_query_count": 50,
+        "p10_undefined_query_count": 0
+      }
+    }
+  },
+  "deltas_e4_minus_baseline_per_policy": {
+    "strict": {
+      "d_ndcg@10": 0.068614,
+      "d_p@10": 0.01
+    },
+    "unjudged_excluded": {
+      "d_ndcg@10": 0.068614,
+      "d_p@10": -0.125
+    },
+    "optimistic": {
+      "d_ndcg@10": 0.060876,
+      "d_p@10": 0.01
+    }
+  }
+}

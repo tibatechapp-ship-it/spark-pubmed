@@ -55,6 +55,81 @@ def build_fts_query_relaxed(user_query: str) -> str:
     return " OR ".join('"' + token.replace('"', '""') + '"' for token in tokens)
 
 
+# Experiment E4: pre-registered generic-word list, fixed before any E4
+# measurement and never iterated against E0 relevance judgments.
+#
+# Provenance (frozen docs/e0/diagnosis/ evidence, phase 1):
+#   * interrogatives and auxiliaries dominate the single-killer tokens that
+#     empty the strict AND intersection (Does x7 queries, What x3, Which x2,
+#     How, Do, have) while carrying no title/abstract discriminative power;
+#   * the function-word tier follows standard IR stop-word conventions
+#     (high document frequency, non-discriminative in title/abstract matching).
+#
+# Deliberately NOT in the list:
+#   * content words even when they are killers in the diagnosis (stratify,
+#     tumour, predict, reduce, PD-1) -- removing them would tune toward this
+#     corpus and this test set;
+#   * negation words (not, no, nor, without, never) -- dropping them can
+#     invert query meaning.
+GENERIC_QUERY_WORDS: frozenset[str] = frozenset({
+    # interrogatives
+    "do", "does", "did", "what", "which", "how", "who", "whom", "whose",
+    "when", "where", "why", "whether",
+    # auxiliaries and copulas
+    "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
+    "can", "could", "should", "would", "will", "may", "might", "must",
+    # determiners and pronouns
+    "a", "an", "the", "it", "its", "their", "there", "they", "them",
+    "that", "this", "these", "those", "we", "our", "you", "your",
+    # prepositions and conjunctions
+    "of", "in", "on", "for", "with", "to", "from", "by", "at", "as",
+    "and", "or", "into", "about", "over", "between", "among",
+    "during", "after", "before", "than", "then",
+    # quantifiers and intensifiers
+    "such", "any", "each", "other", "more", "most", "very", "also", "both",
+})
+
+_LOOKUP_STRIP = "?!.,;:'\"()[]{}"
+
+
+def _generic_lookup_form(token: str) -> str:
+    """Normalise one raw whitespace token for the generic-word lookup only.
+
+    Case-folded with edge punctuation removed (questions end in ``?``); the
+    emitted token itself is never rewritten, so FTS5 tokenization of kept
+    tokens is identical to the strict builder.
+    """
+    return token.strip(_LOOKUP_STRIP).lower()
+
+
+def build_fts_query_narrow(user_query: str) -> str:
+    """Generic-word-filtered variant of :func:`build_fts_query` (experiment E4).
+
+    Identical quoting, escaping and size guards as the strict builder; tokens
+    whose normalised form is in ``GENERIC_QUERY_WORDS`` are dropped before the
+    remaining content tokens are joined with the same implicit AND. Removing
+    an AND term can only enlarge the candidate set, so no previously reachable
+    document becomes unreachable; BM25 ranking over the shorter expression is
+    what may change. A query made entirely of generic words fails closed
+    instead of degrading into an unbounded match.
+    """
+    tokens = user_query.split()
+    if not tokens:
+        raise ValueError("query must not be empty")
+    if len(user_query) > MAX_QUERY_CHARS or len(tokens) > MAX_QUERY_TOKENS:
+        raise ValueError(
+            f"query must not exceed {MAX_QUERY_CHARS} characters or {MAX_QUERY_TOKENS} tokens"
+        )
+    content = [
+        token
+        for token in tokens
+        if _generic_lookup_form(token) not in GENERIC_QUERY_WORDS
+    ]
+    if not content:
+        raise ValueError("query contains only generic words; nothing left to search")
+    return " ".join('"' + token.replace('"', '""') + '"' for token in content)
+
+
 def search(
     database: str,
     query: str,
@@ -67,18 +142,19 @@ def search(
 
     User text is never passed to MATCH raw: it is converted into a quoted
     expression by :func:`build_fts_query` (strict conjunction, the frozen
-    baseline behaviour) or :func:`build_fts_query_relaxed` (``match_mode="or"``,
-    experiment E1), so malformed or hostile input can neither crash SQLite nor
+    baseline behaviour), :func:`build_fts_query_relaxed` (``match_mode="or"``,
+    experiment E1) or :func:`build_fts_query_narrow` (``match_mode="narrow"``,
+    experiment E4), so malformed or hostile input can neither crash SQLite nor
     change query semantics. Unknown modes fail closed.
     """
     settings = load_settings()
     if not query.strip():
         raise ValueError("query must not be empty")
-    if match_mode not in {"and", "or"}:
-        raise ValueError("match_mode must be 'and' or 'or'")
+    if match_mode not in {"and", "or", "narrow"}:
+        raise ValueError("match_mode must be 'and', 'or' or 'narrow'")
     if mesh_expand and match_mode != "and":
         raise ValueError(
-            "match_mode='or' is not supported together with mesh_expand; "
+            "match_mode='or'/'narrow' is not supported together with mesh_expand; "
             "MeSH expansion already builds its own OR expression"
         )
     if not 1 <= limit <= settings.max_search_limit:
@@ -103,6 +179,8 @@ def search(
         expression = (
             build_fts_query_relaxed(query)
             if match_mode == "or"
+            else build_fts_query_narrow(query)
+            if match_mode == "narrow"
             else build_fts_query(query)
         )
     # Read paths never create or mutate the index: a wrong path fails closed

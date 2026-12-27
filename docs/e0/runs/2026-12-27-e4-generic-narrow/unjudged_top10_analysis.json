@@ -1,0 +1,21 @@
+{
+  "caveat": "the decision-relevant adjudication window is the top-10; reported per arm under the strict grades with the U-excluded P@10 beside it",
+  "baseline_and": {
+    "unjudged_in_top10_total": 28,
+    "u_in_top10_total": 0,
+    "queries_with_any_unjudged_in_top10": 11,
+    "unjudged_in_top10_median": 0.0,
+    "unjudged_in_top10_max": 5,
+    "p10_unjudged_excluded": 1.0,
+    "p10_undefined_query_count": 48
+  },
+  "e4_narrow": {
+    "unjudged_in_top10_total": 84,
+    "u_in_top10_total": 0,
+    "queries_with_any_unjudged_in_top10": 27,
+    "unjudged_in_top10_median": 1.0,
+    "unjudged_in_top10_max": 7,
+    "p10_unjudged_excluded": 0.875,
+    "p10_undefined_query_count": 42
+  }
+}
