@@ -497,7 +497,7 @@ def _run_staged(
                 size_bytes=source.size_bytes,
             )
 
-    totals = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    totals = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0, "rejected": 0}
     for action in plan.applications:
         try:
             counters = _apply_source_file(
@@ -575,6 +575,6 @@ def _no_op_result(
             for name, reason in manifest.duplicates
         ),
         docs_count=docs_count,
-        records={"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0},
+        records={"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0, "rejected": 0},
         validation=report,
     )
