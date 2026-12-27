@@ -8,10 +8,10 @@ from scripts.trec_pmc_ids import load_pmc_to_pmid, remap_qrels
 def test_load_pmc_to_pmid_ignores_missing_pmids(tmp_path):
     path = tmp_path / "PMC-ids.csv.gz"
     with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
-        stream.write("PMCID,PMID\\n")
-        stream.write("PMC001,123\\n")
-        stream.write("PMC002,0\\n")
-        stream.write("PMC003,\\n")
+        stream.write("PMCID,PMID\n")
+        stream.write("PMC001,123\n")
+        stream.write("PMC002,0\n")
+        stream.write("PMC003,\n")
     assert load_pmc_to_pmid(path) == {"001": "123"}
 
 
