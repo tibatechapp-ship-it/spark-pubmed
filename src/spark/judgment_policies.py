@@ -88,7 +88,11 @@ def evaluate_policy(
 
         if policy == "unjudged_excluded":
             scored_ranked = [doc for doc in ranked if doc not in u_set][:cutoff]
-            judged_grades = {doc: (1 if labels[doc] == "R" else 0) for doc in labels if doc not in u_set}
+            judged_grades = {
+                doc: (1 if labels[doc] == "R" else 0)
+                for doc in labels
+                if doc not in u_set
+            }
         else:
             scored_ranked = top
             judged_grades = _grades(labels, policy)
@@ -104,7 +108,10 @@ def evaluate_policy(
                 p10 = None
                 undefined_p10 += 1
             else:
-                p10 = sum(1 for doc in scored_ranked if judged_grades.get(doc, 0) == 1) / denominator
+                relevant_count = sum(
+                    1 for doc in scored_ranked if judged_grades.get(doc, 0) == 1
+                )
+                p10 = relevant_count / denominator
         else:
             p10 = sum(1 for doc in scored_ranked if judged_grades.get(doc, 0) == 1) / cutoff
 
