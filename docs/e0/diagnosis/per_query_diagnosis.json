@@ -1,0 +1,6213 @@
+{
+  "e0q001": {
+    "query_text": "Do corticosteroids reduce mortality in adults hospitalised with severe community-acquired pneumonia?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Do\" \"corticosteroids\" \"reduce\" \"mortality\" \"in\" \"adults\" \"hospitalised\" \"with\" \"severe\" \"community-acquired\" \"pneumonia?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Do": 28,
+      "corticosteroids": 14,
+      "reduce": 81,
+      "mortality": 157,
+      "in": 513,
+      "adults": 71,
+      "hospitalised": 1,
+      "with": 485,
+      "severe": 57,
+      "community-acquired": 17,
+      "pneumonia?": 19
+    },
+    "killers": [],
+    "anchors_r": [
+      "15557131"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "15557131",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "mortality",
+          "in",
+          "with",
+          "severe",
+          "community-acquired",
+          "pneumonia?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Do",
+          "corticosteroids",
+          "reduce",
+          "adults",
+          "hospitalised"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 12,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Do",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "corticosteroids",
+            "variants_in_vocabulary": {
+              "corticosteroid": 10
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "adults",
+            "variants_in_vocabulary": {
+              "adult": 136
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "hospitalised",
+            "variants_in_vocabulary": {
+              "hospitalized": 10
+            },
+            "close_matches_in_anchor": [
+              "hospital"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "in",
+      "with"
+    ],
+    "phrase_formed_tokens": [
+      "community-acquired"
+    ]
+  },
+  "e0q002": {
+    "query_text": "Does protocolised early goal-directed therapy improve survival in patients presenting with septic shock?",
+    "token_count": 13,
+    "engine_fts_expression": "\"Does\" \"protocolised\" \"early\" \"goal-directed\" \"therapy\" \"improve\" \"survival\" \"in\" \"patients\" \"presenting\" \"with\" \"septic\" \"shock?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "protocolised": 0,
+      "early": 86,
+      "goal-directed": 3,
+      "therapy": 158,
+      "improve": 51,
+      "survival": 53,
+      "in": 513,
+      "patients": 289,
+      "presenting": 27,
+      "with": 485,
+      "septic": 6,
+      "shock?": 12
+    },
+    "killers": [],
+    "anchors_r": [
+      "11794169",
+      "24635773",
+      "25272316"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "11794169",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "early",
+          "goal-directed",
+          "therapy",
+          "in",
+          "patients",
+          "with",
+          "septic",
+          "shock?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "protocolised",
+          "improve",
+          "survival",
+          "presenting"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "protocolised",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "improve",
+            "variants_in_vocabulary": {
+              "improves": 16
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "survival",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "presenting",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "24635773",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "early",
+          "goal-directed",
+          "therapy",
+          "improve",
+          "in",
+          "patients",
+          "presenting",
+          "with",
+          "septic",
+          "shock?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "protocolised",
+          "survival"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "protocolised",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "protocols",
+              "protocol"
+            ]
+          },
+          {
+            "term": "survival",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "25272316",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "early",
+          "goal-directed",
+          "therapy",
+          "survival",
+          "in",
+          "patients",
+          "presenting",
+          "with",
+          "septic",
+          "shock?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "protocolised",
+          "improve"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "protocolised",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "improve",
+            "variants_in_vocabulary": {
+              "improves": 16
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "in",
+      "with"
+    ],
+    "phrase_formed_tokens": [
+      "goal-directed"
+    ]
+  },
+  "e0q003": {
+    "query_text": "Does adding systemic thrombolysis to anticoagulation improve outcomes in intermediate-risk pulmonary embolism?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Does\" \"adding\" \"systemic\" \"thrombolysis\" \"to\" \"anticoagulation\" \"improve\" \"outcomes\" \"in\" \"intermediate-risk\" \"pulmonary\" \"embolism?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "adding": 8,
+      "systemic": 23,
+      "thrombolysis": 5,
+      "to": 505,
+      "anticoagulation": 23,
+      "improve": 51,
+      "outcomes": 126,
+      "in": 513,
+      "intermediate-risk": 5,
+      "pulmonary": 28,
+      "embolism?": 14
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "12374874",
+      "24716681"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "12374874",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "thrombolysis",
+          "to",
+          "improve",
+          "in",
+          "pulmonary",
+          "embolism?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "adding",
+          "systemic",
+          "anticoagulation",
+          "outcomes",
+          "intermediate-risk"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 4,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "adding",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "systemic",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "anticoagulation",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "outcomes",
+            "variants_in_vocabulary": {
+              "outcome": 129
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "intermediate-risk",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "24716681",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "to",
+          "outcomes",
+          "in",
+          "intermediate-risk",
+          "pulmonary",
+          "embolism?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "adding",
+          "systemic",
+          "thrombolysis",
+          "anticoagulation",
+          "improve"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "adding",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "systemic",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "thrombolysis",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "anticoagulation",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "improve",
+            "variants_in_vocabulary": {
+              "improves": 16
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "to",
+      "in"
+    ],
+    "phrase_formed_tokens": [
+      "intermediate-risk"
+    ]
+  },
+  "e0q004": {
+    "query_text": "Is bariatric surgery more effective than intensive medical therapy for glycaemic control in obese patients with type 2 diabetes?",
+    "token_count": 19,
+    "engine_fts_expression": "\"Is\" \"bariatric\" \"surgery\" \"more\" \"effective\" \"than\" \"intensive\" \"medical\" \"therapy\" \"for\" \"glycaemic\" \"control\" \"in\" \"obese\" \"patients\" \"with\" \"type\" \"2\" \"diabetes?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Is": 371,
+      "bariatric": 10,
+      "surgery": 39,
+      "more": 142,
+      "effective": 58,
+      "than": 167,
+      "intensive": 46,
+      "medical": 61,
+      "therapy": 158,
+      "for": 458,
+      "glycaemic": 8,
+      "control": 103,
+      "in": 513,
+      "obese": 10,
+      "patients": 289,
+      "with": 485,
+      "type": 79,
+      "2": 279,
+      "diabetes?": 96
+    },
+    "killers": [],
+    "anchors_r": [
+      "22449319",
+      "28199805"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "22449319",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "bariatric",
+          "surgery",
+          "more",
+          "than",
+          "intensive",
+          "medical",
+          "therapy",
+          "for",
+          "control",
+          "in",
+          "obese",
+          "patients",
+          "with",
+          "type",
+          "2",
+          "diabetes?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "effective",
+          "glycaemic"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "effective",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "glycaemic",
+            "variants_in_vocabulary": {
+              "glycemic": 16
+            },
+            "close_matches_in_anchor": [
+              "glycemic",
+              "hypoglycemic"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "28199805",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "bariatric",
+          "surgery",
+          "more",
+          "effective",
+          "than",
+          "intensive",
+          "medical",
+          "therapy",
+          "for",
+          "in",
+          "patients",
+          "with",
+          "type",
+          "2",
+          "diabetes?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "glycaemic",
+          "control",
+          "obese"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 4,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "glycaemic",
+            "variants_in_vocabulary": {
+              "glycemic": 16
+            },
+            "close_matches_in_anchor": [
+              "hypoglycemic"
+            ]
+          },
+          {
+            "term": "control",
+            "variants_in_vocabulary": {
+              "controls": 17
+            },
+            "close_matches_in_anchor": [
+              "controlled"
+            ]
+          },
+          {
+            "term": "obese",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "for",
+      "in",
+      "with"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q005": {
+    "query_text": "Does conservative oxygen therapy reduce mortality compared with liberal oxygen targets in critically ill adults?",
+    "token_count": 15,
+    "engine_fts_expression": "\"Does\" \"conservative\" \"oxygen\" \"therapy\" \"reduce\" \"mortality\" \"compared\" \"with\" \"liberal\" \"oxygen\" \"targets\" \"in\" \"critically\" \"ill\" \"adults?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "conservative": 1,
+      "oxygen": 10,
+      "therapy": 158,
+      "reduce": 81,
+      "mortality": 157,
+      "compared": 155,
+      "with": 485,
+      "liberal": 0,
+      "targets": 14,
+      "in": 513,
+      "critically": 8,
+      "ill": 7,
+      "adults?": 71
+    },
+    "killers": [],
+    "anchors_r": [
+      "31613432",
+      "36278971"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "31613432",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "conservative",
+          "oxygen",
+          "therapy",
+          "reduce",
+          "mortality",
+          "compared",
+          "with",
+          "oxygen",
+          "in",
+          "adults?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "liberal",
+          "targets",
+          "critically",
+          "ill"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "liberal",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "targets",
+            "variants_in_vocabulary": {
+              "target": 27
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "critically",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "ill",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "36278971",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "oxygen",
+          "mortality",
+          "with",
+          "oxygen",
+          "targets",
+          "in",
+          "critically",
+          "ill",
+          "adults?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "conservative",
+          "therapy",
+          "reduce",
+          "compared",
+          "liberal"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "conservative",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "therapy",
+            "variants_in_vocabulary": {
+              "therapies": 15
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "compared",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "liberal",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "with",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q006": {
+    "query_text": "Can a D-dimer assay combined with a clinical decision rule safely exclude pulmonary embolism in the emergency department?",
+    "token_count": 18,
+    "engine_fts_expression": "\"Can\" \"a\" \"D-dimer\" \"assay\" \"combined\" \"with\" \"a\" \"clinical\" \"decision\" \"rule\" \"safely\" \"exclude\" \"pulmonary\" \"embolism\" \"in\" \"the\" \"emergency\" \"department?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Can": 115,
+      "a": 495,
+      "D-dimer": 10,
+      "assay": 11,
+      "combined": 54,
+      "with": 485,
+      "clinical": 205,
+      "decision": 30,
+      "rule": 21,
+      "safely": 9,
+      "exclude": 2,
+      "pulmonary": 28,
+      "embolism": 14,
+      "in": 513,
+      "the": 516,
+      "emergency": 33,
+      "department?": 29
+    },
+    "killers": [],
+    "anchors_r": [
+      "11453709"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "11453709",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Can",
+          "a",
+          "D-dimer",
+          "assay",
+          "combined",
+          "with",
+          "a",
+          "clinical",
+          "decision",
+          "pulmonary",
+          "embolism",
+          "in",
+          "the",
+          "emergency",
+          "department?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "rule",
+          "safely",
+          "exclude"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "rule",
+            "variants_in_vocabulary": {
+              "rules": 7
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "safely",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "safety",
+              "safe"
+            ]
+          },
+          {
+            "term": "exclude",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "excluded",
+              "excluding"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "a",
+      "with",
+      "in",
+      "the"
+    ],
+    "phrase_formed_tokens": [
+      "D-dimer"
+    ]
+  },
+  "e0q007": {
+    "query_text": "How accurately do high-sensitivity cardiac troponin algorithms rule out myocardial infarction at emergency presentation?",
+    "token_count": 14,
+    "engine_fts_expression": "\"How\" \"accurately\" \"do\" \"high-sensitivity\" \"cardiac\" \"troponin\" \"algorithms\" \"rule\" \"out\" \"myocardial\" \"infarction\" \"at\" \"emergency\" \"presentation?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "accurately": 7,
+      "do": 28,
+      "high-sensitivity": 20,
+      "cardiac": 35,
+      "troponin": 19,
+      "algorithms": 19,
+      "rule": 21,
+      "out": 36,
+      "myocardial": 66,
+      "infarction": 63,
+      "at": 265,
+      "emergency": 33,
+      "presentation?": 14
+    },
+    "killers": [],
+    "anchors_r": [
+      "26454362",
+      "27438315"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "26454362",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "high-sensitivity",
+          "cardiac",
+          "troponin",
+          "myocardial",
+          "infarction",
+          "at",
+          "emergency",
+          "presentation?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "accurately",
+          "do",
+          "algorithms",
+          "rule",
+          "out"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "accurately",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "do",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "algorithms",
+            "variants_in_vocabulary": {
+              "algorithm": 15
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "rule",
+            "variants_in_vocabulary": {
+              "rules": 7
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "out",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "27438315",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "high-sensitivity",
+          "cardiac",
+          "troponin",
+          "algorithms",
+          "rule",
+          "out",
+          "myocardial",
+          "infarction",
+          "emergency"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "accurately",
+          "do",
+          "at",
+          "presentation?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 12,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "accurately",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "accurate"
+            ]
+          },
+          {
+            "term": "do",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "at",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "presentation?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "presenting"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [],
+    "phrase_formed_tokens": [
+      "high-sensitivity"
+    ]
+  },
+  "e0q008": {
+    "query_text": "How accurate are the Ottawa ankle rules for reducing radiography in acute ankle injuries?",
+    "token_count": 14,
+    "engine_fts_expression": "\"How\" \"accurate\" \"are\" \"the\" \"Ottawa\" \"ankle\" \"rules\" \"for\" \"reducing\" \"radiography\" \"in\" \"acute\" \"ankle\" \"injuries?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "accurate": 22,
+      "are": 263,
+      "the": 516,
+      "Ottawa": 7,
+      "ankle": 5,
+      "rules": 7,
+      "for": 458,
+      "reducing": 40,
+      "radiography": 13,
+      "in": 513,
+      "acute": 77,
+      "injuries?": 13
+    },
+    "killers": [
+      {
+        "token": "How",
+        "df": 29,
+        "and_without_token": 2,
+        "docs_containing_it": [
+          "33147357",
+          "39714021",
+          "29170540"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "12595378",
+      "8433468"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "12595378",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "accurate",
+          "the",
+          "Ottawa",
+          "ankle",
+          "rules",
+          "for",
+          "radiography",
+          "in",
+          "ankle",
+          "injuries?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "are",
+          "reducing",
+          "acute"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "are",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reducing",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "acute",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "accurate"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "8433468",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "Ottawa",
+          "ankle",
+          "rules",
+          "for",
+          "radiography",
+          "in",
+          "acute",
+          "ankle",
+          "injuries?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "accurate",
+          "are",
+          "reducing"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 4,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "shown"
+            ]
+          },
+          {
+            "term": "accurate",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "acute"
+            ]
+          },
+          {
+            "term": "are",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reducing",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "reduction"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "the",
+      "for",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q009": {
+    "query_text": "Does initial coronary CT angiography compared with functional testing improve outcomes in patients with suspected coronary artery disease?",
+    "token_count": 18,
+    "engine_fts_expression": "\"Does\" \"initial\" \"coronary\" \"CT\" \"angiography\" \"compared\" \"with\" \"functional\" \"testing\" \"improve\" \"outcomes\" \"in\" \"patients\" \"with\" \"suspected\" \"coronary\" \"artery\" \"disease?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "initial": 32,
+      "coronary": 73,
+      "CT": 22,
+      "angiography": 15,
+      "compared": 155,
+      "with": 485,
+      "functional": 14,
+      "testing": 25,
+      "improve": 51,
+      "outcomes": 126,
+      "in": 513,
+      "patients": 289,
+      "suspected": 28,
+      "artery": 23,
+      "disease?": 197
+    },
+    "killers": [],
+    "anchors_r": [
+      "25773919"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "25773919",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "initial",
+          "coronary",
+          "angiography",
+          "compared",
+          "with",
+          "functional",
+          "testing",
+          "improve",
+          "outcomes",
+          "in",
+          "patients",
+          "with",
+          "suspected",
+          "coronary",
+          "artery",
+          "disease?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "CT"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "CT",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "cta"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "with",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q010": {
+    "query_text": "How well does the STOP-BANG questionnaire predict obstructive sleep apnoea in screening populations?",
+    "token_count": 13,
+    "engine_fts_expression": "\"How\" \"well\" \"does\" \"the\" \"STOP-BANG\" \"questionnaire\" \"predict\" \"obstructive\" \"sleep\" \"apnoea\" \"in\" \"screening\" \"populations?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "well": 113,
+      "does": 30,
+      "the": 516,
+      "STOP-BANG": 14,
+      "questionnaire": 24,
+      "predict": 23,
+      "obstructive": 26,
+      "sleep": 21,
+      "apnoea": 4,
+      "in": 513,
+      "screening": 57,
+      "populations?": 31
+    },
+    "killers": [],
+    "anchors_r": [
+      "22401881",
+      "26658438"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "22401881",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "STOP-BANG",
+          "questionnaire",
+          "obstructive",
+          "sleep",
+          "apnoea",
+          "in",
+          "screening"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "well",
+          "does",
+          "predict",
+          "populations?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "well",
+            "variants_in_vocabulary": {
+              "wells": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": [
+              "predicted",
+              "predictive"
+            ]
+          },
+          {
+            "term": "populations?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "population"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "26658438",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "STOP-BANG",
+          "questionnaire",
+          "predict",
+          "obstructive",
+          "sleep",
+          "in",
+          "screening",
+          "populations?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "well",
+          "does",
+          "apnoea"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "well",
+            "variants_in_vocabulary": {
+              "wells": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "apnoea",
+            "variants_in_vocabulary": {
+              "apnea": 17
+            },
+            "close_matches_in_anchor": [
+              "apnea"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "the",
+      "in"
+    ],
+    "phrase_formed_tokens": [
+      "STOP-BANG"
+    ]
+  },
+  "e0q011": {
+    "query_text": "How well does the APACHE II severity score predict hospital mortality in intensive care populations?",
+    "token_count": 15,
+    "engine_fts_expression": "\"How\" \"well\" \"does\" \"the\" \"APACHE\" \"II\" \"severity\" \"score\" \"predict\" \"hospital\" \"mortality\" \"in\" \"intensive\" \"care\" \"populations?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "well": 113,
+      "does": 30,
+      "the": 516,
+      "APACHE": 16,
+      "II": 32,
+      "severity": 40,
+      "score": 65,
+      "predict": 23,
+      "hospital": 55,
+      "mortality": 157,
+      "in": 513,
+      "intensive": 46,
+      "care": 103,
+      "populations?": 31
+    },
+    "killers": [],
+    "anchors_r": [
+      "1959406",
+      "3928249"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "1959406",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "APACHE",
+          "severity",
+          "score",
+          "predict",
+          "hospital",
+          "mortality",
+          "in",
+          "intensive",
+          "care"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "well",
+          "does",
+          "II",
+          "populations?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 4,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "well",
+            "variants_in_vocabulary": {
+              "wells": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "II",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "iii"
+            ]
+          },
+          {
+            "term": "populations?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "3928249",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "APACHE",
+          "II",
+          "severity",
+          "score",
+          "hospital",
+          "in",
+          "intensive",
+          "care"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "well",
+          "does",
+          "predict",
+          "mortality",
+          "populations?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "well",
+            "variants_in_vocabulary": {
+              "wells": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "mortality",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "populations?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "the",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q012": {
+    "query_text": "Does the CHA2DS2-VASc score stratify stroke risk in patients with atrial fibrillation?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Does\" \"the\" \"CHA2DS2-VASc\" \"score\" \"stratify\" \"stroke\" \"risk\" \"in\" \"patients\" \"with\" \"atrial\" \"fibrillation?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "the": 516,
+      "CHA2DS2-VASc": 12,
+      "score": 65,
+      "stratify": 6,
+      "stroke": 66,
+      "risk": 336,
+      "in": 513,
+      "patients": 289,
+      "with": 485,
+      "atrial": 25,
+      "fibrillation?": 26
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 2,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      },
+      {
+        "token": "stratify",
+        "df": 6,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "3928249",
+          "23719863",
+          "39201059"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "19762550"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "19762550",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "stroke",
+          "risk",
+          "in",
+          "patients",
+          "with",
+          "atrial",
+          "fibrillation?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "CHA2DS2-VASc",
+          "score",
+          "stratify"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 15,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "CHA2DS2-VASc",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "score",
+            "variants_in_vocabulary": {
+              "scores": 34
+            },
+            "close_matches_in_anchor": [
+              "scores"
+            ]
+          },
+          {
+            "term": "stratify",
+            "variants_in_vocabulary": {
+              "stratifies": 2
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "the",
+      "risk",
+      "in",
+      "with"
+    ],
+    "phrase_formed_tokens": [
+      "CHA2DS2-VASc"
+    ]
+  },
+  "e0q013": {
+    "query_text": "Does natriuretic peptide measurement add prognostic information in patients with heart failure?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Does\" \"natriuretic\" \"peptide\" \"measurement\" \"add\" \"prognostic\" \"information\" \"in\" \"patients\" \"with\" \"heart\" \"failure?\"",
+    "and_result_count": 2,
+    "token_df": {
+      "Does": 30,
+      "natriuretic": 15,
+      "peptide": 35,
+      "measurement": 26,
+      "add": 12,
+      "prognostic": 29,
+      "information": 53,
+      "in": 513,
+      "patients": 289,
+      "with": 485,
+      "heart": 70,
+      "failure?": 54
+    },
+    "killers": [],
+    "anchors_r": [
+      "21715583"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "21715583",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "natriuretic",
+          "peptide",
+          "prognostic",
+          "in",
+          "patients",
+          "with",
+          "heart",
+          "failure?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "measurement",
+          "add",
+          "information"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "measurement",
+            "variants_in_vocabulary": {
+              "measurements": 24
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "add",
+            "variants_in_vocabulary": {
+              "adds": 2
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "information",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "in",
+      "with"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q014": {
+    "query_text": "Can circulating tumour DNA measured after colorectal cancer surgery predict recurrence?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Can\" \"circulating\" \"tumour\" \"DNA\" \"measured\" \"after\" \"colorectal\" \"cancer\" \"surgery\" \"predict\" \"recurrence?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Can": 115,
+      "circulating": 20,
+      "tumour": 7,
+      "DNA": 20,
+      "measured": 45,
+      "after": 164,
+      "colorectal": 26,
+      "cancer": 100,
+      "surgery": 39,
+      "predict": 23,
+      "recurrence?": 39
+    },
+    "killers": [
+      {
+        "token": "tumour",
+        "df": 7,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "41535459",
+          "40267869",
+          "41406506"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "27384348",
+      "31070691"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "27384348",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "circulating",
+          "DNA",
+          "after",
+          "cancer",
+          "recurrence?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Can",
+          "tumour",
+          "measured",
+          "colorectal",
+          "surgery",
+          "predict"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 12,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Can",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "an"
+            ]
+          },
+          {
+            "term": "tumour",
+            "variants_in_vocabulary": {
+              "tumours": 3
+            },
+            "close_matches_in_anchor": [
+              "tumor"
+            ]
+          },
+          {
+            "term": "measured",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "colorectal",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "surgery",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": [
+              "predicts"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "31070691",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Can",
+          "circulating",
+          "DNA",
+          "after",
+          "colorectal",
+          "cancer",
+          "surgery",
+          "recurrence?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "tumour",
+          "measured",
+          "predict"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 8,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "tumour",
+            "variants_in_vocabulary": {
+              "tumours": 3
+            },
+            "close_matches_in_anchor": [
+              "tumor"
+            ]
+          },
+          {
+            "term": "measured",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [],
+    "phrase_formed_tokens": []
+  },
+  "e0q015": {
+    "query_text": "Which clinical risk models predict recurrent venous thromboembolism after anticoagulation is stopped?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Which\" \"clinical\" \"risk\" \"models\" \"predict\" \"recurrent\" \"venous\" \"thromboembolism\" \"after\" \"anticoagulation\" \"is\" \"stopped?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Which": 144,
+      "clinical": 205,
+      "risk": 336,
+      "models": 92,
+      "predict": 23,
+      "recurrent": 37,
+      "venous": 24,
+      "thromboembolism": 23,
+      "after": 164,
+      "anticoagulation": 23,
+      "is": 371,
+      "stopped?": 12
+    },
+    "killers": [
+      {
+        "token": "Which",
+        "df": 144,
+        "and_without_token": 3,
+        "docs_containing_it": [
+          "23897801",
+          "34479108",
+          "36803838"
+        ]
+      },
+      {
+        "token": "predict",
+        "df": 23,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "18255199",
+          "31431321",
+          "15508430"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "20351233"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "20351233",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "clinical",
+          "risk",
+          "models",
+          "recurrent",
+          "venous",
+          "thromboembolism",
+          "after",
+          "anticoagulation",
+          "is"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Which",
+          "predict",
+          "stopped?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Which",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": [
+              "prediction",
+              "predicting"
+            ]
+          },
+          {
+            "term": "stopped?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "risk",
+      "is"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q016": {
+    "query_text": "Is urinary sodium excretion associated with cardiovascular events and blood pressure in the general population?",
+    "token_count": 15,
+    "engine_fts_expression": "\"Is\" \"urinary\" \"sodium\" \"excretion\" \"associated\" \"with\" \"cardiovascular\" \"events\" \"and\" \"blood\" \"pressure\" \"in\" \"the\" \"general\" \"population?\"",
+    "and_result_count": 5,
+    "token_df": {
+      "Is": 371,
+      "urinary": 16,
+      "sodium": 18,
+      "excretion": 13,
+      "associated": 246,
+      "with": 485,
+      "cardiovascular": 133,
+      "events": 123,
+      "and": 516,
+      "blood": 94,
+      "pressure": 44,
+      "in": 513,
+      "the": 516,
+      "general": 43,
+      "population?": 129
+    },
+    "killers": [],
+    "anchors_r": [
+      "27216139",
+      "3416162"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "27216139",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "urinary",
+          "sodium",
+          "excretion",
+          "associated",
+          "with",
+          "cardiovascular",
+          "events",
+          "and",
+          "blood",
+          "pressure",
+          "in",
+          "the",
+          "population?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "general"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 5,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "general",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "3416162",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "urinary",
+          "sodium",
+          "excretion",
+          "with",
+          "and",
+          "blood",
+          "pressure",
+          "in",
+          "the",
+          "population?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "associated",
+          "cardiovascular",
+          "events",
+          "general"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 6,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "associated",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "association"
+            ]
+          },
+          {
+            "term": "cardiovascular",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "events",
+            "variants_in_vocabulary": {
+              "event": 36
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "general",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "with",
+      "and",
+      "in",
+      "the"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q017": {
+    "query_text": "Does statin therapy increase the risk of developing diabetes?",
+    "token_count": 9,
+    "engine_fts_expression": "\"Does\" \"statin\" \"therapy\" \"increase\" \"the\" \"risk\" \"of\" \"developing\" \"diabetes?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "statin": 25,
+      "therapy": 158,
+      "increase": 114,
+      "the": 516,
+      "risk": 336,
+      "of": 514,
+      "developing": 24,
+      "diabetes?": 96
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "20167359",
+      "22883507"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "20167359",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "statin",
+          "therapy",
+          "the",
+          "risk",
+          "of",
+          "diabetes?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "increase",
+          "developing"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "increase",
+            "variants_in_vocabulary": {
+              "increases": 37
+            },
+            "close_matches_in_anchor": [
+              "increased"
+            ]
+          },
+          {
+            "term": "developing",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "development"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "22883507",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "statin",
+          "therapy",
+          "increase",
+          "the",
+          "risk",
+          "of",
+          "developing",
+          "diabetes?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "the",
+      "risk",
+      "of"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q018": {
+    "query_text": "Is long-term proton pump inhibitor use associated with an increased risk of hip fracture?",
+    "token_count": 14,
+    "engine_fts_expression": "\"Is\" \"long-term\" \"proton\" \"pump\" \"inhibitor\" \"use\" \"associated\" \"with\" \"an\" \"increased\" \"risk\" \"of\" \"hip\" \"fracture?\"",
+    "and_result_count": 3,
+    "token_df": {
+      "Is": 371,
+      "long-term": 82,
+      "proton": 28,
+      "pump": 29,
+      "inhibitor": 34,
+      "use": 186,
+      "associated": 246,
+      "with": 485,
+      "an": 314,
+      "increased": 180,
+      "risk": 336,
+      "of": 514,
+      "hip": 16,
+      "fracture?": 27
+    },
+    "killers": [],
+    "anchors_r": [
+      "17190895"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "17190895",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "long-term",
+          "proton",
+          "pump",
+          "inhibitor",
+          "use",
+          "associated",
+          "with",
+          "an",
+          "increased",
+          "risk",
+          "of",
+          "hip",
+          "fracture?"
+        ],
+        "query_tokens_missing_from_anchor": [],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": []
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "with",
+      "an",
+      "risk",
+      "of"
+    ],
+    "phrase_formed_tokens": [
+      "long-term"
+    ]
+  },
+  "e0q019": {
+    "query_text": "Is periodontal disease associated with an increased incidence of coronary heart disease?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Is\" \"periodontal\" \"disease\" \"associated\" \"with\" \"an\" \"increased\" \"incidence\" \"of\" \"coronary\" \"heart\" \"disease?\"",
+    "and_result_count": 2,
+    "token_df": {
+      "Is": 371,
+      "periodontal": 7,
+      "disease": 197,
+      "associated": 246,
+      "with": 485,
+      "an": 314,
+      "increased": 180,
+      "incidence": 96,
+      "of": 514,
+      "coronary": 73,
+      "heart": 70,
+      "disease?": 197
+    },
+    "killers": [],
+    "anchors_r": [
+      "18807098"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "18807098",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "periodontal",
+          "disease",
+          "associated",
+          "with",
+          "an",
+          "increased",
+          "incidence",
+          "of",
+          "coronary",
+          "heart",
+          "disease?"
+        ],
+        "query_tokens_missing_from_anchor": [],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": []
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "with",
+      "an",
+      "of"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q020": {
+    "query_text": "Is consumption of ultra-processed foods associated with increased all-cause mortality in adults?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Is\" \"consumption\" \"of\" \"ultra-processed\" \"foods\" \"associated\" \"with\" \"increased\" \"all-cause\" \"mortality\" \"in\" \"adults?\"",
+    "and_result_count": 2,
+    "token_df": {
+      "Is": 371,
+      "consumption": 17,
+      "of": 514,
+      "ultra-processed": 10,
+      "foods": 16,
+      "associated": 246,
+      "with": 485,
+      "increased": 180,
+      "all-cause": 52,
+      "mortality": 157,
+      "in": 513,
+      "adults?": 71
+    },
+    "killers": [],
+    "anchors_r": [
+      "30742202",
+      "31142450"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "30742202",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "consumption",
+          "of",
+          "foods",
+          "associated",
+          "with",
+          "all-cause",
+          "mortality",
+          "in",
+          "adults?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "ultra-processed",
+          "increased"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 10,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "ultra-processed",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "ultraprocessed"
+            ]
+          },
+          {
+            "term": "increased",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "increase"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "31142450",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "consumption",
+          "of",
+          "ultra-processed",
+          "foods",
+          "associated",
+          "with",
+          "increased",
+          "all-cause",
+          "mortality",
+          "in"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "adults?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "adults?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "adult"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "of",
+      "with",
+      "in"
+    ],
+    "phrase_formed_tokens": [
+      "ultra-processed",
+      "all-cause"
+    ]
+  },
+  "e0q021": {
+    "query_text": "Does mammography screening for breast cancer reduce breast cancer mortality in women invited to screening?",
+    "token_count": 15,
+    "engine_fts_expression": "\"Does\" \"mammography\" \"screening\" \"for\" \"breast\" \"cancer\" \"reduce\" \"breast\" \"cancer\" \"mortality\" \"in\" \"women\" \"invited\" \"to\" \"screening?\"",
+    "and_result_count": 2,
+    "token_df": {
+      "Does": 30,
+      "mammography": 12,
+      "screening": 57,
+      "for": 458,
+      "breast": 16,
+      "cancer": 100,
+      "reduce": 81,
+      "mortality": 157,
+      "in": 513,
+      "women": 67,
+      "invited": 12,
+      "to": 505,
+      "screening?": 57
+    },
+    "killers": [],
+    "anchors_r": [
+      "19920273",
+      "23117178"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "19920273",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "mammography",
+          "screening",
+          "for",
+          "breast",
+          "cancer",
+          "breast",
+          "cancer",
+          "mortality",
+          "in",
+          "women",
+          "to",
+          "screening?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "reduce",
+          "invited"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 7,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": [
+              "reduces"
+            ]
+          },
+          {
+            "term": "invited",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "23117178",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Does",
+          "screening",
+          "for",
+          "breast",
+          "cancer",
+          "breast",
+          "cancer",
+          "mortality",
+          "in",
+          "women",
+          "invited",
+          "to",
+          "screening?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "mammography",
+          "reduce"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 6,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "mammography",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": [
+              "reduces",
+              "reduced"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "for",
+      "in",
+      "to"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q022": {
+    "query_text": "Does PSA-based screening reduce prostate cancer mortality compared with usual care?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Does\" \"PSA-based\" \"screening\" \"reduce\" \"prostate\" \"cancer\" \"mortality\" \"compared\" \"with\" \"usual\" \"care?\"",
+    "and_result_count": 1,
+    "token_df": {
+      "Does": 30,
+      "PSA-based": 4,
+      "screening": 57,
+      "reduce": 81,
+      "prostate": 11,
+      "cancer": 100,
+      "mortality": 157,
+      "compared": 155,
+      "with": 485,
+      "usual": 19,
+      "care?": 103
+    },
+    "killers": [],
+    "anchors_r": [
+      "22417251"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "22417251",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "PSA-based",
+          "screening",
+          "prostate",
+          "cancer",
+          "mortality",
+          "with"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "reduce",
+          "compared",
+          "usual",
+          "care?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 4,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": [
+              "reduced"
+            ]
+          },
+          {
+            "term": "compared",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "usual",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "care?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "with"
+    ],
+    "phrase_formed_tokens": [
+      "PSA-based"
+    ]
+  },
+  "e0q023": {
+    "query_text": "Does long-term aspirin use reduce colorectal cancer incidence and mortality?",
+    "token_count": 10,
+    "engine_fts_expression": "\"Does\" \"long-term\" \"aspirin\" \"use\" \"reduce\" \"colorectal\" \"cancer\" \"incidence\" \"and\" \"mortality?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "long-term": 82,
+      "aspirin": 31,
+      "use": 186,
+      "reduce": 81,
+      "colorectal": 26,
+      "cancer": 100,
+      "incidence": 96,
+      "and": 516,
+      "mortality?": 157
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 4,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "20970847"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "20970847",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "long-term",
+          "aspirin",
+          "colorectal",
+          "cancer",
+          "incidence",
+          "and",
+          "mortality?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "use",
+          "reduce"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": [
+              "doses",
+              "dose"
+            ]
+          },
+          {
+            "term": "use",
+            "variants_in_vocabulary": {
+              "uses": 6
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": [
+              "reduces",
+              "reduced"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "and"
+    ],
+    "phrase_formed_tokens": [
+      "long-term"
+    ]
+  },
+  "e0q024": {
+    "query_text": "Does low-dose CT screening reduce lung cancer mortality in high-risk smokers?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Does\" \"low-dose\" \"CT\" \"screening\" \"reduce\" \"lung\" \"cancer\" \"mortality\" \"in\" \"high-risk\" \"smokers?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "low-dose": 26,
+      "CT": 22,
+      "screening": 57,
+      "reduce": 81,
+      "lung": 42,
+      "cancer": 100,
+      "mortality": 157,
+      "in": 513,
+      "high-risk": 53,
+      "smokers?": 13
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 7,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      },
+      {
+        "token": "reduce",
+        "df": 81,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "37076606",
+          "35508321",
+          "21568918"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "21714641",
+      "31995683"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "21714641",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "low-dose",
+          "CT",
+          "screening",
+          "reduce",
+          "lung",
+          "cancer",
+          "mortality",
+          "in",
+          "high-risk"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "smokers?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 9,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": [
+              "dose"
+            ]
+          },
+          {
+            "term": "smokers?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "31995683",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "low-dose",
+          "CT",
+          "screening",
+          "reduce",
+          "lung",
+          "cancer",
+          "mortality",
+          "in",
+          "high-risk",
+          "smokers?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 10,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": [
+              "dose"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "in"
+    ],
+    "phrase_formed_tokens": [
+      "low-dose",
+      "high-risk"
+    ]
+  },
+  "e0q025": {
+    "query_text": "Should statins be used for cardiovascular primary prevention in adults without established disease?",
+    "token_count": 13,
+    "engine_fts_expression": "\"Should\" \"statins\" \"be\" \"used\" \"for\" \"cardiovascular\" \"primary\" \"prevention\" \"in\" \"adults\" \"without\" \"established\" \"disease?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Should": 81,
+      "statins": 21,
+      "be": 231,
+      "used": 149,
+      "for": 458,
+      "cardiovascular": 133,
+      "primary": 127,
+      "prevention": 57,
+      "in": 513,
+      "adults": 71,
+      "without": 90,
+      "established": 40,
+      "disease?": 197
+    },
+    "killers": [],
+    "anchors_r": [
+      "18997196",
+      "27616593"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "18997196",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "statins",
+          "for",
+          "cardiovascular",
+          "primary",
+          "in",
+          "without"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Should",
+          "be",
+          "used",
+          "prevention",
+          "adults",
+          "established",
+          "disease?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 30,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Should",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "be",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "used",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "prevention",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "prevent"
+            ]
+          },
+          {
+            "term": "adults",
+            "variants_in_vocabulary": {
+              "adult": 136
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "established",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "disease?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "diseases"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "27616593",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "statins",
+          "be",
+          "for",
+          "cardiovascular",
+          "primary",
+          "prevention",
+          "in",
+          "disease?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Should",
+          "used",
+          "adults",
+          "without",
+          "established"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 35,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Should",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "used",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "use",
+              "caused"
+            ]
+          },
+          {
+            "term": "adults",
+            "variants_in_vocabulary": {
+              "adult": 136
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "without",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "established",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "for",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q026": {
+    "query_text": "Does fluoroquinolone exposure increase the risk of Achilles tendon disorders?",
+    "token_count": 10,
+    "engine_fts_expression": "\"Does\" \"fluoroquinolone\" \"exposure\" \"increase\" \"the\" \"risk\" \"of\" \"Achilles\" \"tendon\" \"disorders?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "fluoroquinolone": 7,
+      "exposure": 43,
+      "increase": 114,
+      "the": 516,
+      "risk": 336,
+      "of": 514,
+      "Achilles": 6,
+      "tendon": 6,
+      "disorders?": 45
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "29074337"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "29074337",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "fluoroquinolone",
+          "increase",
+          "the",
+          "risk",
+          "of",
+          "Achilles",
+          "tendon",
+          "disorders?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "exposure"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "exposure",
+            "variants_in_vocabulary": {
+              "exposures": 4
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "the",
+      "risk",
+      "of"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q027": {
+    "query_text": "Is long-term bisphosphonate therapy associated with atypical femoral fractures?",
+    "token_count": 9,
+    "engine_fts_expression": "\"Is\" \"long-term\" \"bisphosphonate\" \"therapy\" \"associated\" \"with\" \"atypical\" \"femoral\" \"fractures?\"",
+    "and_result_count": 5,
+    "token_df": {
+      "Is": 371,
+      "long-term": 82,
+      "bisphosphonate": 8,
+      "therapy": 158,
+      "associated": 246,
+      "with": 485,
+      "atypical": 16,
+      "femoral": 14,
+      "fractures?": 34
+    },
+    "killers": [],
+    "anchors_r": [
+      "18354114",
+      "21542743"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "18354114",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "atypical",
+          "femoral",
+          "fractures?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "long-term",
+          "bisphosphonate",
+          "therapy",
+          "associated",
+          "with"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "long-term",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "bisphosphonate",
+            "variants_in_vocabulary": {
+              "bisphosphonates": 8
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "therapy",
+            "variants_in_vocabulary": {
+              "therapies": 15
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "associated",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "with",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "21542743",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "bisphosphonate",
+          "associated",
+          "with",
+          "atypical",
+          "femoral",
+          "fractures?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "long-term",
+          "therapy"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 5,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "long-term",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "therapy",
+            "variants_in_vocabulary": {
+              "therapies": 15
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "with"
+    ],
+    "phrase_formed_tokens": [
+      "long-term"
+    ]
+  },
+  "e0q028": {
+    "query_text": "Does prenatal valproate exposure increase the risk of autism spectrum disorders in children?",
+    "token_count": 13,
+    "engine_fts_expression": "\"Does\" \"prenatal\" \"valproate\" \"exposure\" \"increase\" \"the\" \"risk\" \"of\" \"autism\" \"spectrum\" \"disorders\" \"in\" \"children?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "prenatal": 12,
+      "valproate": 10,
+      "exposure": 43,
+      "increase": 114,
+      "the": 516,
+      "risk": 336,
+      "of": 514,
+      "autism": 13,
+      "spectrum": 16,
+      "disorders": 45,
+      "in": 513,
+      "children?": 54
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 2,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "23613074"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "23613074",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "prenatal",
+          "valproate",
+          "exposure",
+          "increase",
+          "the",
+          "risk",
+          "of",
+          "autism",
+          "spectrum",
+          "disorders",
+          "in",
+          "children?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "the",
+      "risk",
+      "of",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q029": {
+    "query_text": "Does opioid prescribing after low-risk surgery predict long-term opioid use or overdose?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Does\" \"opioid\" \"prescribing\" \"after\" \"low-risk\" \"surgery\" \"predict\" \"long-term\" \"opioid\" \"use\" \"or\" \"overdose?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "opioid": 7,
+      "prescribing": 7,
+      "after": 164,
+      "low-risk": 24,
+      "surgery": 39,
+      "predict": 23,
+      "long-term": 82,
+      "use": 186,
+      "or": 346,
+      "overdose?": 13
+    },
+    "killers": [],
+    "anchors_r": [
+      "22412106",
+      "29343479"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "22412106",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "opioid",
+          "after",
+          "low-risk",
+          "surgery",
+          "long-term",
+          "opioid",
+          "use",
+          "or"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "prescribing",
+          "predict",
+          "overdose?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "prescribing",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "prescription",
+              "prescribed"
+            ]
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "overdose?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "29343479",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "opioid",
+          "prescribing",
+          "after",
+          "surgery",
+          "opioid",
+          "use",
+          "or",
+          "overdose?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "low-risk",
+          "predict",
+          "long-term"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "low-risk",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "predict",
+            "variants_in_vocabulary": {
+              "predicts": 7
+            },
+            "close_matches_in_anchor": [
+              "predictor"
+            ]
+          },
+          {
+            "term": "long-term",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "or"
+    ],
+    "phrase_formed_tokens": [
+      "low-risk",
+      "long-term"
+    ]
+  },
+  "e0q030": {
+    "query_text": "Is testosterone replacement therapy associated with increased cardiovascular events in older men?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Is\" \"testosterone\" \"replacement\" \"therapy\" \"associated\" \"with\" \"increased\" \"cardiovascular\" \"events\" \"in\" \"older\" \"men?\"",
+    "and_result_count": 3,
+    "token_df": {
+      "Is": 371,
+      "testosterone": 13,
+      "replacement": 15,
+      "therapy": 158,
+      "associated": 246,
+      "with": 485,
+      "increased": 180,
+      "cardiovascular": 133,
+      "events": 123,
+      "in": 513,
+      "older": 54,
+      "men?": 53
+    },
+    "killers": [],
+    "anchors_r": [
+      "24193080",
+      "24489673"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "24193080",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "testosterone",
+          "therapy",
+          "associated",
+          "with",
+          "increased",
+          "cardiovascular",
+          "events",
+          "in",
+          "men?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "replacement",
+          "older"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 12,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "replacement",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "older",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "24489673",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "testosterone",
+          "therapy",
+          "with",
+          "increased",
+          "cardiovascular",
+          "in",
+          "older",
+          "men?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "replacement",
+          "associated",
+          "events"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "replacement",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "associated",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "association"
+            ]
+          },
+          {
+            "term": "events",
+            "variants_in_vocabulary": {
+              "event": 36
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "with",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q031": {
+    "query_text": "How does the gut microbiome influence the efficacy of PD-1 immune checkpoint inhibitors?",
+    "token_count": 13,
+    "engine_fts_expression": "\"How\" \"does\" \"the\" \"gut\" \"microbiome\" \"influence\" \"the\" \"efficacy\" \"of\" \"PD-1\" \"immune\" \"checkpoint\" \"inhibitors?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "does": 30,
+      "the": 516,
+      "gut": 16,
+      "microbiome": 14,
+      "influence": 23,
+      "efficacy": 60,
+      "of": 514,
+      "PD-1": 11,
+      "immune": 20,
+      "checkpoint": 12,
+      "inhibitors?": 113
+    },
+    "killers": [
+      {
+        "token": "does",
+        "df": 30,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      },
+      {
+        "token": "PD-1",
+        "df": 11,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "39059396",
+          "41102501",
+          "29097494"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "29097494",
+      "29302014"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "29097494",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "gut",
+          "microbiome",
+          "the",
+          "efficacy",
+          "of",
+          "PD-1",
+          "immune",
+          "checkpoint",
+          "inhibitors?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "does",
+          "influence"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 9,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "influence",
+            "variants_in_vocabulary": {
+              "influences": 7
+            },
+            "close_matches_in_anchor": [
+              "influences"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "29302014",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "the",
+          "microbiome",
+          "the",
+          "efficacy",
+          "of",
+          "PD-1"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "does",
+          "gut",
+          "influence",
+          "immune",
+          "checkpoint",
+          "inhibitors?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "shown"
+            ]
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "gut",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "influence",
+            "variants_in_vocabulary": {
+              "influences": 7
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "immune",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "checkpoint",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "inhibitors?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "the",
+      "of"
+    ],
+    "phrase_formed_tokens": [
+      "PD-1"
+    ]
+  },
+  "e0q032": {
+    "query_text": "What molecular mechanism explains acquired resistance to EGFR tyrosine kinase inhibitors in lung cancer?",
+    "token_count": 14,
+    "engine_fts_expression": "\"What\" \"molecular\" \"mechanism\" \"explains\" \"acquired\" \"resistance\" \"to\" \"EGFR\" \"tyrosine\" \"kinase\" \"inhibitors\" \"in\" \"lung\" \"cancer?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "What": 11,
+      "molecular": 19,
+      "mechanism": 16,
+      "explains": 3,
+      "acquired": 33,
+      "resistance": 38,
+      "to": 505,
+      "EGFR": 17,
+      "tyrosine": 10,
+      "kinase": 16,
+      "inhibitors": 113,
+      "in": 513,
+      "lung": 42,
+      "cancer?": 100
+    },
+    "killers": [],
+    "anchors_r": [
+      "15728811",
+      "15737014"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "15728811",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "molecular",
+          "mechanism",
+          "resistance",
+          "to",
+          "EGFR",
+          "inhibitors",
+          "in",
+          "lung",
+          "cancer?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "explains",
+          "acquired",
+          "tyrosine",
+          "kinase"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 11,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that"
+            ]
+          },
+          {
+            "term": "explains",
+            "variants_in_vocabulary": {
+              "explain": 10
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "acquired",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "tyrosine",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "kinase",
+            "variants_in_vocabulary": {
+              "kinases": 4
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "15737014",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "acquired",
+          "resistance",
+          "to",
+          "EGFR",
+          "tyrosine",
+          "kinase",
+          "inhibitors",
+          "in",
+          "lung",
+          "cancer?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "molecular",
+          "mechanism",
+          "explains"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 10,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that"
+            ]
+          },
+          {
+            "term": "molecular",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "mechanism",
+            "variants_in_vocabulary": {
+              "mechanisms": 48
+            },
+            "close_matches_in_anchor": [
+              "mechanisms"
+            ]
+          },
+          {
+            "term": "explains",
+            "variants_in_vocabulary": {
+              "explain": 10
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "to",
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q033": {
+    "query_text": "What role does amyloid-beta accumulation play in the pathogenesis of Alzheimer disease?",
+    "token_count": 12,
+    "engine_fts_expression": "\"What\" \"role\" \"does\" \"amyloid-beta\" \"accumulation\" \"play\" \"in\" \"the\" \"pathogenesis\" \"of\" \"Alzheimer\" \"disease?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "What": 11,
+      "role": 67,
+      "does": 30,
+      "amyloid-beta": 14,
+      "accumulation": 15,
+      "play": 20,
+      "in": 513,
+      "the": 516,
+      "pathogenesis": 11,
+      "of": 514,
+      "Alzheimer": 17,
+      "disease?": 197
+    },
+    "killers": [
+      {
+        "token": "What",
+        "df": 11,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "35171099",
+          "41820035",
+          "27511799"
+        ]
+      },
+      {
+        "token": "does",
+        "df": 30,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "12130773",
+      "1763432"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "12130773",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "amyloid-beta",
+          "accumulation",
+          "in",
+          "the",
+          "pathogenesis",
+          "of",
+          "Alzheimer",
+          "disease?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "role",
+          "does",
+          "play"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 10,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that"
+            ]
+          },
+          {
+            "term": "role",
+            "variants_in_vocabulary": {
+              "roles": 6
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "play",
+            "variants_in_vocabulary": {
+              "plays": 9
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "1763432",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "amyloid-beta",
+          "in",
+          "the",
+          "of",
+          "Alzheimer",
+          "disease?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "role",
+          "does",
+          "accumulation",
+          "play",
+          "pathogenesis"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 14,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that"
+            ]
+          },
+          {
+            "term": "role",
+            "variants_in_vocabulary": {
+              "roles": 6
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "accumulation",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "play",
+            "variants_in_vocabulary": {
+              "plays": 9
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "pathogenesis",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "pathogenic"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "in",
+      "the",
+      "of"
+    ],
+    "phrase_formed_tokens": [
+      "amyloid-beta"
+    ]
+  },
+  "e0q034": {
+    "query_text": "How does glucagon-like peptide-1 physiology mediate insulin secretion and metabolic regulation?",
+    "token_count": 11,
+    "engine_fts_expression": "\"How\" \"does\" \"glucagon-like\" \"peptide-1\" \"physiology\" \"mediate\" \"insulin\" \"secretion\" \"and\" \"metabolic\" \"regulation?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "does": 30,
+      "glucagon-like": 16,
+      "peptide-1": 16,
+      "physiology": 10,
+      "mediate": 3,
+      "insulin": 38,
+      "secretion": 22,
+      "and": 516,
+      "metabolic": 34,
+      "regulation?": 11
+    },
+    "killers": [],
+    "anchors_r": [
+      "17928588",
+      "29617641"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "17928588",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "glucagon-like",
+          "peptide-1",
+          "physiology",
+          "insulin",
+          "secretion",
+          "and",
+          "regulation?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "does",
+          "mediate",
+          "metabolic"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 3,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "mediate",
+            "variants_in_vocabulary": {
+              "mediates": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "metabolic",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "metabolized",
+              "metabolites"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "29617641",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "glucagon-like",
+          "peptide-1",
+          "insulin",
+          "secretion",
+          "and",
+          "metabolic"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "does",
+          "physiology",
+          "mediate",
+          "regulation?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 8,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "physiology",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "pathophysiology"
+            ]
+          },
+          {
+            "term": "mediate",
+            "variants_in_vocabulary": {
+              "mediates": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "regulation?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "and"
+    ],
+    "phrase_formed_tokens": [
+      "glucagon-like",
+      "peptide-1"
+    ]
+  },
+  "e0q035": {
+    "query_text": "What pathophysiological mechanisms drive sickle cell disease vaso-occlusion and how does fetal haemoglobin modify them?",
+    "token_count": 15,
+    "engine_fts_expression": "\"What\" \"pathophysiological\" \"mechanisms\" \"drive\" \"sickle\" \"cell\" \"disease\" \"vaso-occlusion\" \"and\" \"how\" \"does\" \"fetal\" \"haemoglobin\" \"modify\" \"them?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "What": 11,
+      "pathophysiological": 7,
+      "mechanisms": 48,
+      "drive": 0,
+      "sickle": 2,
+      "cell": 55,
+      "disease": 197,
+      "vaso-occlusion": 1,
+      "and": 516,
+      "how": 29,
+      "does": 30,
+      "fetal": 3,
+      "haemoglobin": 4,
+      "modify": 1,
+      "them?": 12
+    },
+    "killers": [],
+    "anchors_r": [
+      "15474138",
+      "21131035"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "15474138",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "sickle",
+          "cell",
+          "disease",
+          "and"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "pathophysiological",
+          "mechanisms",
+          "drive",
+          "vaso-occlusion",
+          "how",
+          "does",
+          "fetal",
+          "haemoglobin",
+          "modify",
+          "them?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "pathophysiological",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "pathophysiology"
+            ]
+          },
+          {
+            "term": "mechanisms",
+            "variants_in_vocabulary": {
+              "mechanism": 16
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "drive",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "vaso-occlusion",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "how",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "fetal",
+            "variants_in_vocabulary": {
+              "foetal": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "haemoglobin",
+            "variants_in_vocabulary": {
+              "hemoglobin": 14
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "modify",
+            "variants_in_vocabulary": {
+              "modifies": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "them?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "the"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "21131035",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "pathophysiological",
+          "sickle",
+          "cell",
+          "disease",
+          "vaso-occlusion",
+          "and",
+          "haemoglobin"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "mechanisms",
+          "drive",
+          "how",
+          "does",
+          "fetal",
+          "modify",
+          "them?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that"
+            ]
+          },
+          {
+            "term": "mechanisms",
+            "variants_in_vocabulary": {
+              "mechanism": 16
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "drive",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "how",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "fetal",
+            "variants_in_vocabulary": {
+              "foetal": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "modify",
+            "variants_in_vocabulary": {
+              "modifies": 1
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "them?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "the"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "and"
+    ],
+    "phrase_formed_tokens": [
+      "vaso-occlusion"
+    ]
+  },
+  "e0q036": {
+    "query_text": "Does concomitant proton pump inhibitor use reduce the effectiveness of clopidogrel after acute coronary syndromes?",
+    "token_count": 15,
+    "engine_fts_expression": "\"Does\" \"concomitant\" \"proton\" \"pump\" \"inhibitor\" \"use\" \"reduce\" \"the\" \"effectiveness\" \"of\" \"clopidogrel\" \"after\" \"acute\" \"coronary\" \"syndromes?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "concomitant": 25,
+      "proton": 28,
+      "pump": 29,
+      "inhibitor": 34,
+      "use": 186,
+      "reduce": 81,
+      "the": 516,
+      "effectiveness": 35,
+      "of": 514,
+      "clopidogrel": 15,
+      "after": 164,
+      "acute": 77,
+      "coronary": 73,
+      "syndromes?": 13
+    },
+    "killers": [],
+    "anchors_r": [
+      "19258584",
+      "20925534",
+      "28056809"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "19258584",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "concomitant",
+          "proton",
+          "pump",
+          "inhibitor",
+          "use",
+          "the",
+          "of",
+          "clopidogrel",
+          "after",
+          "acute",
+          "coronary"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "reduce",
+          "effectiveness",
+          "syndromes?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 6,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "effectiveness",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "syndromes?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "syndrome"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "20925534",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "proton",
+          "pump",
+          "use",
+          "the",
+          "of",
+          "clopidogrel",
+          "coronary"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "concomitant",
+          "inhibitor",
+          "reduce",
+          "effectiveness",
+          "after",
+          "acute",
+          "syndromes?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "concomitant",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "inhibitor",
+            "variants_in_vocabulary": {
+              "inhibitors": 113
+            },
+            "close_matches_in_anchor": [
+              "inhibitors"
+            ]
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": [
+              "reduced"
+            ]
+          },
+          {
+            "term": "effectiveness",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "after",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "acute",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "syndromes?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "28056809",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "concomitant",
+          "proton",
+          "pump",
+          "use",
+          "the",
+          "of",
+          "clopidogrel",
+          "coronary"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "inhibitor",
+          "reduce",
+          "effectiveness",
+          "after",
+          "acute",
+          "syndromes?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 10,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "inhibitor",
+            "variants_in_vocabulary": {
+              "inhibitors": 113
+            },
+            "close_matches_in_anchor": [
+              "inhibitors"
+            ]
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "effectiveness",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "after",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "acute",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "syndromes?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "the",
+      "of"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q037": {
+    "query_text": "Do selective serotonin reuptake inhibitors increase gastrointestinal bleeding risk, especially with NSAIDs?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Do\" \"selective\" \"serotonin\" \"reuptake\" \"inhibitors\" \"increase\" \"gastrointestinal\" \"bleeding\" \"risk,\" \"especially\" \"with\" \"NSAIDs?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Do": 28,
+      "selective": 21,
+      "serotonin": 18,
+      "reuptake": 17,
+      "inhibitors": 113,
+      "increase": 114,
+      "gastrointestinal": 50,
+      "bleeding": 41,
+      "risk,": 336,
+      "especially": 36,
+      "with": 485,
+      "NSAIDs?": 12
+    },
+    "killers": [
+      {
+        "token": "Do",
+        "df": 28,
+        "and_without_token": 2,
+        "docs_containing_it": [
+          "35171099",
+          "39243393",
+          "30256339"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "10531103",
+      "24993365",
+      "38126253"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "10531103",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "selective",
+          "serotonin",
+          "reuptake",
+          "inhibitors",
+          "increase",
+          "gastrointestinal",
+          "bleeding",
+          "risk,",
+          "with"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Do",
+          "especially",
+          "NSAIDs?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 7,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Do",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "especially",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "NSAIDs?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "24993365",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "selective",
+          "serotonin",
+          "reuptake",
+          "inhibitors",
+          "increase",
+          "gastrointestinal",
+          "bleeding",
+          "risk,",
+          "especially",
+          "with"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Do",
+          "NSAIDs?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 8,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Do",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "NSAIDs?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "38126253",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "selective",
+          "serotonin",
+          "reuptake",
+          "inhibitors",
+          "gastrointestinal",
+          "bleeding",
+          "risk,",
+          "with"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Do",
+          "increase",
+          "especially",
+          "NSAIDs?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Do",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "increase",
+            "variants_in_vocabulary": {
+              "increases": 37
+            },
+            "close_matches_in_anchor": [
+              "increased",
+              "increasing"
+            ]
+          },
+          {
+            "term": "especially",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "NSAIDs?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "risk,",
+      "with"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q038": {
+    "query_text": "How does grapefruit juice alter the bioavailability of statins and other CYP3A4 substrate drugs?",
+    "token_count": 14,
+    "engine_fts_expression": "\"How\" \"does\" \"grapefruit\" \"juice\" \"alter\" \"the\" \"bioavailability\" \"of\" \"statins\" \"and\" \"other\" \"CYP3A4\" \"substrate\" \"drugs?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "does": 30,
+      "grapefruit": 3,
+      "juice": 3,
+      "alter": 3,
+      "the": 516,
+      "bioavailability": 3,
+      "of": 514,
+      "statins": 21,
+      "and": 516,
+      "other": 111,
+      "CYP3A4": 5,
+      "substrate": 4,
+      "drugs?": 61
+    },
+    "killers": [],
+    "anchors_r": [
+      "15025743",
+      "9585793"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "15025743",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "grapefruit",
+          "juice",
+          "the",
+          "of",
+          "and"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "does",
+          "alter",
+          "bioavailability",
+          "statins",
+          "other",
+          "CYP3A4",
+          "substrate",
+          "drugs?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 4,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": [
+              "doses"
+            ]
+          },
+          {
+            "term": "alter",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "water"
+            ]
+          },
+          {
+            "term": "bioavailability",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "statins",
+            "variants_in_vocabulary": {
+              "statin": 25
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "other",
+            "variants_in_vocabulary": {
+              "others": 17
+            },
+            "close_matches_in_anchor": [
+              "the"
+            ]
+          },
+          {
+            "term": "CYP3A4",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "substrate",
+            "variants_in_vocabulary": {
+              "substrates": 3
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "drugs?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "drug"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "9585793",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "grapefruit",
+          "juice",
+          "the",
+          "bioavailability",
+          "of",
+          "and",
+          "CYP3A4",
+          "drugs?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "does",
+          "alter",
+          "statins",
+          "other",
+          "substrate"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": [
+              "dose"
+            ]
+          },
+          {
+            "term": "alter",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "water",
+              "after"
+            ]
+          },
+          {
+            "term": "statins",
+            "variants_in_vocabulary": {
+              "statin": 25
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "other",
+            "variants_in_vocabulary": {
+              "others": 17
+            },
+            "close_matches_in_anchor": [
+              "the"
+            ]
+          },
+          {
+            "term": "substrate",
+            "variants_in_vocabulary": {
+              "substrates": 3
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "the",
+      "of",
+      "and"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q039": {
+    "query_text": "Which clinically important drug interactions are caused by St John's wort?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Which\" \"clinically\" \"important\" \"drug\" \"interactions\" \"are\" \"caused\" \"by\" \"St\" \"John's\" \"wort?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Which": 144,
+      "clinically": 29,
+      "important": 56,
+      "drug": 105,
+      "interactions": 35,
+      "are": 263,
+      "caused": 18,
+      "by": 303,
+      "St": 19,
+      "John's": 11,
+      "wort?": 11
+    },
+    "killers": [
+      {
+        "token": "Which",
+        "df": 144,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "23897801",
+          "34479108",
+          "36803838"
+        ]
+      },
+      {
+        "token": "by",
+        "df": 303,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "31518657",
+          "18783297",
+          "28296139"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "10683007",
+      "10683008"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "10683007",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "drug",
+          "by",
+          "St",
+          "John's",
+          "wort?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Which",
+          "clinically",
+          "important",
+          "interactions",
+          "are",
+          "caused"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 10,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Which",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "clinically",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "important",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "interactions",
+            "variants_in_vocabulary": {
+              "interaction": 35
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "are",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "area"
+            ]
+          },
+          {
+            "term": "caused",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "10683008",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "drug",
+          "interactions",
+          "St",
+          "John's",
+          "wort?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Which",
+          "clinically",
+          "important",
+          "are",
+          "caused",
+          "by"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 6,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Which",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "clinically",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "important",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "are",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "caused",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "by",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "by"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q040": {
+    "query_text": "Does erythromycin co-administration increase sudden cardiac death risk through QT-related mechanisms?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Does\" \"erythromycin\" \"co-administration\" \"increase\" \"sudden\" \"cardiac\" \"death\" \"risk\" \"through\" \"QT-related\" \"mechanisms?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "erythromycin": 3,
+      "co-administration": 2,
+      "increase": 114,
+      "sudden": 4,
+      "cardiac": 35,
+      "death": 130,
+      "risk": 336,
+      "through": 86,
+      "QT-related": 0,
+      "mechanisms?": 48
+    },
+    "killers": [],
+    "anchors_r": [
+      "15356306"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "15356306",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Does",
+          "erythromycin",
+          "increase",
+          "sudden",
+          "cardiac",
+          "death",
+          "risk"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "co-administration",
+          "through",
+          "QT-related",
+          "mechanisms?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "co-administration",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "administration"
+            ]
+          },
+          {
+            "term": "through",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "QT-related",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "mechanisms?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "risk"
+    ],
+    "phrase_formed_tokens": [
+      "co-administration",
+      "QT-related"
+    ]
+  },
+  "e0q041": {
+    "query_text": "What is the current global burden of tuberculosis incidence and mortality?",
+    "token_count": 11,
+    "engine_fts_expression": "\"What\" \"is\" \"the\" \"current\" \"global\" \"burden\" \"of\" \"tuberculosis\" \"incidence\" \"and\" \"mortality?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "What": 11,
+      "is": 371,
+      "the": 516,
+      "current": 69,
+      "global": 41,
+      "burden": 28,
+      "of": 514,
+      "tuberculosis": 6,
+      "incidence": 96,
+      "and": 516,
+      "mortality?": 157
+    },
+    "killers": [],
+    "anchors_r": [
+      "25059949"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "25059949",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "is",
+          "the",
+          "global",
+          "burden",
+          "of",
+          "tuberculosis",
+          "incidence",
+          "and",
+          "mortality?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "current"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "current",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "is",
+      "the",
+      "of",
+      "and"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q042": {
+    "query_text": "How prevalent is hypertension worldwide and how has treatment control changed?",
+    "token_count": 11,
+    "engine_fts_expression": "\"How\" \"prevalent\" \"is\" \"hypertension\" \"worldwide\" \"and\" \"how\" \"has\" \"treatment\" \"control\" \"changed?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "prevalent": 19,
+      "is": 371,
+      "hypertension": 50,
+      "worldwide": 56,
+      "and": 516,
+      "how": 29,
+      "has": 174,
+      "treatment": 223,
+      "control": 103,
+      "changed?": 6
+    },
+    "killers": [],
+    "anchors_r": [
+      "27502908",
+      "34450083"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "27502908",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "is",
+          "hypertension",
+          "worldwide",
+          "and",
+          "treatment",
+          "control"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "prevalent",
+          "how",
+          "has",
+          "changed?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 14,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "prevalent",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "prevalence",
+              "prevalences"
+            ]
+          },
+          {
+            "term": "how",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "has",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "changed?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "changes"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "34450083",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "is",
+          "hypertension",
+          "worldwide",
+          "and",
+          "treatment",
+          "control"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "prevalent",
+          "how",
+          "has",
+          "changed?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 15,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "prevalent",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "prevalence"
+            ]
+          },
+          {
+            "term": "how",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "has",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "as"
+            ]
+          },
+          {
+            "term": "changed?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "change"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "is",
+      "and"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q043": {
+    "query_text": "What are worldwide trends in diabetes prevalence?",
+    "token_count": 7,
+    "engine_fts_expression": "\"What\" \"are\" \"worldwide\" \"trends\" \"in\" \"diabetes\" \"prevalence?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "What": 11,
+      "are": 263,
+      "worldwide": 56,
+      "trends": 21,
+      "in": 513,
+      "diabetes": 96,
+      "prevalence?": 54
+    },
+    "killers": [
+      {
+        "token": "What",
+        "df": 11,
+        "and_without_token": 4,
+        "docs_containing_it": [
+          "35171099",
+          "41820035",
+          "27511799"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "27061677",
+      "31518657"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "27061677",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "are",
+          "worldwide",
+          "trends",
+          "in",
+          "diabetes",
+          "prevalence?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that",
+              "halt"
+            ]
+          }
+        ]
+      },
+      {
+        "pmid": "31518657",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "are",
+          "worldwide",
+          "in",
+          "diabetes",
+          "prevalence?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "trends"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 11,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "that"
+            ]
+          },
+          {
+            "term": "trends",
+            "variants_in_vocabulary": {
+              "trend": 12
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "in"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q044": {
+    "query_text": "What is the global mortality burden attributable to bacterial antimicrobial resistance?",
+    "token_count": 11,
+    "engine_fts_expression": "\"What\" \"is\" \"the\" \"global\" \"mortality\" \"burden\" \"attributable\" \"to\" \"bacterial\" \"antimicrobial\" \"resistance?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "What": 11,
+      "is": 371,
+      "the": 516,
+      "global": 41,
+      "mortality": 157,
+      "burden": 28,
+      "attributable": 8,
+      "to": 505,
+      "bacterial": 30,
+      "antimicrobial": 6,
+      "resistance?": 38
+    },
+    "killers": [
+      {
+        "token": "What",
+        "df": 11,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "35171099",
+          "41820035",
+          "27511799"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "35065702"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "35065702",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "is",
+          "the",
+          "global",
+          "burden",
+          "attributable",
+          "to",
+          "bacterial",
+          "antimicrobial",
+          "resistance?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "What",
+          "mortality"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "What",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "mortality",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "is",
+      "the",
+      "to"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q045": {
+    "query_text": "How have body-mass index trends changed obesity and underweight worldwide?",
+    "token_count": 10,
+    "engine_fts_expression": "\"How\" \"have\" \"body-mass\" \"index\" \"trends\" \"changed\" \"obesity\" \"and\" \"underweight\" \"worldwide?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "How": 29,
+      "have": 205,
+      "body-mass": 30,
+      "index": 87,
+      "trends": 21,
+      "changed": 6,
+      "obesity": 47,
+      "and": 516,
+      "underweight": 7,
+      "worldwide?": 56
+    },
+    "killers": [
+      {
+        "token": "have",
+        "df": 205,
+        "and_without_token": 1,
+        "docs_containing_it": [
+          "29478348",
+          "38458487",
+          "23137577"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "21295846",
+      "29029897"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "21295846",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "have",
+          "body-mass",
+          "index",
+          "trends",
+          "and",
+          "worldwide?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "changed",
+          "obesity",
+          "underweight"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 8,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "changed",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "change",
+              "ranged"
+            ]
+          },
+          {
+            "term": "obesity",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "underweight",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "29029897",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "have",
+          "body-mass",
+          "index",
+          "trends",
+          "obesity",
+          "and",
+          "underweight",
+          "worldwide?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "How",
+          "changed"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "How",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "changed",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "change",
+              "ranged"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "and"
+    ],
+    "phrase_formed_tokens": [
+      "body-mass"
+    ]
+  },
+  "e0q046": {
+    "query_text": "Is metformin a safe alternative to insulin for treating gestational diabetes?",
+    "token_count": 11,
+    "engine_fts_expression": "\"Is\" \"metformin\" \"a\" \"safe\" \"alternative\" \"to\" \"insulin\" \"for\" \"treating\" \"gestational\" \"diabetes?\"",
+    "and_result_count": 1,
+    "token_df": {
+      "Is": 371,
+      "metformin": 15,
+      "a": 495,
+      "safe": 38,
+      "alternative": 25,
+      "to": 505,
+      "insulin": 38,
+      "for": 458,
+      "treating": 11,
+      "gestational": 18,
+      "diabetes?": 96
+    },
+    "killers": [],
+    "anchors_r": [
+      "18463376"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "18463376",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "Is",
+          "metformin",
+          "a",
+          "to",
+          "insulin",
+          "for",
+          "gestational",
+          "diabetes?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "safe",
+          "alternative",
+          "treating"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 13,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "safe",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "safety"
+            ]
+          },
+          {
+            "term": "alternative",
+            "variants_in_vocabulary": {
+              "alternatives": 5
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "treating",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "a",
+      "to",
+      "for"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q047": {
+    "query_text": "Does antihypertensive treatment reduce cardiovascular events in patients aged 80 years or older?",
+    "token_count": 13,
+    "engine_fts_expression": "\"Does\" \"antihypertensive\" \"treatment\" \"reduce\" \"cardiovascular\" \"events\" \"in\" \"patients\" \"aged\" \"80\" \"years\" \"or\" \"older?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "antihypertensive": 17,
+      "treatment": 223,
+      "reduce": 81,
+      "cardiovascular": 133,
+      "events": 123,
+      "in": 513,
+      "patients": 289,
+      "aged": 234,
+      "80": 95,
+      "years": 210,
+      "or": 346,
+      "older?": 54
+    },
+    "killers": [
+      {
+        "token": "Does",
+        "df": 30,
+        "and_without_token": 2,
+        "docs_containing_it": [
+          "39869506",
+          "37897727",
+          "37027081"
+        ]
+      }
+    ],
+    "anchors_r": [
+      "18378519"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "18378519",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "antihypertensive",
+          "treatment",
+          "reduce",
+          "cardiovascular",
+          "events",
+          "in",
+          "patients",
+          "aged",
+          "80",
+          "years",
+          "or",
+          "older?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty",
+    "generic_tokens_df_over_300": [
+      "in",
+      "or"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q048": {
+    "query_text": "Is tonsillectomy beneficial for children with recurrent throat infections?",
+    "token_count": 9,
+    "engine_fts_expression": "\"Is\" \"tonsillectomy\" \"beneficial\" \"for\" \"children\" \"with\" \"recurrent\" \"throat\" \"infections?\"",
+    "and_result_count": 4,
+    "token_df": {
+      "Is": 371,
+      "tonsillectomy": 13,
+      "beneficial": 29,
+      "for": 458,
+      "children": 54,
+      "with": 485,
+      "recurrent": 37,
+      "throat": 9,
+      "infections?": 42
+    },
+    "killers": [],
+    "anchors_r": [
+      "12093941",
+      "6700642"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "12093941",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "tonsillectomy",
+          "for",
+          "children",
+          "with",
+          "recurrent",
+          "throat",
+          "infections?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "beneficial"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "beneficial",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "6700642",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "tonsillectomy",
+          "for",
+          "children",
+          "with",
+          "recurrent",
+          "throat"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Is",
+          "beneficial",
+          "infections?"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 8,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Is",
+            "variants_in_vocabulary": {
+              "i": 38
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "beneficial",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "infections?",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": [
+              "infection"
+            ]
+          }
+        ]
+      }
+    ],
+    "primary_class": "non_zero",
+    "generic_tokens_df_over_300": [
+      "Is",
+      "for",
+      "with"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q049": {
+    "query_text": "Does structured exercise reduce falls in older adults living in the community?",
+    "token_count": 12,
+    "engine_fts_expression": "\"Does\" \"structured\" \"exercise\" \"reduce\" \"falls\" \"in\" \"older\" \"adults\" \"living\" \"in\" \"the\" \"community?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "structured": 3,
+      "exercise": 17,
+      "reduce": 81,
+      "falls": 6,
+      "in": 513,
+      "older": 54,
+      "adults": 71,
+      "living": 11,
+      "the": 516,
+      "community?": 31
+    },
+    "killers": [],
+    "anchors_r": [
+      "31792067",
+      "9366737"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "31792067",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "exercise",
+          "reduce",
+          "falls",
+          "in",
+          "older",
+          "living",
+          "in",
+          "the",
+          "community?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "structured",
+          "adults"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 1,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "structured",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "adults",
+            "variants_in_vocabulary": {
+              "adult": 136
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      },
+      {
+        "pmid": "9366737",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "exercise",
+          "falls",
+          "in",
+          "older",
+          "living",
+          "in",
+          "the",
+          "community?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "structured",
+          "reduce",
+          "adults"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "structured",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "reduce",
+            "variants_in_vocabulary": {
+              "reduces": 35
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "adults",
+            "variants_in_vocabulary": {
+              "adult": 136
+            },
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "in",
+      "the"
+    ],
+    "phrase_formed_tokens": []
+  },
+  "e0q050": {
+    "query_text": "Does early antiretroviral therapy improve survival in HIV-infected infants?",
+    "token_count": 9,
+    "engine_fts_expression": "\"Does\" \"early\" \"antiretroviral\" \"therapy\" \"improve\" \"survival\" \"in\" \"HIV-infected\" \"infants?\"",
+    "and_result_count": 0,
+    "token_df": {
+      "Does": 30,
+      "early": 86,
+      "antiretroviral": 13,
+      "therapy": 158,
+      "improve": 51,
+      "survival": 53,
+      "in": 513,
+      "HIV-infected": 13,
+      "infants?": 14
+    },
+    "killers": [],
+    "anchors_r": [
+      "19020325"
+    ],
+    "anchor_evidence": [
+      {
+        "pmid": "19020325",
+        "in_corpus": true,
+        "query_tokens_found_in_anchor": [
+          "early",
+          "antiretroviral",
+          "therapy",
+          "in",
+          "HIV-infected",
+          "infants?"
+        ],
+        "query_tokens_missing_from_anchor": [
+          "Does",
+          "improve",
+          "survival"
+        ],
+        "or_reachable": true,
+        "or_rank_of_anchor": 2,
+        "variant_evidence_for_missing_tokens": [
+          {
+            "term": "Does",
+            "variants_in_vocabulary": {
+              "des": 1,
+              "do": 28
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "improve",
+            "variants_in_vocabulary": {
+              "improves": 16
+            },
+            "close_matches_in_anchor": []
+          },
+          {
+            "term": "survival",
+            "variants_in_vocabulary": {},
+            "close_matches_in_anchor": []
+          }
+        ]
+      }
+    ],
+    "primary_class": "and_intersection_empty_no_single_killer",
+    "generic_tokens_df_over_300": [
+      "in"
+    ],
+    "phrase_formed_tokens": [
+      "HIV-infected"
+    ]
+  }
+}
