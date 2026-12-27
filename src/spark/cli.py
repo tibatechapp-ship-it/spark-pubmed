@@ -17,7 +17,7 @@ from typing import Any
 from spark import __version__, eval_harness
 from spark.baseline import DEFAULT_MD5_SAMPLE_COUNT, build_baseline_manifest
 from spark.config import Settings, load_settings
-from spark.e0_queries import validate_query_set
+from spark.e0_queries import validate_e0_judgments, validate_query_set
 from spark.evaluation import evaluate_run
 from spark.fetch import search_pubmed
 from spark.ingest import ingest_file
@@ -128,6 +128,15 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--target", type=int, default=50)
     validate.add_argument("--min-strata", type=int, default=4)
     validate.add_argument("--max-stratum-share", type=float, default=0.5)
+    validate_judgments = commands.add_parser(
+        "validate-e0-judgments",
+        help="validate a populated E0 judgments CSV against the freeze criteria",
+    )
+    validate_judgments.add_argument("judgment_csv")
+    validate_judgments.add_argument(
+        "--queries", required=True, help="the populated E0 query CSV the judgments refer to"
+    )
+    validate_judgments.add_argument("--target", type=int, default=50)
     baseline = commands.add_parser(
         "baseline-manifest",
         help=(
@@ -298,6 +307,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             min_strata=args.min_strata,
             max_stratum_share=args.max_stratum_share,
         )
+    if args.command == "validate-e0-judgments":
+        return validate_e0_judgments(args.judgment_csv, args.queries, target=args.target)
     if args.command == "baseline-manifest":
         manifest = build_baseline_manifest(year=args.year, md5_sample_count=args.md5_sample)
         if args.output:
