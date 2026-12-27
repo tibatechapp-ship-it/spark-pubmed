@@ -11,7 +11,6 @@ import platform
 import shutil
 import sqlite3
 import sys
-import sys
 import time
 import urllib.parse
 import urllib.request
