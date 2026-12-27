@@ -60,12 +60,14 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
     payloads and hashes remain byte-identical across ingestion paths.
     """
     stack: list[ET.Element] = []
+    article_position = 0
     with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
         for event, element in ET.iterparse(stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
                 continue
             if element.tag == "PubmedArticle":
+                article_position += 1
                 rejection = rejection_of(element)
                 record = None if rejection else _record(element)
                 if len(stack) > 1:
@@ -73,9 +75,10 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
                 element.clear()
                 stack.pop()
                 if record is not None:
+                    record["_source_position"] = article_position
                     yield "upsert", record
                 else:
-                    yield "reject", rejection
+                    yield "reject", {**rejection, "position": article_position}
                 continue
             if element.tag == "DeleteCitation":
                 pmids = [
@@ -282,16 +285,16 @@ def _apply_source_file(
     started_at = ingest_journal.utcnow_iso()
     counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
     deletes: list[str] = []
-    usable_events = rejected = 0
+    usable_events = 0
     with connection:  # crash here rolls the whole file back, journal row included
         for event, payload in iter_pubmed_events(source.path):
             if event == "upsert":
                 record = payload
+                source_position = int(record["_source_position"])
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
-                    rejected += 1
                     record_rejection(
-                        connection, source.filename, rejected,
+                        connection, source.filename, source_position,
                         str(record["pmid"]), "empty title and abstract",
                     )
                     continue
@@ -328,8 +331,10 @@ def _apply_source_file(
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             elif event == "reject":
-                rejected += 1
-                record_rejection(connection, source.filename, rejected, **payload)
+                record_rejection(
+                    connection, source.filename, int(payload["position"]),
+                    str(payload["pmid"]), str(payload["reason"]),
+                )
             else:
                 usable_events += 1
                 deletes.append(str(payload))
