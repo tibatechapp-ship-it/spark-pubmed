@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import shutil
 import statistics
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -35,9 +34,10 @@ from e0_common import (  # noqa: E402
     select_topics_2015,
     select_topics_2016,
 )
-from spark.snapshot_manager import SnapshotStore  # noqa: E402
-from spark.retrieval import search  # noqa: E402
+
 from spark import eval_harness  # noqa: E402
+from spark.retrieval import search  # noqa: E402
+from spark.snapshot_manager import SnapshotStore  # noqa: E402
 
 ARTIFACTS = REPO / "docs/e0/results/e0-fulljudged-2026-12-26"
 STORE = BUILD / "fulljudged-store"
