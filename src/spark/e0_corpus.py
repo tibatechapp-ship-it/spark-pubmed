@@ -23,9 +23,8 @@ def _read_csv(path: str | Path, required: set[str]) -> list[dict[str, str]]:
     with source.open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames is None or not required.issubset(reader.fieldnames):
-            raise ValueError(
-                f"{source} is missing required columns: {sorted(required - set(reader.fieldnames or []))}"
-            )
+            missing = sorted(required - set(reader.fieldnames or []))
+            raise ValueError(f"{source} is missing required columns: {missing}")
         rows = list(reader)
     if any(None in row or any(value is None for value in row.values()) for row in rows):
         raise ValueError(f"{source} contains a row with the wrong number of columns")
