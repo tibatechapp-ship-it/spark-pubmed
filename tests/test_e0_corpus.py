@@ -73,7 +73,7 @@ class TestValidateE0Corpus(unittest.TestCase):
             report = validate_e0_corpus(db, queries, pool)
             self.assertFalse(report["ok"])
             self.assertEqual(report["missing_from_docs"], ["10002"])
-            self.assertEqual(report["missing_from_fts"], [])
+            self.assertEqual(report["missing_from_fts"], ["10002"])
 
     def test_missing_fts_row_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
