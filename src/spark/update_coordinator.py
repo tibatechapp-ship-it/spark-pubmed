@@ -299,14 +299,44 @@ def _apply_source_file(
                 connection.execute(
                     "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                 )
+                content_sha256 = connection.execute(
+                    "SELECT content_sha256 FROM docs WHERE pmid=?", (record["pmid"],)
+                ).fetchone()[0]
+                connection.execute(
+                    """INSERT INTO record_source_history(
+                           pmid, action, content_sha256, source_file, source_kind,
+                           source_release, source_sequence, source_sha256,
+                           source_size_bytes, recorded_at_utc)
+                       VALUES (?, 'upsert', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        record["pmid"], content_sha256, source.filename, source.kind,
+                        source.release, source.sequence, source.sha256,
+                        source.size_bytes, started_at,
+                    ),
+                )
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             else:
                 usable_events += 1
                 deletes.append(str(payload))
         for pmid in deletes:  # deletes win within a file, applied after upserts
+            prior = connection.execute(
+                "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
+            ).fetchone()
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+            connection.execute(
+                """INSERT INTO record_source_history(
+                       pmid, action, content_sha256, source_file, source_kind,
+                       source_release, source_sequence, source_sha256,
+                       source_size_bytes, recorded_at_utc)
+                   VALUES (?, 'delete', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    pmid, prior[0] if prior else "", source.filename, source.kind,
+                    source.release, source.sequence, source.sha256,
+                    source.size_bytes, started_at,
+                ),
+            )
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
