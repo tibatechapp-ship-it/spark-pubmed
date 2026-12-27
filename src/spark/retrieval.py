@@ -33,22 +33,54 @@ def build_fts_query(user_query: str) -> str:
     return " ".join('"' + token.replace('"', '""') + '"' for token in tokens)
 
 
+def build_fts_query_relaxed(user_query: str) -> str:
+    """OR-relaxed variant of :func:`build_fts_query` (experiment E1).
+
+    Identical quoting and size guards; tokens are joined with explicit ``OR``
+    so a document matching at least one term stays retrievable even when other
+    query terms are absent from it. BM25 over the OR expression still ranks
+    documents that match more and rarer terms higher, which turns the hard
+    token conjunction of the baseline into a soft conjunction. Stop-word
+    removal and phrase prioritisation are deliberately NOT part of this change:
+    they belong to separate follow-up experiments and must be measured
+    independently on the frozen E0 set.
+    """
+    tokens = user_query.split()
+    if not tokens:
+        raise ValueError("query must not be empty")
+    if len(user_query) > MAX_QUERY_CHARS or len(tokens) > MAX_QUERY_TOKENS:
+        raise ValueError(
+            f"query must not exceed {MAX_QUERY_CHARS} characters or {MAX_QUERY_TOKENS} tokens"
+        )
+    return " OR ".join('"' + token.replace('"', '""') + '"' for token in tokens)
+
+
 def search(
     database: str,
     query: str,
     limit: int = 100,
     *,
     mesh_expand: bool = False,
+    match_mode: str = "and",
 ) -> list[dict[str, object]]:
     """Search FTS5 and optionally expand an exact MeSH preferred term/synonym.
 
     User text is never passed to MATCH raw: it is converted into a quoted
-    expression by :func:`build_fts_query`, so malformed or hostile input can
-    neither crash SQLite nor change query semantics.
+    expression by :func:`build_fts_query` (strict conjunction, the frozen
+    baseline behaviour) or :func:`build_fts_query_relaxed` (``match_mode="or"``,
+    experiment E1), so malformed or hostile input can neither crash SQLite nor
+    change query semantics. Unknown modes fail closed.
     """
     settings = load_settings()
     if not query.strip():
         raise ValueError("query must not be empty")
+    if match_mode not in {"and", "or"}:
+        raise ValueError("match_mode must be 'and' or 'or'")
+    if mesh_expand and match_mode != "and":
+        raise ValueError(
+            "match_mode='or' is not supported together with mesh_expand; "
+            "MeSH expansion already builds its own OR expression"
+        )
     if not 1 <= limit <= settings.max_search_limit:
         raise ValueError(f"limit must be between 1 and {settings.max_search_limit}")
     if mesh_expand:
@@ -68,7 +100,11 @@ def search(
             raise ValueError(
                 "index database is missing or uninitialized; run 'spark ingest' first"
             )
-        expression = build_fts_query(query)
+        expression = (
+            build_fts_query_relaxed(query)
+            if match_mode == "or"
+            else build_fts_query(query)
+        )
     # Read paths never create or mutate the index: a wrong path fails closed
     # on a read-only connection instead of materializing an empty database.
     connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
