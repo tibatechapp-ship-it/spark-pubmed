@@ -1,11 +1,12 @@
 """Tests for read-only validation of E0 anchors against an imported corpus."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import csv
 import sqlite3
 import tempfile
 import unittest
-from pathlib import Path
 
 from spark.e0_corpus import validate_e0_corpus
 
