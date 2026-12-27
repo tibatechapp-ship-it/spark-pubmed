@@ -1,0 +1,65 @@
+{
+  "kind": "spark.experiment-run-manifest/v1",
+  "run_name": "e1-or-relax",
+  "run_at_utc": "2026-12-27T06:42:05Z",
+  "evaluation_set": {
+    "version": "e0-v1 (frozen, unmodified)",
+    "queries_csv_sha256": "a4cde2fc568e323c4ece6b8bc78e0c2cf4e0b96508b6df07f5b0ff3af2ad7481",
+    "judgments_csv_sha256": "a4943784e70105370aeac7c3df26790995f8363f15007d7aba80736d7d91d26c",
+    "adjudicated_records": 96
+  },
+  "corpus": {
+    "design_disclosure": "Pilot-only targeted slice (see frozen corpus_manifest.json); metrics are pilot-slice numbers, not full-corpus baselines.",
+    "db_sha256": "93cada5e3a6cfbe482972e02a6ee48d9c7f27038f183c9714f9fc984c921a391",
+    "xml_sha256": "83389c8787d3063e8959c93f94519475d1bf1a7972e10a6378550fa81543097c"
+  },
+  "engine": {
+    "name": "spark lexical FTS5/BM25",
+    "code_commit": "f38ed1c78f61269ec5e1bbf30c8367d428d1f890",
+    "configuration": "spark.retrieval.search limit=100 per query; baseline arm match_mode='and' (frozen), E1 arm match_mode='or'; startup excluded from latency; one timed call per query after warmup"
+  },
+  "anti_illusion_controls": {
+    "e0_queries_modified": false,
+    "judgments_modified": false,
+    "anchor_titles_used_to_build_queries": false,
+    "weights_tuned_on_test_set": false,
+    "baseline_reproduction_enforced": "baseline arm must equal committed rankings",
+    "paired_comparison": "per-query paired deltas recorded",
+    "bootstrap": {
+      "method": "percentile",
+      "point_estimate": 0.463468253968254,
+      "ci95_low": 0.35003968253968254,
+      "ci95_high": 0.5780793650793651,
+      "resamples": 10000,
+      "seed": 20261227
+    }
+  },
+  "summary": {
+    "baseline_and": {
+      "mrr_at_10": 0.04,
+      "pooled_recall_at_100": 0.04,
+      "ndcg_at_10_binary": 0.04,
+      "precision_at_10_binary": 0.004,
+      "zero_result_queries": 39,
+      "unjudged_in_topn_total": 28,
+      "latency_ms_p50": 0.353,
+      "latency_ms_p95": 0.62,
+      "latency_ms_max": 0.673
+    },
+    "e1_or": {
+      "mrr_at_10": 0.503468,
+      "pooled_recall_at_100": 1.0,
+      "ndcg_at_10_binary": 0.549729,
+      "precision_at_10_binary": 0.128,
+      "zero_result_queries": 0,
+      "unjudged_in_topn_total": 4904,
+      "latency_ms_p50": 3.705,
+      "latency_ms_p95": 4.348,
+      "latency_ms_max": 4.482
+    }
+  },
+  "non_regressions": {
+    "queries_with_metric_decrease": [],
+    "decreased_query_count": 0
+  }
+}

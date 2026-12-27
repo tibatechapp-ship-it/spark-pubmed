@@ -92,6 +92,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="expand an exact MeSH preferred term or synonym from the local MeSH index",
     )
+    lookup.add_argument(
+        "--match-mode",
+        choices=("and", "or"),
+        default="and",
+        help="token conjunction: 'and' (baseline strict match) or 'or' (E1 relaxed match)",
+    )
     evaluate = commands.add_parser(
         "evaluate", help="evaluate frozen rankings against adjudicated judgments"
     )
@@ -232,7 +238,9 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         return ingest_mesh(args.xml_file, args.db, dictionary_version=args.dictionary_version)
     if args.command == "search":
         limit = args.limit if args.limit is not None else settings.default_search_limit
-        return search(args.db, args.query, limit, mesh_expand=args.mesh_expand)
+        return search(
+            args.db, args.query, limit, mesh_expand=args.mesh_expand, match_mode=args.match_mode
+        )
     if args.command == "evaluate":
         rankings = json.loads(Path(args.rankings).read_text(encoding="utf-8"))
         judgments = json.loads(Path(args.judgments).read_text(encoding="utf-8"))

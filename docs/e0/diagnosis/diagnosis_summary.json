@@ -1,0 +1,26 @@
+{
+  "failure_classes": {
+    "and_intersection_empty_no_single_killer": 21,
+    "and_intersection_empty": 18,
+    "non_zero": 11
+  },
+  "fts5_behavior": {
+    "tokenizer": "unicode61 default (no stemming, case folding, punctuation split)",
+    "vocabulary_terms": 9987,
+    "implicit_and": "build_fts_query joins tokens with spaces == implicit FTS5 AND",
+    "case_folding_demo": {
+      "df_Do": 28,
+      "df_do": 28
+    },
+    "stemming_demo": {
+      "df_corticosteroid": 10,
+      "df_corticosteroids": 14
+    },
+    "hyphen_phrase_demo": {
+      "df_community_acquired_phrase": 17,
+      "df_community": 31
+    },
+    "bm25_ordering": "bm25() returns negative scores; ORDER BY score ascending = best first",
+    "determinism_failures_vs_committed_rankings": []
+  }
+}
