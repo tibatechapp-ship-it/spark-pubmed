@@ -506,5 +506,39 @@ class TestRecordSourceProvenance(CoordinatorTestBase):
         self.assertEqual(source_history(self.store.active_path(), "does-not-exist"), [])
 
 
+class TestRejectedRecordPositions(CoordinatorTestBase):
+    def test_rejections_keep_original_pubmed_article_positions(self) -> None:
+        invalid = (
+            "<PubmedArticle><MedlineCitation><PMID>123</PMID>"
+            "</MedlineCitation></PubmedArticle>"
+        )
+        xml = _xml(
+            _article("111", "Valid first", "Abstract one."),
+            invalid,
+            _article("222", "", ""),
+            _article("333", "Valid last", "Abstract three."),
+        )
+        source = self._source("pubmed25n0001.xml.gz", xml)
+
+        result = run_ingestion(self.store, [source])
+        self.assertTrue(result.promoted)
+
+        connection = sqlite3.connect(f"file:{self.store.active_path()}?mode=ro", uri=True)
+        try:
+            rows = connection.execute(
+                "SELECT position, pmid, reason FROM rejected_records ORDER BY position"
+            ).fetchall()
+        finally:
+            connection.close()
+
+        self.assertEqual(
+            rows,
+            [
+                (2, "123", "missing MedlineCitation/Article"),
+                (3, "222", "empty title and abstract"),
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
