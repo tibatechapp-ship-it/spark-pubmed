@@ -5,8 +5,11 @@ condensed-pool measurement and is not comparable with official full-text runs.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import platform
 import sqlite3
+import sys
 import sys
 import time
 import urllib.parse
@@ -66,8 +69,15 @@ def main(out: Path) -> None:
     work = Path("trec-work")
     work.mkdir(exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
+    input_manifest: dict[str, dict[str, object]] = {}
     for name, url in FILES.items():
-        (work / name).write_bytes(fetch(url))
+        payload = fetch(url)
+        (work / name).write_bytes(payload)
+        input_manifest[name] = {
+            "url": url,
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
     mapping = load_pmc_to_pmid(work / "PMC-ids.csv.gz")
 
     years = {}
@@ -80,15 +90,27 @@ def main(out: Path) -> None:
         ][: 30 if year == "2015" else 20]
         raw = {t["number"]: raw[t["number"]] for t in topics}
         qrels, unmapped = remap_qrels(raw, mapping)
+        raw_judgments = sum(map(len, raw.values()))
+        mapped_judgments = sum(map(len, qrels.values()))
+        judged_pmids = {pmid for judged in qrels.values() for pmid in judged}
         report[f"cds{year}"] = {
             "topics": len(topics),
-            "judgments": sum(map(len, raw.values())),
-            "without_pmid": unmapped,
+            "raw_judgments": raw_judgments,
+            "mapped_judgments": mapped_judgments,
+            "unmapped_judgments": unmapped,
+            "collapsed_duplicate_pmid_judgments": mapped_judgments - len(judged_pmids),
+            "judged_unique_pmids": len(judged_pmids),
         }
         years[year] = (topics, qrels)
 
     pmids = sorted({p for _, q in years.values() for judged in q.values() for p in judged})
     fetch_corpus(pmids, work / "corpus.xml")
+    corpus_bytes = (work / "corpus.xml").read_bytes()
+    report["corpus"] = {
+        "requested_unique_pmids": len(pmids),
+        "bytes": len(corpus_bytes),
+        "sha256": hashlib.sha256(corpus_bytes).hexdigest(),
+    }
     database = work / "eval.db"
     report["ingest"] = ingest_file(work / "corpus.xml", database)
 
@@ -106,6 +128,11 @@ def main(out: Path) -> None:
             t: {p: label for p, label in judged.items() if p in present}
             for t, judged in qrels.items()
         }
+        judged_pmids = {pmid for judged in qrels.values() for pmid in judged}
+        present_judged_pmids = judged_pmids & present
+        report[f"cds{year}"]["judged_unique_pmids_in_corpus"] = len(present_judged_pmids)
+        report[f"cds{year}"]["judged_unique_pmids_missing_from_corpus"] = len(judged_pmids - present)
+        report[f"cds{year}"]["judgments_in_corpus"] = sum(map(len, restricted.values()))
         for table in ("docs_fts", "porter"):
             for mode, build in BUILDERS.items():
                 rankings = {}
@@ -122,7 +149,22 @@ def main(out: Path) -> None:
                 tokenizer = "porter" if table == "porter" else "unicode61"
                 report[f"cds{year}"][f"{tokenizer}-{mode}"] = summary
     connection.close()
-    text = json.dumps(report, indent=2)
+    report["reproducibility"] = {
+        "python": sys.version,
+        "platform": platform.platform(),
+        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "inputs": input_manifest,
+        "selection": {
+            "summary_max_whitespace_tokens": 64,
+            "cds2015_topic_limit": 30,
+            "cds2016_topic_limit": 20,
+            "topic_order": "source order",
+            "ranking_depth": 100,
+            "query_builders": sorted(BUILDERS),
+            "document_tables": ["docs_fts", "porter"],
+        },
+    }
+    text = json.dumps(report, indent=2, sort_keys=True)
     (out / "summary.json").write_text(text + "\n", encoding="utf-8")
     print(text)
 
