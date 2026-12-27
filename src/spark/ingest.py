@@ -166,6 +166,23 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             source_file TEXT NOT NULL,
             deleted_at_utc TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS record_source_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pmid TEXT NOT NULL,
+            action TEXT NOT NULL CHECK(action IN ('upsert', 'delete')),
+            content_sha256 TEXT NOT NULL DEFAULT '',
+            source_file TEXT NOT NULL,
+            source_kind TEXT NOT NULL,
+            source_release TEXT NOT NULL,
+            source_sequence INTEGER NOT NULL,
+            source_sha256 TEXT NOT NULL,
+            source_size_bytes INTEGER NOT NULL,
+            recorded_at_utc TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS record_source_history_pmid
+            ON record_source_history(pmid, id);
+        CREATE INDEX IF NOT EXISTS record_source_history_source
+            ON record_source_history(source_sha256);
         """
     )
 
