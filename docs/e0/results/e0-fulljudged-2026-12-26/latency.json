@@ -1,0 +1,34 @@
+{
+  "latency": {
+    "cds2015": {
+      "and": {
+        "queries": 30,
+        "p50_ms": 1.7,
+        "p95_ms": 2.3,
+        "max_ms": 2.8
+      },
+      "or": {
+        "queries": 30,
+        "p50_ms": 124.29,
+        "p95_ms": 164.51,
+        "max_ms": 190.49
+      }
+    },
+    "cds2016": {
+      "and": {
+        "queries": 20,
+        "p50_ms": 1.95,
+        "p95_ms": 2.71,
+        "max_ms": 2.87
+      },
+      "or": {
+        "queries": 20,
+        "p50_ms": 156.68,
+        "p95_ms": 241.63,
+        "max_ms": 268.97
+      }
+    }
+  },
+  "docs": 46336,
+  "resumed_from": "gen-000024 (surviving store; 24/24 ingest files)"
+}

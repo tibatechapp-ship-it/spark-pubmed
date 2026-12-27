@@ -1,0 +1,28 @@
+{
+  "tool": "spark",
+  "version": "0.1.0.dev0",
+  "created_utc": "2026-12-27T14:12:59+00:00",
+  "artifacts": {
+    "qrels": {
+      "path": "/home/z/my-project/spark-pubmed/docs/e0/results/e0-fulljudged-2026-12-26/qrels-cds2016-fulljudged.txt",
+      "sha256": "2e5ef452a52d63f09b622b681d620d3202f5e65b78156d92ee0aaef0aa9463ad",
+      "size_bytes": 360501
+    },
+    "runfile": {
+      "path": "/home/z/my-project/spark-pubmed/docs/e0/results/e0-fulljudged-2026-12-26/cds2016-match-any/runfile.trec",
+      "sha256": "2b82afaeaf92b5014a5db642b41d2c4c963c49a1ceaa59a0bf68cf3c5118cfc6",
+      "size_bytes": 114850
+    }
+  },
+  "kind": "evaluation-freeze",
+  "run_name": "spark-lexical-fulljudged-cds2016-any",
+  "metrics_summary": {
+    "query_count": 20,
+    "ndcg@10": 0.0,
+    "mrr@10": 0.0,
+    "p@5": 0.0,
+    "recall@100": 0.0007915529732844494
+  },
+  "resumed_from_surviving_store": "gen-000024 (24/24 ingest files, 46336 docs)",
+  "query_fields": "summary only (lost run used --query-fields summary; E0 selection bounds summary <=64 tokens)"
+}

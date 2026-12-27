@@ -1,0 +1,56 @@
+{
+  "files": [
+    {
+      "file": "pubmed98n0001.xml.gz",
+      "docs": 100000,
+      "bytes": 32655522
+    },
+    {
+      "file": "pubmed98n0002.xml.gz",
+      "docs": 100000,
+      "bytes": 32643598
+    },
+    {
+      "file": "pubmed98n0003.xml.gz",
+      "docs": 100000,
+      "bytes": 32644251
+    },
+    {
+      "file": "pubmed98n0004.xml.gz",
+      "docs": 100000,
+      "bytes": 32661568
+    },
+    {
+      "file": "pubmed98n0005.xml.gz",
+      "docs": 100000,
+      "bytes": 32654699
+    },
+    {
+      "file": "pubmed98n0006.xml.gz",
+      "docs": 100000,
+      "bytes": 32650254
+    },
+    {
+      "file": "pubmed98n0007.xml.gz",
+      "docs": 100000,
+      "bytes": 32632630
+    },
+    {
+      "file": "pubmed98n0008.xml.gz",
+      "docs": 100000,
+      "bytes": 32689575
+    },
+    {
+      "file": "pubmed98n0009.xml.gz",
+      "docs": 100000,
+      "bytes": 32634798
+    },
+    {
+      "file": "pubmed98n0010.xml.gz",
+      "docs": 100000,
+      "bytes": 32629650
+    }
+  ],
+  "vocabulary": 30000,
+  "docs_total": 1000000
+}

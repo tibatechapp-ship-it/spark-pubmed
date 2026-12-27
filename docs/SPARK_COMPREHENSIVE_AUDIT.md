@@ -1,109 +1,189 @@
-# SPARK — Comprehensive Engineering Audit
+# SPARK — Comprehensive Engineering Audit (v3)
 
-> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
-
-**Audit snapshot:** 2026-12-26 (v2 refresh)  
-**Repository:** `tibatechapp-ship-it/spark-pubmed`  
-**Audited base:** `main` at `05bd25bff5eca04b033430ddc273b4a5e6ad3e36`  
-**Additional reviewed changes:** PR #10 head `4765c9fc57f76331acf3fc485f49c59e49463bd3`; PR #12 head `4cbcc511df24515ffc04d7ae6c92403ee726182d` (audit-verified hardening, open draft)  
-**Status:** evidence-backed audit; v2 adds a full local clone, executed tests, independent probe reproduction and external version verification (see `SPARK_AUDIT_EVIDENCE.md` §7 and `SPARK_CLAIM_VERIFICATION.md`).  
-**Change boundary:** this audit branch carries documentation only. PR #12 carries code fixes on a separate branch; `main` is untouched and nothing is merged.
+**Audit snapshot:** 2026-12-26  
+**Audited repository:** `tibatechapp-ship-it/spark-pubmed`  
+**Audited main head:** `7e101ea926ee62bd2b7938953a998dce861af336`  
+**Current CI:** run #278 / `51965338685`, completed successfully (7/7 jobs)  
+**Audit branch:** documentation-only; no application source, tests, dependencies, datasets, or runtime configuration changed.
 
 ## 1. Executive assessment
 
-SPARK has moved beyond a scaffold. The default branch contains a functioning Python CLI foundation for streaming PubMed XML/GZIP ingestion, SQLite/FTS5 indexing, lexical retrieval, exact MeSH term expansion, metadata-only PubMed search, evidence-string verification, and reproducibility manifests. Optional adapters exist for local embeddings, FAISS exact cosine search, and Cross-Encoder reranking. MCP support is currently registry metadata discovery only.
+SPARK has advanced from a small lexical prototype into a credible Python retrieval foundation. The repository now contains bounded PubMed XML ingestion, per-file deletion tombstones, a release-aware source manifest, an ordered update coordinator, staged SQLite snapshots, a validation gate, exact FAISS persistence generations, origin-pinned metadata HTTP, query-set validation, a TREC-style evaluation harness, and a reproducibility capsule.
 
-The project is **not yet a validated biomedical retrieval product**. The official PubMed baseline has not been fully downloaded/imported; the E0 query set and judgments are not populated/frozen; the semantic/vector/reranking adapters are not integrated into a complete search pipeline; release-scale MeSH ingestion is not proven; and full offline/resource-constrained corpus operation is unverified.
+That progress is real, but the project is **not yet a validated full-corpus retrieval product**. The most important distinction is between code presence and operational integration:
 
-v2 audit status change: the highest-priority defects found by v1 (deletion handling, redirect-before-validation, empty-import contract, unbounded decompression, MeSH query leak, config cross-check, capsule path escape, atomic sidecar) are now **implemented as code on PR #12** with regression tests, green CI and independent re-verification — but they are **not on `main`** until that PR is reviewed and merged. All unmerged work is described in this report as pending, never as shipped.
+- The ordered coordinator is merged and importable as a Python API, but the normal `spark ingest` CLI still calls the legacy `ingest_file` path.
+- The coordinator's current code path can promote a file whose parsed article events all have empty title and abstract; its check rejects zero events, not zero accepted records.
+- The manifest hashes a source path before the coordinator later reopens that path; there is no second digest check or immutable staged copy binding the bytes parsed to the bytes hashed.
+- E0 templates and tooling exist, but the actual 50-query benchmark, dual judgments, adjudication, and freeze are absent.
+- Dense retrieval, RRF, and reranking are adapters/helpers, not one end-to-end search path.
+- MeSH ingestion remains descriptor-only and is not release-versioned.
+- The MCP CI job installs SDK v2.4.1 but skips its only test because the test imports pre-v2 API symbols.
+- Full PubMed corpus import, production-scale performance, complete offline workload, and scientific retrieval quality remain unverified.
 
-The strongest current design choice is the evidence-gate philosophy: no engine/model winner or retrieval-quality claim before a frozen evaluation. Preserve it.
+**Readiness conclusion:** engineering prototype / retrieval core foundation. Not production-ready and not benchmark-validated.
 
-## 2. Live repository state (verified 2026-12-26)
+## 2. Live repository state
 
-- Default branch: `main`; audited SHA `05bd25bff5eca04b033430ddc273b4a5e6ad3e36`; package `spark-retrieval`, import/CLI namespace `spark`; core declares Python 3.12–3.15.
-- PR #10 open, non-draft, based on `main` (head `4765c9f`): E0 coverage metrics, query-set validator, pubmed26 baseline manifest. CI run #51918481060 successful (seven jobs).
-- PR #11 open draft (this branch): eight audit documents plus `SPARK_CLAIM_VERIFICATION.md`; CI successful on head `24ce34c`.
-- PR #12 open draft (head `4cbcc51`): audit-verified hardening — `DeleteCitation` with `deletion_ledger`, all-empty import fail-closed, decompression cap, MeSH expansion safety fallback, config cross-validation, evidence `field`/`is_deleted`, capsule path-escape rejection, atomic FAISS sidecar, pre-connection redirect/origin/DNS validation via new `src/spark/http_safe.py`, `checkout@v7`. Pull-request CI run #51942703194 successful (seven jobs).
-- PR #5/#6/#7/#8/#9 merged; PR #1 merged (draft); PR #2/#3/#4 closed without merge.
-- 13 remote branch heads at v2 inspection (v1 saw 11; `fix/spark-audit-verified-fixes` was created empty in between and now carries PR #12).
-- Legacy commit status on the audited `main` SHA: one successful deployment status, context `daring-flow - spark-pubmed` (Railway integration). It is not a branch-protection check requirement and is separate from the seven CI check-run jobs.
+### 2.1 Branch, PR, and commit state
 
-## 3. What is implemented versus claimed
+The latest commit returned by repository commit search is `7e101ea` (README command documentation). The merged ordered-update work is present on `main`; its PR #14 merge commit is `fb47ecde9b62335e64735c937d7fef9f45cf7c0d`. A follow-up commit `747c935` unified the deletion-tombstone contract between the coordinator and legacy importer.
 
-| Capability | Verified implementation | Not established |
+| PR | Current state | Scope relevant to this audit |
 |---|---|---|
-| Intake | ElementTree streaming of `PubmedArticle`; GZIP by `.gz` suffix; per-file SQLite transaction; PMID upsert; **on PR #12:** `DeleteCitation` removal + tombstone ledger, decompression cap, all-empty fail-closed | Full baseline import; daily update orchestrator with ordered replay/checkpoints/snapshot promotion (G-002) |
-| Index/store | SQLite `docs` + FTS5 | Schema migration/versioning, WAL profile, immutable snapshots, multi-writer scale |
-| Lexical recall | Quoted FTS5 query builder; SQLite BM25; deterministic PMID tie-break | Biomedical relevance, analyzer suitability, field boosts, robust query parsing |
-| MeSH | Descriptor records, terms and tree-number storage; exact-term expansion; **on PR #12:** safe quoted fallback for unmatched terms | Qualifiers/SCRs, annual+daily release lifecycle, complete hierarchy semantics |
-| Semantic | Local-only Sentence Transformers embedding adapter (`local_files_only`, `trust_remote_code=False`) | Model quality, corpus embedding pipeline, vector persistence lifecycle |
-| Vector | FAISS `IndexFlatIP` exact cosine baseline; **on PR #12:** atomic ID sidecar write | ANN decision, update/delete synchronization with corpus changes |
-| Fusion | Weighted RRF helper and contribution trace | End-to-end channel orchestration and evaluated weights |
-| Rerank | Local bounded Cross-Encoder adapter | Integrated candidate pipeline and measured gain/latency |
-| Evidence | Record SHA-256 recomputation and exact abstract substring offsets; **on PR #12:** title/any field selector and deletion-ledger status | Original-source byte/field provenance, citation graph, claim-support validation |
-| PubMed API | Bounded E-utilities esearch/esummary metadata lookup; **on PR #12:** origin/redirect validated before connection | Offline behavior beyond CI smoke; results are explicitly not verified evidence |
-| MCP | Bounded metadata-only registry search; execution disabled | Server acquisition, sandbox execution, approved tool invocation |
-| Capsule | Content-addressed manifest and file hash verification; **on PR #12:** default rejection of paths escaping the manifest folder | Digital signature, trusted timestamp, signed provenance |
-| Runtime | Non-root Docker image and no-network CLI smoke test | Full workload with read-only root, dropped capabilities, resource limits and staged corpus |
-| Evaluation | MRR@10 and pooled Recall@100; PR #10 adds coverage reporting and query CSV validation (unmerged) | 50 approved queries, dual judgments, adjudication, frozen qrels, measured relevance |
+| #10 | Merged | E0 coverage reporting, query-set validator, PubMed baseline identity manifest |
+| #11 | Merged | Initial comprehensive audit and roadmap documents |
+| #12 | Merged | DeleteCitation/tombstones, bounded XML, origin-pinned HTTP, evidence and FAISS hardening |
+| #13 | Merged | Audit v2 evidence refresh and gap register |
+| #14 | Merged | Ordered source coordinator, journal, staged snapshots, validation gate and tests |
 
-## 4. Critical findings (status per v2)
+A live search for open pull requests returned none. The repository has additional remote branches; a branch's existence is not evidence that its changes are on `main`.
 
-### P0 — PubMed delete/update integrity is incomplete on `main` — deletion handling fixed on PR #12
+### 2.2 CI evidence
 
-On `main`, `src/spark/ingest.py` handles only `PubmedArticle`; a delete-only file raises `ValueError: No PubMedArticle records found`, and a mixed update leaves the deleted PMID searchable (independently reproduced). PR #12 implements `DeleteCitation` parsing, same-transaction removal from `docs`/`docs_fts`, a `deletion_ledger` tombstone, and reinstatement on re-import — reproduced green on the fix branch. **Still open regardless of PR #12:** no release-level ordered update coordinator, checkpointing, or atomic snapshot promotion (G-002); a delete applied from a stray file with no release manifest still has no corpus-level identity contract.
+Run #278 (`51965338685`) completed with 7/7 jobs successful:
 
-### P1 — Redirect validation — fixed on PR #12 with a documented residual
+- Python 3.12, 3.13, 3.14, and 3.15: **187 tests per interpreter, 5 skips per interpreter**; lint, compileall, sdist and wheel build steps completed.
+- Optional FAISS job on Python 3.14: **3 tests passed**.
+- Optional MCP SDK job on Python 3.15: dependency installation succeeded, but the only protocol test was **skipped**.
+- Container job: image build, Compose validation, and `docker run --network none ... --help` passed.
 
-On `main`, `fetch.py` and `mcp_registry.py` validate `response.geturl()` after `urlopen` has already followed redirects; reproduction shows the untrusted hop receives a request before rejection, and the E-utilities `api_key` is not forwarded across the redirect. PR #12 introduces `src/spark/http_safe.py`: origin validation before any connection, every redirect hop validated before following, user-info URLs rejected, and non-public DNS resolution failing closed; regression tests prove the untrusted target receives zero requests from SPARK code. **Residual (documented, open):** the resolved IP is not pinned to the socket, so a theoretical DNS-rebinding TOCTOU window remains between validation and connection; close it in Stage 7 with a pinned-connection client or enforced egress policy.
+CI proves the listed checks ran and returned success. It does not prove a full corpus import, end-to-end coordinator CLI flow, semantic adapter compatibility, or a no-network ingestion/search workload.
 
-### P1 — Empty-but-parsed imports — fixed on PR #12
+## 3. Capability-by-capability assessment
 
-Reproduced on `main`: a file with two records whose title and abstract are both empty returned a normal result with `imported: 0`. PR #12 fails closed with `all N parsed records ... lacked title and abstract`, keeps partial imports working, and adds a `deleted` counter to the result contract.
+| Capability | Actual implementation on main | Assessment |
+|---|---|---|
+| PubMed XML/GZIP | Streaming ElementTree parsing; decompression cap; normalized PMID/title/abstract/DOI/PMCID/MeSH fields | Useful baseline; no complete DTD validation or source-to-record reconciliation |
+| Legacy ingestion | Transactional per-file import, DeleteCitation removal, deletion ledger, explicit reinstate option | Works as a per-file API; remains the CLI's active ingest path |
+| Ordered ingestion | Manifest, filename/release/sequence decisions, replay checks, per-file journal, staged snapshot | Merged API; not wired into CLI; important acceptance gaps remain |
+| Snapshot management | Generation directories, pointer replacement, retained generations, rollback, POSIX flock | Strong foundation; promotion crash points and concurrent rollback not proven |
+| Integrity gate | SQLite integrity, journal state, docs/FTS counts, FTS integrity, expected row count, 25-record hash sample | Partial gate; not a full corpus hash reconciliation |
+| Lexical search | SQLite FTS5 BM25, bounded quoted query builder, deterministic PMID tie-break | Implemented baseline; narrow implicit-AND query semantics |
+| Fusion | Weighted RRF and per-channel contribution trace helpers | Implemented helper; no channel orchestrator invokes it in normal search |
+| Semantic | Local Sentence Transformers encoder adapter | Adapter only; model is loaded per call; no CI semantic job or benchmark result |
+| Vector | Exact FAISS cosine index and immutable index/ID generation manifest | Adapter with optional CI tests; no corpus/vector lifecycle integration |
+| Rerank | Local bounded CPU Cross-Encoder adapter | Adapter only; model loaded per call; no E2E gain evidence |
+| MeSH | Descriptor XML parsing, preferred terms/synonyms, tree numbers, exact expansion | Descriptor subset only; qualifiers, SCR, release lifecycle and rollback absent |
+| Evidence | Recomputed normalized-record hash and exact title/abstract substring offsets | Integrity/quote check, not source-artifact provenance or scientific support |
+| PubMed API | Bounded metadata-only esearch + esummary over safe HTTPS | Candidate discovery only; not local corpus ingestion or evidence |
+| MCP | Official registry metadata discovery only | No MCP server execution; SDK test currently skipped |
+| Evaluation | R/N/U evaluation plus TREC qrels/runfile metrics, freeze manifest and E0 validator | Good tooling foundation; no populated/frozen E0 judgments |
+| Capsule | Hash manifest for source/model artifacts, config and code revision | Useful integrity record; not a signature or trusted timestamp |
+| Docker | Non-root multi-stage image; Compose read-only root, no network, dropped capabilities | Build/smoke only; full offline workload not tested |
 
-### P1 — Retrieval channels are adapters, not a complete hybrid system
+## 4. Critical findings
 
-Unchanged. The CLI search path is lexical FTS5 only; semantic, FAISS and Cross-Encoder remain separately callable functions; RRF is a helper without channel orchestration. Required after E0 freeze (G-007).
+### P0 — Coordinator accepts a zero-accepted-record update
 
-### P1 — E0 is still not frozen
+In `src/spark/update_coordinator.py`, `_apply_source_file` increments `events` for every yielded article/delete event. An article with an empty title and abstract increments `skipped_empty` and continues. The final guard checks `events == 0`, not whether the file contains at least one usable upsert or deletion. The staged run can therefore journal and promote a file that contributed no usable record. The existing coordinator test file has no explicit all-empty update test.
 
-Unchanged. Templates are empty on `main`; PR #10 adds validator/coverage tooling but no queries, judgments, adjudication or freeze manifest (G-008/G-009).
+**Required:** reject/quarantine a file when it contains parsed events but zero accepted records and zero deletions, unless a separately specified partial-import policy is enabled. Add tests for all-empty, mixed-valid/empty, delete-only, and malformed-only files.
 
-### P1 — MeSH coverage and version lifecycle are incomplete
+### P0 — Invalid article records can be silently omitted
 
-Unchanged on `main`; PR #12 only hardens the query-expansion safety fallback (unmatched terms now flow through the quoted FTS5 builder instead of leaking raw text into MATCH — reproduced crash on `main`, fixed on branch). Descriptor/qualifier/SCR lifecycle, release manifests and replacement strategy remain open (G-005/G-006).
+`iter_pubmed_events` yields an upsert only when `_record(element)` returns a record. An article with missing required identifiers can be skipped without a rejection counter or quarantine record. If other articles in the same file are valid, the file can proceed without a complete source-record reconciliation.
 
-### P1 — Evidence verification is narrower than scientific evidence
+**Required:** expose parsed, accepted, rejected, skipped-empty, and deleted counts; preserve record-level rejection reasons; reconcile all source article/delete events before promotion.
 
-Improved on PR #12 (`field=abstract|title|any`, `is_deleted` from the ledger), but the boundary is unchanged and must stay explicit: a matching normalized quote plus an intact record hash is not scientific support, and there is no byte-level pointer into the source archive (G-011).
+### P1 — Source hash is not bound to the bytes parsed
 
-## 5. Architectural and operational observations (v2)
+`build_source_manifest` hashes the source path. `run_ingestion` later reopens the same path through `iter_pubmed_events`. The parsed bytes are not re-hashed or copied into an immutable content-addressed staging area. A file replacement or mutation between these operations can make the journal's SHA-256 describe different bytes from those actually imported.
 
-- SQLite FTS5 with the default `unicode61` tokenizer and built-in BM25 is a baseline, not a proven full-corpus winner; biomedical tokenization fixtures must precede any engine decision.
-- No field-weight policy is exposed; `docs_fts` duplicates stored text (no `content='docs'`), and connections are opened without WAL/`busy_timeout` (G-016).
-- FAISS index/sidecar writes are atomic per file on PR #12; a joint generation manifest remains future work (G-012 narrowed).
-- Run Capsule detects tampered files but is not a signature (G-017); PR #12 additionally refuses manifest paths that escape the manifest folder by default, with explicit opt-in for trusted sibling layouts.
-- Docker is a multi-stage Python 3.15-slim build with non-root runtime; CI verifies a no-network `--help` smoke only (G-018). `actions/checkout@v7` is unified on PR #12; SHA-pinning of actions is still open (G-020).
-- The Python 3.15 story is precise: core CI passes on 3.15, but published faiss-cpu 1.16.1 wheels cover cp310–cp314 only, and the optional extras intentionally exclude 3.15 (G-028).
-- No quantitative coverage report or retrieval benchmark result exists anywhere in the repo at v2.
+**Required:** stage/copy the source to a content-addressed immutable file while hashing, or hash the exact byte stream consumed by the parser and verify the final digest before commit.
 
-## 6. Recommended direction
+### P1 — Coordinator is not connected to the user-facing ingestion command
 
-1. Review and merge PR #12 first — it closes the reproduced P0/P1 defect set with tests; nothing else should build on unmerged integrity fixes.
-2. Review PR #10 and PR #11; PR #10's validator/manifest tooling feeds Stage 2.
-3. Complete Stage 1 (ordered update coordinator, snapshot promotion, WAL/schema versioning) before any full-corpus run.
-4. Freeze E0; then compare lexical engines under identical corpus/query/analyzer settings (Tantivy, Lucene) and evaluate MedCPT dual-encoder and Cross-Encoder as optional local channels. Keep FAISS Flat as the exact reference. Add MeSH qualifier/SCR lifecycle. Keep MCP discovery separate from acquisition and sandboxed execution.
-5. Do not adopt any new dependency or engine based on documentation alone; every adoption is gated by the acceptance contract.
+`src/spark/cli.py` imports `ingest_file`; the `ingest` dispatch calls `ingest_file(args.xml_file, args.db, ...)`. It does not call `run_ingestion` or expose a snapshot-store root. Operators can therefore continue using per-file ingestion while assuming ordered release management is active.
 
-## 7. Audit coverage and limitations (v2)
+**Required:** define explicit CLI commands/options for initialization, baseline/update runs, status, verify, rollback and migration. Keep legacy import clearly labeled and do not silently change an existing database's meaning.
 
-Verified in v2: full local clone (56 tracked files inventoried); every `src/spark/` module, all 13 test files, `ci.yml`, `pyproject.toml`, `Dockerfile`, `compose.yaml`, `.python-version` and `docs/` read; full test suite executed locally on Python 3.12.16 (`Ran 76 tests — OK, skipped=2` on `main`; `Ran 97 tests — OK, skipped=2` plus clean `ruff` on the PR #12 branch); all fifteen v1 probe scenarios independently reproduced pre-fix and re-run post-fix, with the probe script and both run logs committed under `docs/audit_evidence/` so the claims are re-runnable from this branch; GitHub API verification of repository, PR, CI and legacy status state; external verification of package versions and release dates via the PyPI JSON API and official NLM/MCP/Lucene/GHSA pages.
+### P1 — Promotion/recovery claims exceed the tests
 
-**Still not verified (grade D, must stay explicit):** full PubMed26 artifact download and import; daily-update cycle with ordered replay on the full corpus; performance, memory and disk at release scale; release-scale MeSH import including SCR deltas; E0 population and freezing; adversarial DNS-rebinding exercise against a live resolver; MCP server execution. No benchmark, coverage or capacity number is inferred from test counts or code presence.
+The coordinator tests cover a simulated mid-file interruption and a manual rollback after a successful update. They do not simulate process termination at each promotion checkpoint (staging-directory rename, pointer temp write, pointer replacement, fsync, generation cleanup). `SnapshotStore.rollback` also does not acquire the store lock or revalidate the target generation before changing the active pointer.
 
-## 8. Release-readiness conclusion
+**Required:** add deterministic fault injection at every promotion step, concurrent ingest/rollback tests, and a validation gate before rollback activation.
 
-**Current status: engineering prototype / retrieval core foundation. Not benchmark-validated; not full-corpus verified; not production-ready.**
+### P1 — Integrity checks can miss same-count FTS divergence
 
-The blockers are data-integrity release tooling beyond the PR #12 subset, frozen independent evaluation, end-to-end hybrid orchestration, MeSH lifecycle, complete network hardening, and full offline/resource measurements — not lack of more feature names or more dependencies.
+`_probe_index_alignment` compares document and FTS row counts and checks for FTS rows with no document. It does not independently prove one-to-one PMID correspondence in both directions or that each PMID occurs exactly once in FTS. A same-count duplicate/missing pair can evade those two predicates.
+
+The record-hash check samples only the first 25 PMIDs. It is a spot check, not a complete corpus integrity proof.
+
+**Required:** enforce unique FTS identifiers or compare both anti-joins and grouped counts; provide a full deterministic verification mode for release promotion and a documented sampled mode for routine checks.
+
+### P1 — MCP protocol CI is green while its test is skipped
+
+The workflow installs `mcp==2.4.1`, but `tests/test_mcp_sdk_optional.py` imports `ClientSession`, `FastMCP`, and `create_connected_server_and_client_session`. The installed SDK v2 documentation demonstrates in-memory testing with `Client(MCPServer)`. The CI log records the test as skipped after successful installation.
+
+**Required:** migrate the test to the installed SDK v2 API and make the optional job fail if the SDK is installed but the test is skipped.
+
+### P1 — E0 exists as tooling, not as a benchmark
+
+`docs/e0/queries.template.csv` contains only its header. No frozen 50-query set, independent anchors, dual judgments, adjudication log, pooled candidate set, or approved freeze manifest is present.
+
+**Required:** complete human evaluation protocol and freeze; automated validators cannot replace assessor independence or adjudication.
+
+### P1 — MeSH is incomplete and unversioned
+
+`src/spark/mesh.py` reads `DescriptorRecord` only and writes into one `mesh_terms` table without release identity. Qualifiers, SCR records, daily updates, retirement handling, and atomic replacement are absent.
+
+**Required:** separate release-aware descriptor/qualifier and SCR pipelines, preserve tree relations, apply daily deltas idempotently, and support snapshot rollback.
+
+### P1 — Hybrid retrieval is not an end-to-end capability
+
+`semantic.py`, `vector_index.py`, `rerank.py`, and RRF helpers exist, but `spark search` invokes the FTS5 lexical path. There is no typed common channel contract, candidate accounting, unified query plan, RRF orchestration, or rerank integration.
+
+**Required:** build the orchestrator only after E0 freeze and the E1 lexical baseline; prove each channel's incremental value with ablations.
+
+### P2 — Schema lifecycle and SQLite operational profile are incomplete
+
+The project has no migration runner or documented schema upgrade path. WAL/busy-timeout policy and safe backup/restore behavior are not established. FTS5 duplicates title/abstract/MeSH text rather than using a proven external-content design.
+
+**Required:** add versioned migrations and backup/restore tests; benchmark WAL and external-content FTS5 before changing storage.
+
+### P2 — Supply-chain locks and image identity are incomplete
+
+Top-level optional packages are pinned, but transitive dependency graphs are not hash-locked. Docker base images use mutable tags; GitHub Actions use version tags rather than immutable commit SHAs.
+
+**Required:** profile-specific lockfiles with hashes, digest-pinned base images, SHA-pinned actions, SBOM and build provenance.
+
+### P2 — Runtime and observability are only smoke-tested
+
+Container CI runs `--help` with network disabled. It does not run ingestion, search, evidence verification, model loading, or snapshot promotion under read-only root and resource limits. No stable stage-level metrics/traces contract exists.
+
+**Required:** full offline E2E fixture workload, structured events, local metrics exporter, CPU/RAM/PID/time limits.
+
+## 5. Strongest existing foundations
+
+1. Python-native package boundary and core support matrix for Python 3.12–3.15.
+2. Standard-library-first runtime with optional capabilities kept out of the core dependency set.
+3. Bounded XML decompression and transactional per-file ingestion.
+4. DeleteCitation tombstones and explicit reinstatement policy.
+5. Origin-pinned HTTPS transport that validates redirects before contact and pins the validated DNS address to the socket.
+6. Immutable FAISS generation directory and manifest binding index and identifier hashes.
+7. Reproducible ranking/evaluation artifacts and a TREC-compatible metric harness.
+8. Clear separation between metadata discovery, evidence verification, and scientific claim support.
+
+## 6. Target architecture and development order
+
+The target architecture and detailed stage gates are in `SPARK_TARGET_ARCHITECTURE.md` and `SPARK_DEVELOPMENT_ROADMAP.md`. The governing order is:
+
+1. Close data-integrity defects and wire the coordinator into the supported ingestion workflow.
+2. Freeze independent E0 queries and judgments.
+3. Build and measure the complete official PubMed baseline/update corpus.
+4. Compare lexical engines on identical data and qrels.
+5. Add semantic retrieval, RRF and reranking only where measured gain justifies cost.
+6. Complete MeSH lifecycle and source-linked evidence.
+7. Harden optional MCP execution, sandbox and observability.
+8. Produce a reproducible offline release profile.
+
+## 7. Scope and evidence limitations
+
+This v3 pass used live GitHub repository/PR/commit/CI metadata and fetched the current README, package metadata, workflow, container files, current/target architecture, roadmap, gap register, technology decisions, acceptance criteria, audit evidence, critical ingestion/snapshot/search/evidence/MCP/evaluation modules, and their principal tests. The current CI job logs were inspected for test counts and skip behavior.
+
+No local clone or local test execution was performed in this pass. CI results are reported from GitHub Actions logs. No full PubMed corpus, local model, or MeSH production dataset was downloaded. No performance, retrieval-quality, memory, throughput, or production-scale security result is claimed. The earlier v2 evidence artifacts remain useful for the older audited commit, but they do not supersede the v3 current-head review.
+
+## 8. Final decision
+
+SPARK should **not replace its current core or restart from zero**. Keep Python, SQLite/FTS5, the standard-library XML path, the current evidence primitives, and the optional FAISS exact adapter as foundations. The immediate work is to close coordinator integrity gaps, connect the coordinator to the supported ingestion interface, and complete E0. Engine replacement and model adoption remain measurement decisions, not roadmap assumptions.
