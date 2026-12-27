@@ -1,0 +1,22 @@
+# Commands executed during audit v3 (2026-12-26), environment: Linux 5.10, Python 3.12.16
+# Working copy: /home/z/my-project/spark-pubmed @ commit 7e101ea (main, origin HEAD 2026-12-26)
+
+# Repository state
+git clone --depth 50 <repo> && git remote set-url origin <clean-url>
+git log --oneline -15                       # head: 7e101ea docs: document evaluate-trec...
+find . -path ./.git -prune -o -type f -print | wc -l   # 87 files
+
+# GitHub API (read-only; token used transiently, never persisted; PR #15 closed + branch deleted)
+GET /repos/tibatechapp-ship-it/spark-pubmed               -> private:true, pushed_at 2026-12-26T15:19:09Z
+GET /pulls?state=all                                       -> 15 PRs; #15 draft CLOSED unmerged, branch deleted
+GET /actions/runs?per_page=10                              -> 280 runs; latest main 51965338685 success
+
+# Local verification
+python3 -m pip install -e ".[vector,mcp]"                  # faiss-cpu 1.16.1, mcp 2.4.1 installed
+python3 -m unittest discover -s tests -v                   # Ran 187 tests ... OK (skipped=2)  [TEST_RUN_FULL_PY312.log]
+python3 -m ruff check src tests                            # All checks passed
+python3 -m compileall -q src tests                         # exit 0
+python3 -m pip install ir-measures==0.4.3
+python3 -m unittest tests.test_eval_harness -v             # Ran 16 tests ... OK (crosscheck EXECUTED, not skipped)
+python3 -c "from mcp import FastMCP"                       # ImportError -> SDK v1 API absent in pinned mcp 2.4.1
+python3 -I /home/z/my-project/scripts/probe_audit_v3.py                       # [PROBE_AUDIT_V3_OUTPUT.txt] P0-A/P0-B/P1-A demonstrated
