@@ -1,0 +1,225 @@
+{
+  "kind": "spark.pilot-corpus-manifest/v1",
+  "built_at_utc": "2026-12-27T05:46:45Z",
+  "source": {
+    "mechanism": "NCBI E-utilities esearch + efetch (db=pubmed, retmode=xml, rettype=abstract)",
+    "base_url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+    "design_disclosure": "Pilot-only targeted slice: all 96 frozen anchor records plus per-query esearch distractors (top-12 by relevance, deduplicated). This is NOT the full pubmed26 baseline; metrics over this slice are not comparable to full-corpus baselines."
+  },
+  "counts": {
+    "anchor_pmids": 96,
+    "distractor_pmids": 429,
+    "requested_total": 525,
+    "articles_fetched": 520,
+    "missing": 5,
+    "per_query": {
+      "e0q001": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q002": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q003": {
+        "esearch_hits": 2,
+        "new_distractors": 2
+      },
+      "e0q004": {
+        "esearch_hits": 7,
+        "new_distractors": 7
+      },
+      "e0q005": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q006": {
+        "esearch_hits": 1,
+        "new_distractors": 1
+      },
+      "e0q007": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q008": {
+        "esearch_hits": 3,
+        "new_distractors": 3
+      },
+      "e0q009": {
+        "esearch_hits": 9,
+        "new_distractors": 8
+      },
+      "e0q010": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q011": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q012": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q013": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q014": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q015": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q016": {
+        "esearch_hits": 11,
+        "new_distractors": 10
+      },
+      "e0q017": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q018": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q019": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q020": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q021": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q022": {
+        "esearch_hits": 3,
+        "new_distractors": 3
+      },
+      "e0q023": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q024": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q025": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q026": {
+        "esearch_hits": 4,
+        "new_distractors": 4
+      },
+      "e0q027": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q028": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q029": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q030": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q031": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q032": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q033": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q034": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q035": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q036": {
+        "esearch_hits": 10,
+        "new_distractors": 10
+      },
+      "e0q037": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q038": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q039": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q040": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q041": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q042": {
+        "esearch_hits": 12,
+        "new_distractors": 10
+      },
+      "e0q043": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q044": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q045": {
+        "esearch_hits": 10,
+        "new_distractors": 9
+      },
+      "e0q046": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      },
+      "e0q047": {
+        "esearch_hits": 12,
+        "new_distractors": 11
+      },
+      "e0q048": {
+        "esearch_hits": 11,
+        "new_distractors": 11
+      },
+      "e0q049": {
+        "esearch_hits": 0,
+        "new_distractors": 0
+      },
+      "e0q050": {
+        "esearch_hits": 12,
+        "new_distractors": 12
+      }
+    }
+  },
+  "artifact": {
+    "path": "/home/z/my-project/spark-work/pilot/pubmed-pilot-slice.xml.gz",
+    "sha256": "83389c8787d3063e8959c93f94519475d1bf1a7972e10a6378550fa81543097c",
+    "md5": "d3dd24202df80aaa72d6e0af48de8695",
+    "bytes": 3019460
+  },
+  "anchor_list_sha256": "b45b18f47580d0dfb774e4b4e10ccb2580522ef68ca518f9dbfc2e5b0080717f"
+}
