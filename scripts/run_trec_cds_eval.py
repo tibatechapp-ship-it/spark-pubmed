@@ -143,17 +143,15 @@ def main(out: Path) -> None:
     report["docs"] = len(present)
 
     for year, (topics, qrels) in years.items():
-        restricted = {
-            t: {p: label for p, label in judged.items() if p in present}
-            for t, judged in qrels.items()
-        }
         judged_pmids = {pmid for judged in qrels.values() for pmid in judged}
         present_judged_pmids = judged_pmids & present
         report[f"cds{year}"]["judged_unique_pmids_in_corpus"] = len(present_judged_pmids)
         report[f"cds{year}"]["judged_unique_pmids_missing_from_corpus"] = len(
             judged_pmids - present
         )
-        report[f"cds{year}"]["judgments_in_corpus"] = sum(map(len, restricted.values()))
+        report[f"cds{year}"]["judgments_in_corpus"] = sum(
+            1 for judged in qrels.values() for pmid in judged if pmid in present
+        )
         for table in ("docs_fts", "porter"):
             for mode, build in BUILDERS.items():
                 rankings = {}
@@ -164,7 +162,7 @@ def main(out: Path) -> None:
                         (build(topic["summary"]),),
                     )
                     rankings[topic["number"]] = [row[0] for row in rows]
-                metrics = eval_harness.evaluate_trec_run(rankings, restricted)
+                metrics = eval_harness.evaluate_trec_run(rankings, qrels)
                 summary = {k: v for k, v in metrics.items() if not isinstance(v, dict)}
                 summary["topics_with_results"] = sum(bool(v) for v in rankings.values())
                 tokenizer = "porter" if table == "porter" else "unicode61"
