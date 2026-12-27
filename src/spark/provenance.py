@@ -128,3 +128,35 @@ def verify_evidence(
         }
     finally:
         connection.close()
+
+
+def source_history(database: str | Path, pmid: str) -> list[dict[str, object]]:
+    """Return append-only source events for one PMID, oldest first.
+
+    Older databases created before record-level source tracking are reported
+    explicitly rather than being mistaken for a PMID with no history.
+    """
+    if not Path(database).is_file():
+        raise ValueError(f"index database is missing or uninitialized: {database}")
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection.row_factory = sqlite3.Row
+    try:
+        exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='record_source_history'"
+        ).fetchone()
+        if exists is None:
+            raise RuntimeError(
+                "record-level source history is unavailable in this database; "
+                "rebuild or re-ingest with a version that records source provenance"
+            )
+        rows = connection.execute(
+            """SELECT pmid, action, content_sha256, source_file, source_kind,
+                      source_release, source_sequence, source_sha256,
+                      source_size_bytes, recorded_at_utc
+               FROM record_source_history
+               WHERE pmid=? ORDER BY id""",
+            (str(pmid),),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        connection.close()
