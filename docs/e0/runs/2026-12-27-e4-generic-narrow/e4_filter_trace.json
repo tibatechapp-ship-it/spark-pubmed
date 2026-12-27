@@ -1,0 +1,530 @@
+{
+  "e0q001": {
+    "dropped_tokens": [
+      "Do",
+      "in",
+      "with"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"corticosteroids\" \"reduce\" \"mortality\" \"adults\" \"hospitalised\" \"severe\" \"community-acquired\" \"pneumonia?\"",
+    "fail_closed_note": null
+  },
+  "e0q002": {
+    "dropped_tokens": [
+      "Does",
+      "in",
+      "with"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"protocolised\" \"early\" \"goal-directed\" \"therapy\" \"improve\" \"survival\" \"patients\" \"presenting\" \"septic\" \"shock?\"",
+    "fail_closed_note": null
+  },
+  "e0q003": {
+    "dropped_tokens": [
+      "Does",
+      "to",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"adding\" \"systemic\" \"thrombolysis\" \"anticoagulation\" \"improve\" \"outcomes\" \"intermediate-risk\" \"pulmonary\" \"embolism?\"",
+    "fail_closed_note": null
+  },
+  "e0q004": {
+    "dropped_tokens": [
+      "Is",
+      "more",
+      "than",
+      "for",
+      "in",
+      "with"
+    ],
+    "kept_token_count": 13,
+    "e4_fts_expression": "\"bariatric\" \"surgery\" \"effective\" \"intensive\" \"medical\" \"therapy\" \"glycaemic\" \"control\" \"obese\" \"patients\" \"type\" \"2\" \"diabetes?\"",
+    "fail_closed_note": null
+  },
+  "e0q005": {
+    "dropped_tokens": [
+      "Does",
+      "with",
+      "in"
+    ],
+    "kept_token_count": 12,
+    "e4_fts_expression": "\"conservative\" \"oxygen\" \"therapy\" \"reduce\" \"mortality\" \"compared\" \"liberal\" \"oxygen\" \"targets\" \"critically\" \"ill\" \"adults?\"",
+    "fail_closed_note": null
+  },
+  "e0q006": {
+    "dropped_tokens": [
+      "Can",
+      "a",
+      "with",
+      "a",
+      "in",
+      "the"
+    ],
+    "kept_token_count": 12,
+    "e4_fts_expression": "\"D-dimer\" \"assay\" \"combined\" \"clinical\" \"decision\" \"rule\" \"safely\" \"exclude\" \"pulmonary\" \"embolism\" \"emergency\" \"department?\"",
+    "fail_closed_note": null
+  },
+  "e0q007": {
+    "dropped_tokens": [
+      "How",
+      "do",
+      "at"
+    ],
+    "kept_token_count": 11,
+    "e4_fts_expression": "\"accurately\" \"high-sensitivity\" \"cardiac\" \"troponin\" \"algorithms\" \"rule\" \"out\" \"myocardial\" \"infarction\" \"emergency\" \"presentation?\"",
+    "fail_closed_note": null
+  },
+  "e0q008": {
+    "dropped_tokens": [
+      "How",
+      "are",
+      "the",
+      "for",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"accurate\" \"Ottawa\" \"ankle\" \"rules\" \"reducing\" \"radiography\" \"acute\" \"ankle\" \"injuries?\"",
+    "fail_closed_note": null
+  },
+  "e0q009": {
+    "dropped_tokens": [
+      "Does",
+      "with",
+      "in",
+      "with"
+    ],
+    "kept_token_count": 14,
+    "e4_fts_expression": "\"initial\" \"coronary\" \"CT\" \"angiography\" \"compared\" \"functional\" \"testing\" \"improve\" \"outcomes\" \"patients\" \"suspected\" \"coronary\" \"artery\" \"disease?\"",
+    "fail_closed_note": null
+  },
+  "e0q010": {
+    "dropped_tokens": [
+      "How",
+      "does",
+      "the",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"well\" \"STOP-BANG\" \"questionnaire\" \"predict\" \"obstructive\" \"sleep\" \"apnoea\" \"screening\" \"populations?\"",
+    "fail_closed_note": null
+  },
+  "e0q011": {
+    "dropped_tokens": [
+      "How",
+      "does",
+      "the",
+      "in"
+    ],
+    "kept_token_count": 11,
+    "e4_fts_expression": "\"well\" \"APACHE\" \"II\" \"severity\" \"score\" \"predict\" \"hospital\" \"mortality\" \"intensive\" \"care\" \"populations?\"",
+    "fail_closed_note": null
+  },
+  "e0q012": {
+    "dropped_tokens": [
+      "Does",
+      "the",
+      "in",
+      "with"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"CHA2DS2-VASc\" \"score\" \"stratify\" \"stroke\" \"risk\" \"patients\" \"atrial\" \"fibrillation?\"",
+    "fail_closed_note": null
+  },
+  "e0q013": {
+    "dropped_tokens": [
+      "Does",
+      "in",
+      "with"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"natriuretic\" \"peptide\" \"measurement\" \"add\" \"prognostic\" \"information\" \"patients\" \"heart\" \"failure?\"",
+    "fail_closed_note": null
+  },
+  "e0q014": {
+    "dropped_tokens": [
+      "Can",
+      "after"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"circulating\" \"tumour\" \"DNA\" \"measured\" \"colorectal\" \"cancer\" \"surgery\" \"predict\" \"recurrence?\"",
+    "fail_closed_note": null
+  },
+  "e0q015": {
+    "dropped_tokens": [
+      "Which",
+      "after",
+      "is"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"clinical\" \"risk\" \"models\" \"predict\" \"recurrent\" \"venous\" \"thromboembolism\" \"anticoagulation\" \"stopped?\"",
+    "fail_closed_note": null
+  },
+  "e0q016": {
+    "dropped_tokens": [
+      "Is",
+      "with",
+      "and",
+      "in",
+      "the"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"urinary\" \"sodium\" \"excretion\" \"associated\" \"cardiovascular\" \"events\" \"blood\" \"pressure\" \"general\" \"population?\"",
+    "fail_closed_note": null
+  },
+  "e0q017": {
+    "dropped_tokens": [
+      "Does",
+      "the",
+      "of"
+    ],
+    "kept_token_count": 6,
+    "e4_fts_expression": "\"statin\" \"therapy\" \"increase\" \"risk\" \"developing\" \"diabetes?\"",
+    "fail_closed_note": null
+  },
+  "e0q018": {
+    "dropped_tokens": [
+      "Is",
+      "with",
+      "an",
+      "of"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"long-term\" \"proton\" \"pump\" \"inhibitor\" \"use\" \"associated\" \"increased\" \"risk\" \"hip\" \"fracture?\"",
+    "fail_closed_note": null
+  },
+  "e0q019": {
+    "dropped_tokens": [
+      "Is",
+      "with",
+      "an",
+      "of"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"periodontal\" \"disease\" \"associated\" \"increased\" \"incidence\" \"coronary\" \"heart\" \"disease?\"",
+    "fail_closed_note": null
+  },
+  "e0q020": {
+    "dropped_tokens": [
+      "Is",
+      "of",
+      "with",
+      "in"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"consumption\" \"ultra-processed\" \"foods\" \"associated\" \"increased\" \"all-cause\" \"mortality\" \"adults?\"",
+    "fail_closed_note": null
+  },
+  "e0q021": {
+    "dropped_tokens": [
+      "Does",
+      "for",
+      "in",
+      "to"
+    ],
+    "kept_token_count": 11,
+    "e4_fts_expression": "\"mammography\" \"screening\" \"breast\" \"cancer\" \"reduce\" \"breast\" \"cancer\" \"mortality\" \"women\" \"invited\" \"screening?\"",
+    "fail_closed_note": null
+  },
+  "e0q022": {
+    "dropped_tokens": [
+      "Does",
+      "with"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"PSA-based\" \"screening\" \"reduce\" \"prostate\" \"cancer\" \"mortality\" \"compared\" \"usual\" \"care?\"",
+    "fail_closed_note": null
+  },
+  "e0q023": {
+    "dropped_tokens": [
+      "Does",
+      "and"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"long-term\" \"aspirin\" \"use\" \"reduce\" \"colorectal\" \"cancer\" \"incidence\" \"mortality?\"",
+    "fail_closed_note": null
+  },
+  "e0q024": {
+    "dropped_tokens": [
+      "Does",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"low-dose\" \"CT\" \"screening\" \"reduce\" \"lung\" \"cancer\" \"mortality\" \"high-risk\" \"smokers?\"",
+    "fail_closed_note": null
+  },
+  "e0q025": {
+    "dropped_tokens": [
+      "Should",
+      "be",
+      "for",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"statins\" \"used\" \"cardiovascular\" \"primary\" \"prevention\" \"adults\" \"without\" \"established\" \"disease?\"",
+    "fail_closed_note": null
+  },
+  "e0q026": {
+    "dropped_tokens": [
+      "Does",
+      "the",
+      "of"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"fluoroquinolone\" \"exposure\" \"increase\" \"risk\" \"Achilles\" \"tendon\" \"disorders?\"",
+    "fail_closed_note": null
+  },
+  "e0q027": {
+    "dropped_tokens": [
+      "Is",
+      "with"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"long-term\" \"bisphosphonate\" \"therapy\" \"associated\" \"atypical\" \"femoral\" \"fractures?\"",
+    "fail_closed_note": null
+  },
+  "e0q028": {
+    "dropped_tokens": [
+      "Does",
+      "the",
+      "of",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"prenatal\" \"valproate\" \"exposure\" \"increase\" \"risk\" \"autism\" \"spectrum\" \"disorders\" \"children?\"",
+    "fail_closed_note": null
+  },
+  "e0q029": {
+    "dropped_tokens": [
+      "Does",
+      "after",
+      "or"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"opioid\" \"prescribing\" \"low-risk\" \"surgery\" \"predict\" \"long-term\" \"opioid\" \"use\" \"overdose?\"",
+    "fail_closed_note": null
+  },
+  "e0q030": {
+    "dropped_tokens": [
+      "Is",
+      "with",
+      "in"
+    ],
+    "kept_token_count": 9,
+    "e4_fts_expression": "\"testosterone\" \"replacement\" \"therapy\" \"associated\" \"increased\" \"cardiovascular\" \"events\" \"older\" \"men?\"",
+    "fail_closed_note": null
+  },
+  "e0q031": {
+    "dropped_tokens": [
+      "How",
+      "does",
+      "the",
+      "the",
+      "of"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"gut\" \"microbiome\" \"influence\" \"efficacy\" \"PD-1\" \"immune\" \"checkpoint\" \"inhibitors?\"",
+    "fail_closed_note": null
+  },
+  "e0q032": {
+    "dropped_tokens": [
+      "What",
+      "to",
+      "in"
+    ],
+    "kept_token_count": 11,
+    "e4_fts_expression": "\"molecular\" \"mechanism\" \"explains\" \"acquired\" \"resistance\" \"EGFR\" \"tyrosine\" \"kinase\" \"inhibitors\" \"lung\" \"cancer?\"",
+    "fail_closed_note": null
+  },
+  "e0q033": {
+    "dropped_tokens": [
+      "What",
+      "does",
+      "in",
+      "the",
+      "of"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"role\" \"amyloid-beta\" \"accumulation\" \"play\" \"pathogenesis\" \"Alzheimer\" \"disease?\"",
+    "fail_closed_note": null
+  },
+  "e0q034": {
+    "dropped_tokens": [
+      "How",
+      "does",
+      "and"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"glucagon-like\" \"peptide-1\" \"physiology\" \"mediate\" \"insulin\" \"secretion\" \"metabolic\" \"regulation?\"",
+    "fail_closed_note": null
+  },
+  "e0q035": {
+    "dropped_tokens": [
+      "What",
+      "and",
+      "how",
+      "does",
+      "them?"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"pathophysiological\" \"mechanisms\" \"drive\" \"sickle\" \"cell\" \"disease\" \"vaso-occlusion\" \"fetal\" \"haemoglobin\" \"modify\"",
+    "fail_closed_note": null
+  },
+  "e0q036": {
+    "dropped_tokens": [
+      "Does",
+      "the",
+      "of",
+      "after"
+    ],
+    "kept_token_count": 11,
+    "e4_fts_expression": "\"concomitant\" \"proton\" \"pump\" \"inhibitor\" \"use\" \"reduce\" \"effectiveness\" \"clopidogrel\" \"acute\" \"coronary\" \"syndromes?\"",
+    "fail_closed_note": null
+  },
+  "e0q037": {
+    "dropped_tokens": [
+      "Do",
+      "with"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"selective\" \"serotonin\" \"reuptake\" \"inhibitors\" \"increase\" \"gastrointestinal\" \"bleeding\" \"risk,\" \"especially\" \"NSAIDs?\"",
+    "fail_closed_note": null
+  },
+  "e0q038": {
+    "dropped_tokens": [
+      "How",
+      "does",
+      "the",
+      "of",
+      "and",
+      "other"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"grapefruit\" \"juice\" \"alter\" \"bioavailability\" \"statins\" \"CYP3A4\" \"substrate\" \"drugs?\"",
+    "fail_closed_note": null
+  },
+  "e0q039": {
+    "dropped_tokens": [
+      "Which",
+      "are",
+      "by"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"clinically\" \"important\" \"drug\" \"interactions\" \"caused\" \"St\" \"John's\" \"wort?\"",
+    "fail_closed_note": null
+  },
+  "e0q040": {
+    "dropped_tokens": [
+      "Does"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"erythromycin\" \"co-administration\" \"increase\" \"sudden\" \"cardiac\" \"death\" \"risk\" \"through\" \"QT-related\" \"mechanisms?\"",
+    "fail_closed_note": null
+  },
+  "e0q041": {
+    "dropped_tokens": [
+      "What",
+      "is",
+      "the",
+      "of",
+      "and"
+    ],
+    "kept_token_count": 6,
+    "e4_fts_expression": "\"current\" \"global\" \"burden\" \"tuberculosis\" \"incidence\" \"mortality?\"",
+    "fail_closed_note": null
+  },
+  "e0q042": {
+    "dropped_tokens": [
+      "How",
+      "is",
+      "and",
+      "how",
+      "has"
+    ],
+    "kept_token_count": 6,
+    "e4_fts_expression": "\"prevalent\" \"hypertension\" \"worldwide\" \"treatment\" \"control\" \"changed?\"",
+    "fail_closed_note": null
+  },
+  "e0q043": {
+    "dropped_tokens": [
+      "What",
+      "are",
+      "in"
+    ],
+    "kept_token_count": 4,
+    "e4_fts_expression": "\"worldwide\" \"trends\" \"diabetes\" \"prevalence?\"",
+    "fail_closed_note": null
+  },
+  "e0q044": {
+    "dropped_tokens": [
+      "What",
+      "is",
+      "the",
+      "to"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"global\" \"mortality\" \"burden\" \"attributable\" \"bacterial\" \"antimicrobial\" \"resistance?\"",
+    "fail_closed_note": null
+  },
+  "e0q045": {
+    "dropped_tokens": [
+      "How",
+      "have",
+      "and"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"body-mass\" \"index\" \"trends\" \"changed\" \"obesity\" \"underweight\" \"worldwide?\"",
+    "fail_closed_note": null
+  },
+  "e0q046": {
+    "dropped_tokens": [
+      "Is",
+      "a",
+      "to",
+      "for"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"metformin\" \"safe\" \"alternative\" \"insulin\" \"treating\" \"gestational\" \"diabetes?\"",
+    "fail_closed_note": null
+  },
+  "e0q047": {
+    "dropped_tokens": [
+      "Does",
+      "in",
+      "or"
+    ],
+    "kept_token_count": 10,
+    "e4_fts_expression": "\"antihypertensive\" \"treatment\" \"reduce\" \"cardiovascular\" \"events\" \"patients\" \"aged\" \"80\" \"years\" \"older?\"",
+    "fail_closed_note": null
+  },
+  "e0q048": {
+    "dropped_tokens": [
+      "Is",
+      "for",
+      "with"
+    ],
+    "kept_token_count": 6,
+    "e4_fts_expression": "\"tonsillectomy\" \"beneficial\" \"children\" \"recurrent\" \"throat\" \"infections?\"",
+    "fail_closed_note": null
+  },
+  "e0q049": {
+    "dropped_tokens": [
+      "Does",
+      "in",
+      "in",
+      "the"
+    ],
+    "kept_token_count": 8,
+    "e4_fts_expression": "\"structured\" \"exercise\" \"reduce\" \"falls\" \"older\" \"adults\" \"living\" \"community?\"",
+    "fail_closed_note": null
+  },
+  "e0q050": {
+    "dropped_tokens": [
+      "Does",
+      "in"
+    ],
+    "kept_token_count": 7,
+    "e4_fts_expression": "\"early\" \"antiretroviral\" \"therapy\" \"improve\" \"survival\" \"HIV-infected\" \"infants?\"",
+    "fail_closed_note": null
+  }
+}
