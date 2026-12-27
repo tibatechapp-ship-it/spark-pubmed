@@ -1,0 +1,27 @@
+=== P0-A: coordinator promotes an all-empty-records update file ===
+promoted=True generation=000001 docs_count=0 records={'upserted': 0, 'new': 0, 'revised': 0, 'deleted': 0, 'skipped_empty': 2}
+journal rows: [('pubmed26n0001.xml', 'applied', 0, 2)]
+=> coordinator accepted and PROMOTED a generation with 0 accepted records;
+
+=== P0-A (contrast): legacy ingest_file fails closed on the same input ===
+legacy ingest_file: rejected with ValueError: all 2 parsed records in /tmp/tmppmymraoe/pubmed26n0002.xml lacked title and abstract
+
+=== P0-B: invalid articles (no PMID) vanish without any rejection count ===
+promoted=True records={'upserted': 1, 'new': 1, 'revised': 0, 'deleted': 0, 'skipped_empty': 0}
+records keys (no invalid/rejected counter present): ['deleted', 'new', 'revised', 'skipped_empty', 'upserted']
+decisions: [{"filename": "pubmed26n0001.xml", "decision": "apply", "reason": "queued for ordered application"}]
+=> the PMID-less article produced no event, no counter, no ledger row.
+
+=== P1-A: integrity gate passes a same-count, no-orphan FTS misalignment ===
+gate ok=False; index_alignment ok=True detail='docs=2, fts_rows=2, orphan_fts_rows=0'
+=> docs has PMIDs {A,B}; fts rows are {B,B}. Count matches, no orphans, gate PASSES despite PMID A being unsearchable.
+
+=== static-evidence citations (code read, not executed) ===
+cli.py:149  -> ingest command calls legacy ingest_file; run_ingestion never wired
+snapshot_manager.py:118-132 -> rollback() changes the active pointer without
+    acquiring store.locked() and without re-validating the target generation
+integrity.py:132-136 -> hash sample is 'ORDER BY pmid LIMIT 25' (deterministic,
+    always the lowest 25 PMIDs, not a random or stratified sample)
+update_coordinator.py:446 -> expected_docs = before + new - deleted (skipped_empty
+    records are invisible to the arithmetic)
+probe done
