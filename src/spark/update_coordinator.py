@@ -29,6 +29,7 @@ from spark import ingest_journal, integrity, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     _record,
+    fts_rowid,
     initialize_database,
     open_xml,
 )
@@ -222,10 +223,10 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
             digest,
         ),
     )
-    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (record["pmid"],))
+    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),))
     connection.execute(
-        "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES(?,?,?,?)",
-        (record["pmid"], title, abstract, " ".join(mesh)),
+        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+        (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
     )
 
 
@@ -306,7 +307,7 @@ def _apply_source_file(
                 deletes.append(str(payload))
         for pmid in deletes:  # deletes win within a file, applied after upserts
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-            connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+            connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET

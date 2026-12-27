@@ -144,6 +144,34 @@ def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
             yield payload  # type: ignore[misc]
 
 
+def fts_rowid(pmid: object) -> int:
+    """Return the FTS5 rowid for ``pmid``, failing closed on non-canonical ids.
+
+    ``docs_fts.pmid`` is UNINDEXED, so filtering on it scans the whole table.
+    Keying each row by the integer PMID makes replace/delete an index lookup.
+    """
+    text = str(pmid)
+    if not (text.isascii() and text.isdigit() and text[0] != "0"):
+        raise ValueError(f"PMID must be a positive integer, got {text!r}")
+    return int(text)
+
+
+def _migrate_fts_rowids(connection: sqlite3.Connection) -> None:
+    """Rebuild indexes written before FTS rows were keyed by PMID (runs once)."""
+    marker = "SELECT 1 FROM spark_meta WHERE key='fts_rowid_is_pmid'"
+    if connection.execute(marker).fetchone():
+        return
+    with connection:
+        rows = connection.execute("SELECT pmid,title,abstract,mesh_json FROM docs")
+        connection.execute("DELETE FROM docs_fts")
+        for pmid, title, abstract, mesh_json in rows:
+            connection.execute(
+                "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+                (fts_rowid(pmid), pmid, title, abstract, " ".join(json.loads(mesh_json))),
+            )
+        connection.execute("INSERT INTO spark_meta VALUES('fts_rowid_is_pmid','1')")
+
+
 def initialize_database(connection: sqlite3.Connection) -> None:
     """Create the durable document, full-text and deletion-ledger schema."""
     connection.executescript(
@@ -166,8 +194,13 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             source_file TEXT NOT NULL,
             deleted_at_utc TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS spark_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         """
     )
+    _migrate_fts_rowids(connection)
 
 
 def ingest_file(
@@ -236,10 +269,12 @@ def ingest_file(
                     (record["pmid"], title, abstract, record["doi"], record["pmcid"],
                      json.dumps(mesh, ensure_ascii=False), digest),
                 )
-                connection.execute("DELETE FROM docs_fts WHERE pmid=?", (record["pmid"],))
                 connection.execute(
-                    "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES(?,?,?,?)",
-                    (record["pmid"], title, abstract, " ".join(mesh)),
+                    "DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),)
+                )
+                connection.execute(
+                    "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+                    (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
                 )
                 connection.execute(
                     "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
@@ -249,7 +284,7 @@ def ingest_file(
             # Apply them after all article events, and count each PMID once.
             for pmid in sorted(pending_deletions):
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-                connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+                connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
                 connection.execute(
                     """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                     ON CONFLICT(pmid) DO UPDATE SET

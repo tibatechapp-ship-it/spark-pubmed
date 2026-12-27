@@ -35,6 +35,7 @@ from e0_common import (  # noqa: E402
     select_topics_2015,
     select_topics_2016,
 )
+from trec_pmc_ids import load_pmc_to_pmid, remap_qrels  # noqa: E402
 
 ROOT = BUILD / "corpus-fulljudged"
 BATCH_DIR = ROOT / "batches"
@@ -95,6 +96,10 @@ def main() -> int:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     qrels_2015 = load_qrels(BUILD / "qrels-2015.txt")
     qrels_2016 = load_qrels(BUILD / "qrels-2016.txt")
+    mapping = load_pmc_to_pmid(BUILD / "PMC-ids.csv.gz")
+    qrels_2015, unmapped_2015 = remap_qrels(qrels_2015, mapping)
+    qrels_2016, unmapped_2016 = remap_qrels(qrels_2016, mapping)
+    print(f"judgments without PMID: 2015={unmapped_2015} 2016={unmapped_2016}", flush=True)
     topics_2015 = [t["number"] for t in select_topics_2015()]
     topics_2016 = [t["number"] for t in select_topics_2016()]
 
