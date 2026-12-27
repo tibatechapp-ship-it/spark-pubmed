@@ -61,8 +61,14 @@ class SnapshotContentIntegrityTests(unittest.TestCase):
     def test_valid_snapshot_passes_both_new_p0_gates(self) -> None:
         report = validate_snapshot(self.database, expected_docs=1)
         checks = {check.name: check for check in report.checks}
-        self.assertTrue(checks["fts_content_alignment"].ok, checks["fts_content_alignment"].detail)
-        self.assertTrue(checks["deletion_exclusivity"].ok, checks["deletion_exclusivity"].detail)
+        self.assertTrue(
+            checks["fts_content_alignment"].ok,
+            checks["fts_content_alignment"].detail,
+        )
+        self.assertTrue(
+            checks["deletion_exclusivity"].ok,
+            checks["deletion_exclusivity"].detail,
+        )
 
     def test_stale_fts_text_is_rejected_even_when_pmid_counts_match(self) -> None:
         with sqlite3.connect(self.database) as connection:

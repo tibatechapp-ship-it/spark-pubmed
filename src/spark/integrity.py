@@ -130,7 +130,6 @@ def _probe_fts_structure(connection: sqlite3.Connection) -> tuple[bool, str]:
         connection.execute("RELEASE fts_probe")
 
 
-
 def _probe_fts_content_alignment(connection: sqlite3.Connection) -> tuple[bool, str]:
     """Compare every indexed field with its authoritative SQLite document.
 
