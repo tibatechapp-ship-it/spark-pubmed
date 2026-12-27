@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+import shutil
 import sqlite3
 import sys
 import sys
@@ -70,11 +71,16 @@ def main(out: Path) -> None:
     work.mkdir(exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     input_manifest: dict[str, dict[str, object]] = {}
+    archived_inputs = out / "inputs"
+    archived_inputs.mkdir(parents=True, exist_ok=True)
     for name, url in FILES.items():
         payload = fetch(url)
         (work / name).write_bytes(payload)
+        archived_path = archived_inputs / name
+        shutil.copy2(work / name, archived_path)
         input_manifest[name] = {
             "url": url,
+            "archive_path": str(archived_path.relative_to(out)),
             "bytes": len(payload),
             "sha256": hashlib.sha256(payload).hexdigest(),
         }
@@ -115,8 +121,11 @@ def main(out: Path) -> None:
     pmids = sorted({p for _, q in years.values() for judged in q.values() for p in judged})
     fetch_corpus(pmids, work / "corpus.xml")
     corpus_bytes = (work / "corpus.xml").read_bytes()
+    corpus_archive = out / "corpus.xml"
+    shutil.copy2(work / "corpus.xml", corpus_archive)
     report["corpus"] = {
         "requested_unique_pmids": len(pmids),
+        "archive_path": corpus_archive.name,
         "bytes": len(corpus_bytes),
         "sha256": hashlib.sha256(corpus_bytes).hexdigest(),
     }
