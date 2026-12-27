@@ -29,8 +29,11 @@ from spark import ingest_journal, integrity, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     _record,
+    fts_rowid,
     initialize_database,
     open_xml,
+    record_rejection,
+    rejection_of,
 )
 from spark.integrity import CheckResult, ValidationReport
 from spark.snapshot_manager import SnapshotStore
@@ -63,13 +66,16 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
                 stack.append(element)
                 continue
             if element.tag == "PubmedArticle":
-                record = _record(element)
+                rejection = rejection_of(element)
+                record = None if rejection else _record(element)
                 if len(stack) > 1:
                     stack[-2].remove(element)
                 element.clear()
                 stack.pop()
                 if record is not None:
                     yield "upsert", record
+                else:
+                    yield "reject", rejection
                 continue
             if element.tag == "DeleteCitation":
                 pmids = [
@@ -222,10 +228,10 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
             digest,
         ),
     )
-    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (record["pmid"],))
+    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),))
     connection.execute(
-        "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES(?,?,?,?)",
-        (record["pmid"], title, abstract, " ".join(mesh)),
+        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+        (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
     )
 
 
@@ -276,13 +282,18 @@ def _apply_source_file(
     started_at = ingest_journal.utcnow_iso()
     counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
     deletes: list[str] = []
-    usable_events = 0
+    usable_events = rejected = 0
     with connection:  # crash here rolls the whole file back, journal row included
         for event, payload in iter_pubmed_events(source.path):
             if event == "upsert":
                 record = payload
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
+                    rejected += 1
+                    record_rejection(
+                        connection, source.filename, rejected,
+                        str(record["pmid"]), "empty title and abstract",
+                    )
                     continue
                 usable_events += 1
                 if not allow_reinstate and connection.execute(
@@ -301,12 +312,15 @@ def _apply_source_file(
                 )
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
+            elif event == "reject":
+                rejected += 1
+                record_rejection(connection, source.filename, rejected, **payload)
             else:
                 usable_events += 1
                 deletes.append(str(payload))
         for pmid in deletes:  # deletes win within a file, applied after upserts
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-            connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+            connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
