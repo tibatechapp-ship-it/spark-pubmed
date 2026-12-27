@@ -59,6 +59,8 @@ def validate_snapshot(
             ("sqlite_integrity", lambda: _probe_sqlite_integrity(connection)),
             ("journal_clean", lambda: _probe_journal_clean(connection)),
             ("index_alignment", lambda: _probe_index_alignment(connection)),
+            ("fts_content_alignment", lambda: _probe_fts_content_alignment(connection)),
+            ("deletion_exclusivity", lambda: _probe_deletion_exclusivity(connection)),
             ("fts_structure", lambda: _probe_fts_structure(connection)),
             ("expected_docs", lambda: _probe_expected_docs(connection, expected_docs)),
             (
@@ -126,6 +128,64 @@ def _probe_fts_structure(connection: sqlite3.Connection) -> tuple[bool, str]:
     finally:
         connection.execute("ROLLBACK TO fts_probe")
         connection.execute("RELEASE fts_probe")
+
+
+def _probe_fts_content_alignment(connection: sqlite3.Connection) -> tuple[bool, str]:
+    """Compare every indexed field with its authoritative SQLite document."""
+    cursor = connection.execute(
+        """SELECT d.pmid, d.title, d.abstract, d.mesh_json,
+                  f.title, f.abstract, f.mesh
+           FROM docs AS d
+           JOIN docs_fts AS f ON f.pmid = d.pmid"""
+    )
+    checked = mismatches = 0
+    examples: list[str] = []
+    for pmid, title, abstract, mesh_json, fts_title, fts_abstract, fts_mesh in cursor:
+        checked += 1
+        try:
+            mesh = json.loads(mesh_json)
+            expected_mesh = " ".join(str(term) for term in mesh)
+        except (TypeError, ValueError) as exc:
+            mismatches += 1
+            if len(examples) < 5:
+                examples.append(f"{pmid}: invalid mesh_json ({exc})")
+            continue
+        if (title, abstract, expected_mesh) != (fts_title, fts_abstract, fts_mesh):
+            mismatches += 1
+            if len(examples) < 5:
+                fields = []
+                if title != fts_title:
+                    fields.append("title")
+                if abstract != fts_abstract:
+                    fields.append("abstract")
+                if expected_mesh != fts_mesh:
+                    fields.append("mesh")
+                examples.append(f"{pmid}: mismatched {','.join(fields)}")
+    detail = f"checked={checked}, content_mismatches={mismatches}"
+    if examples:
+        detail += "; examples=" + "; ".join(examples)
+    return mismatches == 0, detail
+
+
+def _probe_deletion_exclusivity(connection: sqlite3.Connection) -> tuple[bool, str]:
+    """A PMID must be active or tombstoned, never both."""
+    rows = connection.execute(
+        """SELECT d.pmid
+           FROM docs AS d
+           INNER JOIN deletion_ledger AS tombstone ON tombstone.pmid = d.pmid
+           ORDER BY d.pmid
+           LIMIT 5"""
+    ).fetchall()
+    count = connection.execute(
+        """SELECT COUNT(*)
+           FROM docs AS d
+           INNER JOIN deletion_ledger AS tombstone ON tombstone.pmid = d.pmid"""
+    ).fetchone()[0]
+    examples = ", ".join(str(row[0]) for row in rows)
+    detail = f"active_tombstone_conflicts={count}"
+    if examples:
+        detail += f"; pmids={examples}"
+    return count == 0, detail
 
 
 def _probe_expected_docs(

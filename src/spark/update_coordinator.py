@@ -60,12 +60,14 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
     payloads and hashes remain byte-identical across ingestion paths.
     """
     stack: list[ET.Element] = []
+    article_position = 0
     with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
         for event, element in ET.iterparse(stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
                 continue
             if element.tag == "PubmedArticle":
+                article_position += 1
                 rejection = rejection_of(element)
                 record = None if rejection else _record(element)
                 if len(stack) > 1:
@@ -73,9 +75,10 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
                 element.clear()
                 stack.pop()
                 if record is not None:
+                    record["_source_position"] = article_position
                     yield "upsert", record
                 else:
-                    yield "reject", rejection
+                    yield "reject", {**rejection, "position": article_position}
                 continue
             if element.tag == "DeleteCitation":
                 pmids = [
@@ -280,18 +283,22 @@ def _apply_source_file(
     """
     _verify_source_identity(source)
     started_at = ingest_journal.utcnow_iso()
-    counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    counters = {
+        "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
+        "skipped_empty": 0, "rejected": 0,
+    }
     deletes: list[str] = []
-    usable_events = rejected = 0
+    usable_events = 0
     with connection:  # crash here rolls the whole file back, journal row included
         for event, payload in iter_pubmed_events(source.path):
             if event == "upsert":
                 record = payload
+                source_position = int(record["_source_position"])
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
-                    rejected += 1
+                    counters["rejected"] += 1
                     record_rejection(
-                        connection, source.filename, rejected,
+                        connection, source.filename, source_position,
                         str(record["pmid"]), "empty title and abstract",
                     )
                     continue
@@ -310,17 +317,50 @@ def _apply_source_file(
                 connection.execute(
                     "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                 )
+                content_sha256 = connection.execute(
+                    "SELECT content_sha256 FROM docs WHERE pmid=?", (record["pmid"],)
+                ).fetchone()[0]
+                connection.execute(
+                    """INSERT INTO record_source_history(
+                           pmid, action, content_sha256, source_file, source_kind,
+                           source_release, source_sequence, source_sha256,
+                           source_size_bytes, recorded_at_utc)
+                       VALUES (?, 'upsert', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        record["pmid"], content_sha256, source.filename, source.kind,
+                        source.release, source.sequence, source.sha256,
+                        source.size_bytes, started_at,
+                    ),
+                )
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             elif event == "reject":
-                rejected += 1
-                record_rejection(connection, source.filename, rejected, **payload)
+                counters["rejected"] += 1
+                record_rejection(
+                    connection, source.filename, int(payload["position"]),
+                    str(payload["pmid"]), str(payload["reason"]),
+                )
             else:
                 usable_events += 1
                 deletes.append(str(payload))
         for pmid in deletes:  # deletes win within a file, applied after upserts
+            prior = connection.execute(
+                "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
+            ).fetchone()
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
+            connection.execute(
+                """INSERT INTO record_source_history(
+                       pmid, action, content_sha256, source_file, source_kind,
+                       source_release, source_sequence, source_sha256,
+                       source_size_bytes, recorded_at_utc)
+                   VALUES (?, 'delete', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    pmid, prior[0] if prior else "", source.filename, source.kind,
+                    source.release, source.sequence, source.sha256,
+                    source.size_bytes, started_at,
+                ),
+            )
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
@@ -460,7 +500,10 @@ def _run_staged(
                 size_bytes=source.size_bytes,
             )
 
-    totals = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    totals = {
+        "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
+        "skipped_empty": 0, "rejected": 0,
+    }
     for action in plan.applications:
         try:
             counters = _apply_source_file(
@@ -538,6 +581,9 @@ def _no_op_result(
             for name, reason in manifest.duplicates
         ),
         docs_count=docs_count,
-        records={"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0},
+        records={
+            "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
+            "skipped_empty": 0, "rejected": 0,
+        },
         validation=report,
     )
