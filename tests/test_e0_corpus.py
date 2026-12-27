@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import csv
-from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 
 from spark.e0_corpus import validate_e0_corpus
 
