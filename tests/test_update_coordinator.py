@@ -16,6 +16,7 @@ from unittest import mock
 
 from spark import source_manifest, update_coordinator
 from spark.integrity import validate_snapshot
+from spark.provenance import source_history
 from spark.snapshot_manager import SnapshotStore
 from spark.source_manifest import (
     SourceFile,
@@ -466,6 +467,43 @@ class TestTombstoneLifecycle(CoordinatorTestBase):
         docs = _docs(self.store.active_path())
         self.assertNotIn("222", docs)
         self.assertEqual(self._ledger(), [("222", "pubmed25in0001.xml.gz")])
+
+
+class TestRecordSourceProvenance(CoordinatorTestBase):
+    def test_upsert_revision_and_deletion_retain_source_lineage(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        baseline_source = build_source_manifest([baseline]).files[0]
+        update_source = build_source_manifest([update]).files[0]
+
+        run_ingestion(self.store, [baseline])
+        run_ingestion(self.store, [update])
+        database = self.store.active_path()
+
+        revised = source_history(database, "111")
+        self.assertEqual([event["action"] for event in revised], ["upsert", "upsert"])
+        self.assertEqual(
+            [event["source_file"] for event in revised],
+            ["pubmed25n0001.xml.gz", "pubmed25in0001.xml.gz"],
+        )
+        self.assertEqual(
+            [event["source_sha256"] for event in revised],
+            [baseline_source.sha256, update_source.sha256],
+        )
+        self.assertTrue(all(len(str(event["content_sha256"])) == 64 for event in revised))
+        self.assertEqual(revised[-1]["source_kind"], "update")
+        self.assertEqual(revised[-1]["source_release"], "25")
+
+        deleted = source_history(database, "222")
+        self.assertEqual([event["action"] for event in deleted], ["upsert", "delete"])
+        self.assertEqual(deleted[-1]["source_file"], "pubmed25in0001.xml.gz")
+        self.assertEqual(deleted[-1]["source_sha256"], update_source.sha256)
+        self.assertEqual(deleted[-1]["content_sha256"], deleted[0]["content_sha256"])
+
+    def test_unknown_pmid_has_empty_history(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        self.assertEqual(source_history(self.store.active_path(), "does-not-exist"), [])
 
 
 if __name__ == "__main__":
