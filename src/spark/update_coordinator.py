@@ -283,7 +283,7 @@ def _apply_source_file(
     """
     _verify_source_identity(source)
     started_at = ingest_journal.utcnow_iso()
-    counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0, "rejected": 0}
     deletes: list[str] = []
     usable_events = 0
     with connection:  # crash here rolls the whole file back, journal row included
@@ -293,6 +293,7 @@ def _apply_source_file(
                 source_position = int(record["_source_position"])
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
+                    counters["rejected"] += 1
                     record_rejection(
                         connection, source.filename, source_position,
                         str(record["pmid"]), "empty title and abstract",
@@ -331,6 +332,7 @@ def _apply_source_file(
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             elif event == "reject":
+                counters["rejected"] += 1
                 record_rejection(
                     connection, source.filename, int(payload["position"]),
                     str(payload["pmid"]), str(payload["reason"]),
