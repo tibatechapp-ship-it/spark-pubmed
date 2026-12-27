@@ -131,7 +131,7 @@ def validate_e0_corpus(
         connection.close()
 
     missing_docs = sorted(set(all_pmids) - present_docs)
-    missing_fts = sorted(present_docs - present_fts)
+    missing_fts = sorted(set(all_pmids) - present_fts)
     per_query = {
         query_id: {
             "anchor_count": len(pmids),
