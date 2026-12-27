@@ -1,4 +1,5 @@
 """MeSH XML ingestion and deterministic exact-term expansion."""
+
 from __future__ import annotations
 
 import hashlib
@@ -71,25 +72,65 @@ def initialize_mesh_database(connection: sqlite3.Connection) -> None:
     connection.execute(
         "CREATE INDEX IF NOT EXISTS mesh_terms_normalized ON mesh_terms(lower(term))"
     )
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS mesh_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )"""
+    )
+
+
+def mesh_dictionary_version(connection: sqlite3.Connection) -> str | None:
+    """Return the recorded MeSH dictionary version, or ``None`` if unversioned."""
+    row = connection.execute(
+        "SELECT value FROM mesh_meta WHERE key='dictionary_version'"
+    ).fetchone()
+    return None if row is None else str(row[0])
 
 
 def ingest_mesh(
     path: str | Path,
     database: str | Path,
     *,
+    dictionary_version: str | None = None,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
-) -> dict[str, int]:
-    """Import a staged MeSH descriptor XML file; no network access is performed."""
+) -> dict[str, int | str]:
+    """Import a staged MeSH descriptor XML file; no network access is performed.
+
+    The import is an atomic dictionary replacement: every write happens in
+    one transaction, so descriptors that disappeared from the incoming
+    dictionary are removed (closing the upsert-only stale-term gap) and a
+    crash mid-import leaves the previous dictionary intact. When
+    ``dictionary_version`` is given it is recorded in ``mesh_meta``; a
+    version that sorts before the stored one is rejected, while re-importing
+    the stored version is allowed and idempotent. Versions are compared as
+    plain strings, so callers should use one consistent scheme (for example
+    ``2026``, ``2026a``, ``2026ab``).
+    """
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(source)
+    if dictionary_version is not None and not str(dictionary_version).strip():
+        raise ValueError("dictionary_version must be a non-empty string when provided")
     db = Path(database)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
-    records = terms = 0
+    records = terms = removed = 0
     try:
         with connection:
             initialize_mesh_database(connection)
+            stored = mesh_dictionary_version(connection)
+            if (
+                dictionary_version is not None
+                and stored is not None
+                and str(stored) > str(dictionary_version)
+            ):
+                raise ValueError(
+                    f"refusing to replace MeSH dictionary version {stored} with "
+                    f"older version {dictionary_version}"
+                )
+            removed = connection.execute("SELECT COUNT(*) FROM mesh_terms").fetchone()[0]
+            connection.execute("DELETE FROM mesh_terms")
             for record in iter_descriptors(
                 source, max_decompressed_bytes=max_decompressed_bytes
             ):
@@ -109,9 +150,22 @@ def ingest_mesh(
                     terms += 1
             if records == 0:
                 raise ValueError(f"No MeSH DescriptorRecord entries found in {source}")
+            if dictionary_version is not None:
+                connection.execute(
+                    """INSERT INTO mesh_meta(key, value) VALUES ('dictionary_version', ?)
+                    ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                    (str(dictionary_version),),
+                )
     finally:
         connection.close()
-    return {"descriptors": records, "terms": terms}
+    result: dict[str, int | str] = {
+        "descriptors": records,
+        "terms": terms,
+        "removed_terms": removed,
+    }
+    if dictionary_version is not None:
+        result["dictionary_version"] = str(dictionary_version)
+    return result
 
 
 def expand_mesh_query(database: str | Path, query: str) -> str:
@@ -127,7 +181,9 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
     cleaned = query.strip()
     if not cleaned:
         raise ValueError("query must not be empty")
-    connection = sqlite3.connect(database)
+    if not Path(database).is_file():
+        raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     try:
         exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_terms'"
