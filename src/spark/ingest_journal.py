@@ -25,7 +25,7 @@ REJECTED_UNRECOGNIZED = "rejected_unrecognized"
 QUARANTINED = "quarantined"
 SUPERSEDED = "superseded"
 
-JOURNAL_SCHEMA_VERSION = 1
+JOURNAL_SCHEMA_VERSION = 2
 
 RUN_APPLIED = "applied"
 RUN_ABORTED = "aborted"
@@ -65,6 +65,7 @@ def initialize_journal(connection: sqlite3.Connection) -> None:
             records_revised INTEGER NOT NULL DEFAULT 0,
             records_deleted INTEGER NOT NULL DEFAULT 0,
             records_skipped_empty INTEGER NOT NULL DEFAULT 0,
+            records_rejected INTEGER NOT NULL DEFAULT 0,
             started_at TEXT NOT NULL DEFAULT '',
             finished_at TEXT NOT NULL DEFAULT ''
         );
@@ -73,6 +74,11 @@ def initialize_journal(connection: sqlite3.Connection) -> None:
             ON ingest_files(kind, release, sequence, status);
         """
     )
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(ingest_files)")}
+    if "records_rejected" not in columns:
+        connection.execute(
+            "ALTER TABLE ingest_files ADD COLUMN records_rejected INTEGER NOT NULL DEFAULT 0"
+        )
     connection.execute(f"PRAGMA user_version={JOURNAL_SCHEMA_VERSION}")
 
 
@@ -108,8 +114,8 @@ def record_file_applied(
         """INSERT INTO ingest_files(
                run_id, filename, kind, release, sequence, sha256, size_bytes,
                status, detail, records_upserted, records_new, records_revised,
-               records_deleted, records_skipped_empty, started_at, finished_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               records_deleted, records_skipped_empty, records_rejected, started_at, finished_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             run_id,
             source.filename,
@@ -125,6 +131,7 @@ def record_file_applied(
             counters["revised"],
             counters["deleted"],
             counters["skipped_empty"],
+            counters["rejected"],
             started_at,
             utcnow_iso(),
         ),
