@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from e0_common import load_qrels, load_topics  # noqa: E402
 from trec_pmc_ids import load_pmc_to_pmid, remap_qrels  # noqa: E402
+from trec_topics import select_trec_topics  # noqa: E402
 
 from spark import eval_harness, retrieval  # noqa: E402
 from spark.ingest import ingest_file  # noqa: E402
@@ -90,15 +91,7 @@ def main(out: Path) -> None:
     for year in ("2015", "2016"):
         raw = load_qrels(work / f"qrels-{year}.txt")
         all_topics = load_topics(work / f"topics-{year}.xml")
-        topics = [t for t in all_topics if t.get("summary", "").strip()]
-        excluded_empty_summary = [
-            t["number"] for t in all_topics if not t.get("summary", "").strip()
-        ]
-        missing_qrels = [t["number"] for t in topics if t["number"] not in raw]
-        if missing_qrels:
-            raise ValueError(
-                f"CDS {year} topics missing qrels: {', '.join(missing_qrels)}"
-            )
+        topics, excluded_empty_summary = select_trec_topics(all_topics, raw)
         raw = {t["number"]: raw[t["number"]] for t in topics}
         qrels, unmapped = remap_qrels(raw, mapping)
         raw_judgments = sum(map(len, raw.values()))
