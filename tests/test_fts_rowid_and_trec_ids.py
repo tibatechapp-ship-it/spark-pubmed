@@ -1,9 +1,11 @@
 import sqlite3
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
-from spark.ingest import fts_rowid, initialize_database
+from spark.ingest import fts_rowid, ingest_file, initialize_database
+from spark.update_coordinator import iter_pubmed_events
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from trec_pmc_ids import remap_qrels  # noqa: E402
@@ -28,6 +30,30 @@ class FtsRowidTests(unittest.TestCase):
         for bad in ("", "0", "0123", "12a", "-5"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 fts_rowid(bad)
+
+
+class RejectionLedgerTests(unittest.TestCase):
+    def test_both_ingest_paths_record_rejected_records(self) -> None:
+        article = (
+            "<PubmedArticle><MedlineCitation><PMID>{}</PMID><Article>"
+            "<ArticleTitle>{}</ArticleTitle></Article></MedlineCitation></PubmedArticle>"
+        )
+        xml = "<PubmedArticleSet>{}{}{}</PubmedArticleSet>".format(
+            article.format("1", "ok"), article.format("x", "bad"), article.format("2", "")
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "a.xml"
+            source.write_text(xml, encoding="utf-8")
+            database = Path(directory) / "a.db"
+            ingest_file(source, database)
+            connection = sqlite3.connect(database)
+            rows = connection.execute(
+                "SELECT pmid FROM rejected_records ORDER BY position"
+            ).fetchall()
+            connection.close()
+            events = [kind for kind, _ in iter_pubmed_events(source)]
+        self.assertEqual(rows, [("x",), ("2",)])
+        self.assertEqual(events, ["upsert", "reject", "upsert"])
 
 
 class RemapQrelsTests(unittest.TestCase):
