@@ -1,0 +1,116 @@
+{
+  "cds2015": {
+    "topics": 30,
+    "judgments": 37807,
+    "without_pmid": 646,
+    "unicode61-and": {
+      "query_count": 30,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    },
+    "unicode61-or": {
+      "query_count": 30,
+      "ndcg@10": 0.1695285392461246,
+      "mrr@10": 0.4297222222222222,
+      "p@5": 0.25333333333333335,
+      "recall@100": 0.07124148338955862,
+      "topics_with_results": 30
+    },
+    "unicode61-narrow": {
+      "query_count": 30,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    },
+    "porter-and": {
+      "query_count": 30,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    },
+    "porter-or": {
+      "query_count": 30,
+      "ndcg@10": 0.18192361377430727,
+      "mrr@10": 0.4690740740740741,
+      "p@5": 0.2733333333333333,
+      "recall@100": 0.07843836331438132,
+      "topics_with_results": 30
+    },
+    "porter-narrow": {
+      "query_count": 30,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    }
+  },
+  "cds2016": {
+    "topics": 20,
+    "judgments": 24764,
+    "without_pmid": 868,
+    "unicode61-and": {
+      "query_count": 20,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    },
+    "unicode61-or": {
+      "query_count": 20,
+      "ndcg@10": 0.18708098859713657,
+      "mrr@10": 0.41125,
+      "p@5": 0.24,
+      "recall@100": 0.1033733236311641,
+      "topics_with_results": 20
+    },
+    "unicode61-narrow": {
+      "query_count": 20,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    },
+    "porter-and": {
+      "query_count": 20,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    },
+    "porter-or": {
+      "query_count": 20,
+      "ndcg@10": 0.1847847429843835,
+      "mrr@10": 0.5629761904761905,
+      "p@5": 0.27,
+      "recall@100": 0.11471849421950539,
+      "topics_with_results": 20
+    },
+    "porter-narrow": {
+      "query_count": 20,
+      "ndcg@10": 0.0,
+      "mrr@10": 0.0,
+      "p@5": 0.0,
+      "recall@100": 0.0,
+      "topics_with_results": 0
+    }
+  },
+  "ingest": {
+    "parsed": 45383,
+    "imported": 45383,
+    "skipped_empty": 0,
+    "skipped_deleted": 0,
+    "deleted": 0
+  },
+  "docs": 45383
+}

@@ -649,5 +649,78 @@ class TestPromoteCrashWindows(HardeningTestBase):
         self.assertEqual(_docs(self.store.active_path()), {"111", "333"})
 
 
+class TestWalConcurrencyProfile(HardeningTestBase):
+    """G-049 (partial): the journal profile is WAL — read-only consumers see
+    committed state during an open write transaction, and a clean close
+    leaves a single database file per promoted generation."""
+
+    def test_promoted_generation_is_wal_and_sidecar_free(self) -> None:
+        run_ingestion(self.store, [self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Heart failure treatment", "Patients received therapy.")),
+        )])
+        db = self.store.active_path()
+        # the run's read-write validation close checkpoints WAL away
+        self.assertFalse((db.parent / "spark.sqlite3-wal").exists())
+        self.assertFalse((db.parent / "spark.sqlite3-shm").exists())
+        reader = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            self.assertEqual(reader.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            self.assertEqual(reader.execute("SELECT COUNT(*) FROM docs").fetchone()[0], 1)
+        finally:
+            reader.close()
+        # a read-only reader may leave sidecars behind it cannot clean
+        # (a 0-byte wal plus shm); they carry no data — the main file stays
+        # self-sufficient for copies, and the next writer's close removes them
+        wal = db.parent / "spark.sqlite3-wal"
+        if wal.exists():
+            self.assertEqual(wal.stat().st_size, 0)
+
+    def test_incremental_seed_from_wal_source_stays_readable(self) -> None:
+        run_ingestion(self.store, [self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Heart failure treatment", "Patients received therapy.")),
+        )])
+        result = run_ingestion(self.store, [self._source(
+            "pubmed25in0001.xml.gz",
+            _xml(_article("333", "Immunotherapy cohort", "Checkpoint inhibitors studied.")),
+        )])
+        self.assertTrue(result.promoted)
+        db = self.store.active_path()
+        self.assertFalse((db.parent / "spark.sqlite3-wal").exists())
+        reader = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            self.assertEqual(reader.execute("SELECT COUNT(*) FROM docs").fetchone()[0], 2)
+        finally:
+            reader.close()
+
+    def test_reader_sees_committed_state_during_open_write(self) -> None:
+        run_ingestion(self.store, [self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Heart failure treatment", "Patients received therapy.")),
+        )])
+        db = self.store.active_path()
+        scratch = self.root / "wal-write-probe.sqlite3"
+        source_conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        target_conn = sqlite3.connect(scratch)
+        source_conn.backup(target_conn)
+        target_conn.close()
+        source_conn.close()
+        writer = sqlite3.connect(scratch)
+        writer.execute(
+            "INSERT INTO docs VALUES ('999', 't', 'a', '', '', '[]', 'x')"
+        )
+        reader = sqlite3.connect(f"file:{scratch}?mode=ro", uri=True)
+        try:
+            self.assertEqual(
+                reader.execute("SELECT COUNT(*) FROM docs").fetchone()[0], 1
+            )
+        finally:
+            reader.close()
+        writer.rollback()
+        writer.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()

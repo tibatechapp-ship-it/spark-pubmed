@@ -76,6 +76,10 @@ def regenerate_qrels() -> dict[str, int]:
 
 
 def main() -> int:
+    raise SystemExit(
+        "obsolete: the surviving store was built by reading TREC PMCIDs as PMIDs; "
+        "rebuild with build_e0_fulljudged_corpus.py"
+    )
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     counts = regenerate_qrels()
     if counts != EXPECTED:

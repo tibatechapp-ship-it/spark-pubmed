@@ -30,8 +30,11 @@ from spark import ingest_journal, integrity, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     _record,
+    fts_rowid,
     initialize_database,
     open_xml,
+    record_rejection,
+    rejection_of,
 )
 from spark.integrity import CheckResult, ValidationReport
 from spark.snapshot_manager import SnapshotStore
@@ -94,7 +97,9 @@ def iter_pubmed_events(
 
     When ``stats`` is given, articles that fail record validation (missing
     PMID or citation) are counted under ``stats["rejected_invalid"]`` instead
-    of being dropped silently. When ``stream`` is given, events are read from
+    of being dropped silently; the same failures are also yielded as
+    ``("reject", {pmid, reason})`` events so callers can persist them in the
+    rejected-record ledger. When ``stream`` is given, events are read from
     that (already opened, caller-owned) stream instead of opening ``path`` —
     used by the coordinator to bind the content digest to the parsed bytes.
     """
@@ -114,15 +119,18 @@ def _iter_events(
             stack.append(element)
             continue
         if element.tag == "PubmedArticle":
-            record = _record(element)
+            rejection = rejection_of(element)
+            record = None if rejection else _record(element)
             if len(stack) > 1:
                 stack[-2].remove(element)
             element.clear()
             stack.pop()
             if record is not None:
                 yield "upsert", record
-            elif stats is not None:
-                stats["rejected_invalid"] += 1
+            else:
+                if stats is not None:
+                    stats["rejected_invalid"] += 1
+                yield "reject", rejection
             continue
         if element.tag == "DeleteCitation":
             pmids = [
@@ -292,10 +300,10 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
             digest,
         ),
     )
-    connection.execute("DELETE FROM docs_fts WHERE pmid=?", (record["pmid"],))
+    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),))
     connection.execute(
-        "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES(?,?,?,?)",
-        (record["pmid"], title, abstract, " ".join(mesh)),
+        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+        (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
     )
 
 
@@ -356,8 +364,7 @@ def _apply_source_file(
         "rejected_invalid": 0,
     }
     deletes: list[str] = []
-    usable_events = 0
-    invalid_stats = {"rejected_invalid": 0}
+    usable_events = rejected = 0
     with connection:  # crash here rolls the whole file back, journal row included
         raw_handle = Path(source.path).open("rb")
         try:
@@ -369,13 +376,16 @@ def _apply_source_file(
                 stream = gzip.GzipFile(fileobj=hashing)
             else:
                 stream = hashing
-            for event, payload in iter_pubmed_events(
-                source.path, stats=invalid_stats, stream=stream
-            ):
+            for event, payload in iter_pubmed_events(source.path, stream=stream):
                 if event == "upsert":
                     record = payload
                     if not str(record["title"]) and not str(record["abstract"]):
                         counters["skipped_empty"] += 1
+                        rejected += 1
+                        record_rejection(
+                            connection, source.filename, rejected,
+                            str(record["pmid"]), "empty title and abstract",
+                        )
                         continue
                     usable_events += 1
                     if not allow_reinstate and connection.execute(
@@ -394,6 +404,9 @@ def _apply_source_file(
                     )
                     counters["upserted"] += 1
                     counters["revised" if exists else "new"] += 1
+                elif event == "reject":
+                    rejected += 1
+                    record_rejection(connection, source.filename, rejected, **payload)
                 else:
                     usable_events += 1
                     deletes.append(str(payload))
@@ -401,7 +414,7 @@ def _apply_source_file(
             raw_handle.close()
         for pmid in deletes:  # deletes win within a file, applied after upserts
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-            connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
+            connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
@@ -410,7 +423,7 @@ def _apply_source_file(
                 (pmid, source.filename, started_at),
             )
             counters["deleted"] += 1 if removed.rowcount else 0
-        counters["rejected_invalid"] += invalid_stats["rejected_invalid"]
+        counters["rejected_invalid"] += rejected
         # G-066: the journaled sha256 names the exact bytes the parser
         # consumed; drift here means the file changed after verification.
         observed = hashing.hexdigest()
@@ -598,8 +611,14 @@ def _run_staged(
         store.discard_staging()
         failed = "; ".join(f"{c.name} ({c.detail})" for c in report.failures)
         raise IngestAbortedError(f"validation gate failed: {failed}")
-    generation = store.promote(report)
+    # WAL hygiene (G-049): checkpoint and detach before the staging directory
+    # is renamed into place — a close after promote would leave a ``-wal``
+    # sidecar in the promoted generation, because the close-time cleanup runs
+    # under the old path. Closing first also means the promoted file is
+    # fully checkpointed before ``promote`` fsyncs it.
     docs_count = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+    connection.close()
+    generation = store.promote(report)
     return CoordinatorResult(
         generation=generation,
         mode=plan.mode,
