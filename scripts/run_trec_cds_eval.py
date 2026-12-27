@@ -23,7 +23,7 @@ from spark.ingest import ingest_file  # noqa: E402
 
 NIST = "https://trec.nist.gov/data/clinical/"
 FILES = {
-    "topics-2015.xml": NIST + "topics2015A.xml",
+    "topics-2015.xml": NIST + "topics-2015-A.xml",
     "topics-2016.xml": NIST + "topics2016.xml",
     "qrels-2015.txt": NIST + "qrels-treceval-2015.txt",
     "qrels-2016.txt": NIST + "qrels-treceval-2016.txt",
@@ -45,6 +45,7 @@ def fetch(url: str, data: bytes | None = None) -> bytes:
                 return response.read()
         except OSError:
             if attempt == 3:
+                print(f"failed: {url}", flush=True)
                 raise
             time.sleep(10)
     raise AssertionError("unreachable")
