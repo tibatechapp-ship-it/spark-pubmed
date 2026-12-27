@@ -1,5 +1,7 @@
 # SPARK — Current Architecture
 
+> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
+
 **Snapshot:** 2026-12-26 (v2 refresh)  
 **Base:** `main@05bd25bff5eca04b033430ddc273b4a5e6ad3e36` — the diagram below reflects `main`, not open PRs.
 

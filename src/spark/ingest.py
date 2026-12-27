@@ -98,12 +98,17 @@ def iter_pubmed_stream(
     path: str | Path,
     *,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+    stats: dict[str, int] | None = None,
 ) -> Iterator[tuple[str, object]]:
     """Yield ``("article", record)`` and ``("delete", pmid)`` events.
 
     Memory stays bounded to one PubMed element, and ``DeleteCitation`` blocks
     are surfaced explicitly so callers can remove withdrawn citations instead
     of silently keeping them searchable.
+
+    When ``stats`` is given, articles that fail record validation (missing
+    PMID or citation) are counted under ``stats["rejected_invalid"]`` instead
+    of being dropped silently.
     """
     source = Path(path)
     stack: list[ET.Element] = []
@@ -120,6 +125,8 @@ def iter_pubmed_stream(
                 stack.pop()
                 if record is not None:
                     yield "article", record
+                elif stats is not None:
+                    stats["rejected_invalid"] += 1
                 continue
             if element.tag == "DeleteCitation":
                 pmids = [
@@ -197,12 +204,15 @@ def ingest_file(
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db)
     imported = skipped = parsed = deleted = skipped_deleted = 0
+    invalid_stats = {"rejected_invalid": 0}
     pending_deletions: set[str] = set()
     try:
         initialize_database(connection)
         with connection:
             for kind, payload in iter_pubmed_stream(
-                source, max_decompressed_bytes=max_decompressed_bytes
+                source,
+                max_decompressed_bytes=max_decompressed_bytes,
+                stats=invalid_stats,
             ):
                 if kind == "delete":
                     pending_deletions.add(str(payload))
@@ -259,6 +269,14 @@ def ingest_file(
                 )
                 deleted += 1
             if parsed == 0 and deleted == 0:
+                if invalid_stats["rejected_invalid"]:
+                    # G-061: records were present but every one failed record
+                    # validation — say so instead of the misleading "no records".
+                    raise ValueError(
+                        f"all {invalid_stats['rejected_invalid']} PubMed records in "
+                        f"{source} were rejected as invalid (missing PMID or "
+                        "citation); nothing accepted"
+                    )
                 raise ValueError(f"No PubMedArticle records found in {source}")
             active_records = parsed - skipped_deleted
             if (
@@ -278,4 +296,5 @@ def ingest_file(
         "skipped_empty": skipped,
         "skipped_deleted": skipped_deleted,
         "deleted": deleted,
+        "rejected_invalid": invalid_stats["rejected_invalid"],
     }

@@ -48,13 +48,19 @@ class IngestAbortedError(RuntimeError):
     """Raised when a run cannot produce a complete, validated snapshot."""
 
 
-def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
+def iter_pubmed_events(
+    path: str | Path, stats: dict[str, int] | None = None
+) -> Iterator[tuple[str, Any]]:
     """Yield ``("upsert", record)`` and ``("delete", pmid)`` in stream order.
 
     ``DeleteCitation`` elements are siblings of ``PubmedArticle`` inside
     ``PubmedArticleSet``; both are cleared while streaming so memory stays
     bounded to one element. Reuses the importer's record parser so stored
     payloads and hashes remain byte-identical across ingestion paths.
+
+    When ``stats`` is given, articles that fail record validation (missing
+    PMID or citation) are counted under ``stats["rejected_invalid"]`` instead
+    of being dropped silently.
     """
     stack: list[ET.Element] = []
     with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
@@ -70,6 +76,8 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
                 stack.pop()
                 if record is not None:
                     yield "upsert", record
+                elif stats is not None:
+                    stats["rejected_invalid"] += 1
                 continue
             if element.tag == "DeleteCitation":
                 pmids = [
@@ -86,6 +94,23 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
                         yield "delete", pmid
                 continue
             stack.pop()
+
+
+def resolve_database(path: str | Path) -> Path | None:
+    """Resolve a ``--db`` argument to its snapshot store root, if it lives in one.
+
+    Accepts the store root itself, or anything inside it — a snapshot
+    generation directory or the SQLite file within one — walking upward to the
+    first directory holding ``snapshots/``. Returns ``None`` for anything
+    else, so callers keep the legacy single-file importer available.
+    """
+    current = Path(path).resolve()
+    while True:
+        if (current / "snapshots").is_dir():
+            return current
+        if current == current.parent:
+            return None
+        current = current.parent
 
 
 @dataclass(frozen=True)
@@ -274,16 +299,25 @@ def _apply_source_file(
     """
     _verify_source_identity(source)
     started_at = ingest_journal.utcnow_iso()
-    counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    counters = {
+        "upserted": 0,
+        "new": 0,
+        "revised": 0,
+        "deleted": 0,
+        "skipped_empty": 0,
+        "rejected_invalid": 0,
+    }
     deletes: list[str] = []
     usable_events = 0
+    invalid_stats = {"rejected_invalid": 0}
     with connection:  # crash here rolls the whole file back, journal row included
-        for event, payload in iter_pubmed_events(source.path):
+        for event, payload in iter_pubmed_events(source.path, stats=invalid_stats):
             if event == "upsert":
                 record = payload
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
                     continue
+                usable_events += 1
                 usable_events += 1
                 if not allow_reinstate and connection.execute(
                     "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
@@ -315,8 +349,13 @@ def _apply_source_file(
                 (pmid, source.filename, started_at),
             )
             counters["deleted"] += 1 if removed.rowcount else 0
+        counters["rejected_invalid"] += invalid_stats["rejected_invalid"]
         if usable_events == 0:
-            raise ValueError(f"no usable PubMed records found in {source.filename}")
+            raise ValueError(
+                f"no usable PubMed records found in {source.filename} "
+                f"(rejected_invalid={counters['rejected_invalid']}, "
+                f"skipped_empty={counters['skipped_empty']})"
+            )
         ingest_journal.record_file_applied(connection, run_id, source, counters, started_at)
     return counters
 
@@ -446,7 +485,14 @@ def _run_staged(
                 size_bytes=source.size_bytes,
             )
 
-    totals = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
+    totals = {
+        "upserted": 0,
+        "new": 0,
+        "revised": 0,
+        "deleted": 0,
+        "skipped_empty": 0,
+        "rejected_invalid": 0,
+    }
     for action in plan.applications:
         try:
             counters = _apply_source_file(
@@ -524,6 +570,13 @@ def _no_op_result(
             for name, reason in manifest.duplicates
         ),
         docs_count=docs_count,
-        records={"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0},
+        records={
+            "upserted": 0,
+            "new": 0,
+            "revised": 0,
+            "deleted": 0,
+            "skipped_empty": 0,
+            "rejected_invalid": 0,
+        },
         validation=report,
     )

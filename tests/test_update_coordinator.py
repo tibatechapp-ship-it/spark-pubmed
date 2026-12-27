@@ -148,6 +148,7 @@ class TestOrderedIngestion(CoordinatorTestBase):
         self.assertEqual(result.mode, "incremental")
         self.assertEqual(result.records, {
             "upserted": 2, "new": 1, "revised": 1, "deleted": 1, "skipped_empty": 0,
+            "rejected_invalid": 0,
         })
         self.assertEqual(result.generation, "000002")
         docs = _docs(self.store.active_path())
@@ -208,7 +209,7 @@ class TestOrderedIngestion(CoordinatorTestBase):
         update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
         run_ingestion(self.store, [baseline])
 
-        def crashing_factory(path: Path):
+        def crashing_factory(path: Path, stats: dict | None = None):
             for index, event in enumerate(iter_pubmed_events(path)):
                 if index >= 1:
                     raise RuntimeError("simulated crash mid-file")

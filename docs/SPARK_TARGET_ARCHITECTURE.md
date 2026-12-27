@@ -1,5 +1,7 @@
 # SPARK — Target Architecture
 
+> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
+
 **Decision state:** target proposal; no engine/model adoption authorized by this document.  
 **Governing rule:** repair data correctness, freeze evaluation and prove compatibility before selecting or tuning retrieval engines.
 

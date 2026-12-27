@@ -1,5 +1,7 @@
 # SPARK — Acceptance Criteria and Verification Contract
 
+> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
+
 This document defines evidence required to move a capability from prototype to accepted. Passing unit tests alone is never sufficient.
 
 ## Global rules

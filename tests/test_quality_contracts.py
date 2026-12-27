@@ -51,6 +51,7 @@ class TestSparkIngestionContracts(unittest.TestCase):
                     "skipped_empty": 0,
                     "skipped_deleted": 0,
                     "deleted": 0,
+                    "rejected_invalid": 0,
                 }
             )
             evidence = verify_evidence(database, "9001", "beta-blocker therapy")

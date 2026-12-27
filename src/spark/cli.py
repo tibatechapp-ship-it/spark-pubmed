@@ -27,7 +27,7 @@ from spark.provenance import verify_evidence
 from spark.retrieval import search
 from spark.run_capsule import create_capsule, verify_capsule
 from spark.snapshot_manager import SnapshotStore
-from spark.update_coordinator import run_ingestion
+from spark.update_coordinator import resolve_database, run_ingestion
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +37,11 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = commands.add_parser("ingest", help="stream PubMed XML into a local SQLite index")
     ingest.add_argument("xml_file")
     ingest.add_argument("--db", required=True)
+    ingest.add_argument(
+        "--legacy",
+        action="store_true",
+        help="bypass the coordinator and write through the legacy single-file importer",
+    )
     ingest.add_argument(
         "--allow-reinstate",
         action="store_true",
@@ -224,6 +229,21 @@ def _parse_update_starts(entries: list[str]) -> dict[str, int] | None:
 
 def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "ingest":
+        # G-062: route through the coordinator by default whenever the --db
+        # argument names a snapshot store (or anything inside one); an existing
+        # directory is provisioned as a new store. --legacy, or a plain SQLite
+        # file path, keeps the single-file importer.
+        if not args.legacy:
+            db_path = Path(args.db)
+            store_root = resolve_database(db_path)
+            if store_root is None and db_path.is_dir():
+                store_root = db_path
+            if store_root is not None:
+                return run_ingestion(
+                    SnapshotStore(store_root),
+                    [args.xml_file],
+                    allow_reinstate=args.allow_reinstate,
+                ).as_dict()
         return ingest_file(args.xml_file, args.db, allow_reinstate=args.allow_reinstate)
     if args.command == "update":
         result = run_ingestion(

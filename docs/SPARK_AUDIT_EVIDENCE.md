@@ -1,5 +1,7 @@
 # SPARK — Audit Evidence and Source Register
 
+> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
+
 **Audit date:** 2026-12-26 (v1 + v2 refresh)  
 **Audited base:** `main@05bd25bff5eca04b033430ddc273b4a5e6ad3e36`  
 **PRs under review:** #10 `4765c9fc57f76331acf3fc485f49c59e49463bd3`; #11 (this branch); #12 `4cbcc511df24515ffc04d7ae6c92403ee726182d`

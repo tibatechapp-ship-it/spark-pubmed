@@ -1,5 +1,4 @@
 # SPARK Asset Audit Method
-
 **Version:** 1.0  
 **Snapshot:** 2026-12-25
 

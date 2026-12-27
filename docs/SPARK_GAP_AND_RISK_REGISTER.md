@@ -1,5 +1,7 @@
 # SPARK — Gap and Risk Register
 
+> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
+
 **Snapshot:** 2026-12-26 (v2 refresh). Findings are based on inspected code/docs, live GitHub state, a full local clone, executed tests (Python 3.12.16) and independently reproduced probe scenarios (re-runnable artifacts committed under `docs/audit_evidence/`); unexecuted tests are never presented as verified failures.  
 **Status legend:** `OPEN` = present on `main` (or on PR #12 where noted); `FIXED-12` = fix implemented on PR #12 (`4cbcc51`, open draft, CI green) and pending review/merge; `PART-12` = partially fixed on PR #12 with a documented remainder.  
 **Numbering note:** G-025/G-026 record the PR #12 review findings published on this branch by the parallel audit pass; v2 items discovered by local verification are G-027..G-031.

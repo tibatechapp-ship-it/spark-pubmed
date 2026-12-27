@@ -1,5 +1,7 @@
 # SPARK — Development and Improvement Roadmap
 
+> **[Superseded — 2026-12-27]** هذه النسخة (v2) تجاوزها التدقيق v3 المُنفَّذ: الانسحاب الحالي في `docs/audit-v3/` وحالة التنفيذ في `docs/audit-v3/IMPLEMENTATION_STATUS.md`. تُترك هنا للسجل التاريخي فقط.
+
 **Roadmap date:** 2026-12-26 (v2 refresh)  
 **Ordering:** dependency and risk first; not effort or feature appeal.  
 **No implementation is authorized by this roadmap.** PR #12 already delivers a verified subset of Stage 1/7 hardening as an unmerged draft; everything else below remains to be built after roadmap approval.

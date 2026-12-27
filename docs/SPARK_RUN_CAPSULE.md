@@ -1,5 +1,4 @@
 # SPARK Run Capsule
-
 **A portable chain-of-custody record for every benchmark and retrieval run.**
 
 A Run Capsule records the exact source files, model/index artifacts, retrieval configuration, evaluation identifier, code revision and runtime identity used by an experiment. It hashes inputs in streaming chunks and writes a canonical JSON manifest with its own SHA-256 fingerprint.

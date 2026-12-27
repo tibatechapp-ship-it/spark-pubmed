@@ -80,6 +80,7 @@ class TestDeleteCitationHandling(unittest.TestCase):
                     "skipped_empty": 0,
                     "skipped_deleted": 0,
                     "deleted": 1,
+                    "rejected_invalid": 0,
                 },
             )
             with sqlite3.connect(database) as connection:
