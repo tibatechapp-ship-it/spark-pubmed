@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-_ANCHOR_SPLIT = re.compile(r"[\\s,;]+")
+_ANCHOR_SPLIT = re.compile(r"[\s,;]+")
 
 
 def _read_csv(path: str | Path, required: set[str]) -> list[dict[str, str]]:
