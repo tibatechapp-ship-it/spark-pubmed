@@ -1,4 +1,5 @@
 # SPARK Technical Asset Register
+
 **Snapshot date:** 2026-12-25  
 **Scope:** reusable technical capabilities, libraries, models, data resources, evaluation assets, packaging and operational methods.  
 **Naming policy:** this register identifies technologies and implementations only. It does not name competing products or external solution projects.  

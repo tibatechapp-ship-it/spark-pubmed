@@ -1,4 +1,5 @@
 # SPARK — Capability Architecture
+
 **Product identity:** SPARK Scientific Retrieval & Evidence Engine  
 **Architecture revision:** 1.0  
 **Implementation language:** Python for all SPARK-owned executable logic.
