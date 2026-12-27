@@ -82,6 +82,57 @@ class TestCli(unittest.TestCase):
             self.assertEqual(failed.returncode, 1)
             self.assertIn("MeSH index not found", failed.stderr)
 
+    def test_search_match_modes_default_or_and_explicit_and_narrow(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        xml = (
+            '<?xml version="1.0"?><PubmedArticleSet>'
+            "<PubmedArticle><MedlineCitation><PMID>101</PMID><Article>"
+            "<ArticleTitle>Corticosteroids in severe pneumonia</ArticleTitle>"
+            "<Abstract><AbstractText>Mortality fell in hospitalised adults.</AbstractText></Abstract>"
+            "</Article></MedlineCitation></PubmedArticle>"
+            "<PubmedArticle><MedlineCitation><PMID>202</PMID><Article>"
+            "<ArticleTitle>Mortality trends in cardiology</ArticleTitle>"
+            "<Abstract><AbstractText>Registry data for hospitalised adults.</AbstractText></Abstract>"
+            "</Article></MedlineCitation></PubmedArticle>"
+            "</PubmedArticleSet>"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, database = root / "baseline.xml", root / "index.db"
+            source.write_text(xml, encoding="utf-8")
+            ingested = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "ingest", str(source),
+                 "--db", str(database)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(ingested.returncode, 0, ingested.stderr)
+
+            def run_search(*extra: str):
+                result = subprocess.run(
+                    [sys.executable, "-m", "spark.cli", "search",
+                     "corticosteroids registry", "--db", str(database), *extra],
+                    check=False, capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+
+            # default is the adopted E1 OR policy (ADR-0004)
+            self.assertEqual({row["pmid"] for row in run_search()}, {"101", "202"})
+            # explicit strict AND reproduces the frozen baseline (empty here)
+            self.assertEqual(run_search("--match-mode", "and"), [])
+            narrow = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "search",
+                 "does corticosteroids", "--db", str(database),
+                 "--match-mode", "narrow"],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(narrow.returncode, 0, narrow.stderr)
+            self.assertEqual(
+                [row["pmid"] for row in json.loads(narrow.stdout)], ["101"]
+            )
+
     def test_evaluate_command_reports_frozen_metrics(self) -> None:
         import tempfile
         from pathlib import Path

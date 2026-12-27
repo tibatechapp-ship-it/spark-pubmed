@@ -12,7 +12,7 @@ SPARK is a Python-first research retrieval engine. It ingests source records, in
 |---|---|---|
 | **SPARK Intake** | Streaming PubMed XML/GZIP ingestion | Implemented baseline |
 | **SPARK Index** | SQLite document storage and FTS5 indexing | Implemented baseline |
-| **SPARK Recall** | Lexical BM25 retrieval | Implemented baseline |
+| **SPARK Recall** | Lexical BM25 retrieval; OR-relaxed default (E1), strict AND and narrow opt-in | Implemented; E0 independent sign-off pending |
 | **SPARK PubMed** | Bounded metadata-only E-utilities search (esearch + esummary) | Implemented; no corpus download, no execution |
 | **SPARK Concepts** | Staged MeSH ingestion and exact-term expansion | Implemented; release-scale validation pending |
 | **SPARK Vector** | Dense-vector search | Optional FAISS adapter |
@@ -49,6 +49,7 @@ spark ingest path/to/pubmed.xml.gz --db out/spark.db
 spark update path/to/pubmed25n0001.xml.gz --store out/store
 spark mesh-ingest path/to/desc.xml --db out/spark.db --dictionary-version 2026a
 spark search "heart failure" --db out/spark.db --limit 100
+spark search "heart failure" --db out/spark.db --match-mode and  # frozen baseline reproduction
 spark search "Heart Diseases" --db out/spark.db --mesh-expand
 spark pubmed-search "heart failure" --limit 20
 spark verify-evidence 123 --quote "exact source text" --db out/spark.db
@@ -58,6 +59,8 @@ spark validate-e0 docs/e0/queries.template.csv
 spark baseline-manifest --year 2026 --md5-sample 5
 spark mcp-search "biomedical"
 ```
+
+Default matching is the adopted E1 OR-relaxed policy (`docs/adr/ADR-0004-e1-or-default.md`): on the frozen e0-v1 pilot it raised MRR@10 from 0.04 to 0.463 (bootstrap 95% CI 0.350–0.578) and eliminated all 39 zero-result queries, with one disclosed P@10 regression event (e0q018). `--match-mode and` reproduces the frozen strict baseline byte-identically; `--match-mode narrow` exposes the measured-but-not-adopted E4 policy. With `--mesh-expand` the default resolves to strict `and`. E0 remains frozen pending independent sign-off; no full-corpus quality claim is made.
 
 MeSH data must be staged from an official release with its matching DTD. `pubmed-search` retrieves metadata only through the NCBI E-utilities API; results are candidate records for later verification, never evidence, and no corpus download or content execution happens. Set `SPARK_PUBMED_API_KEY` to use your own NCBI API key for the published rate limits; HTTPS origin, timeout and response-size caps are enforced from the runtime settings. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server. `evaluate-trec` scores TREC runfiles with trec_eval-convention metrics and a freeze manifest; `validate-e0` enforces the E0 query-freeze criteria against the populated template; `baseline-manifest` records the official NLM baseline release identity (metadata and MD5 sidecar samples only — it never downloads corpus files). `validate-e0-judgments` enforces the judgment-side freeze criteria (two initial assessments, adjudication consistency, per-query relevant coverage). The frozen e0-v1 evaluation set lives in `docs/e0/`: `queries.csv` (50 eligible queries across 10 topic strata), `judgments.csv` (96 anchor records with two initial assessments and 12 adjudications), `candidate_pool.csv` and `freeze-manifest.json` (status: frozen pending independent sign-off; limitations disclosed in its change log).
 

@@ -94,9 +94,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lookup.add_argument(
         "--match-mode",
-        choices=("and", "or"),
-        default="and",
-        help="token conjunction: 'and' (baseline strict match) or 'or' (E1 relaxed match)",
+        choices=("and", "or", "narrow"),
+        default=None,
+        help=(
+            "token conjunction: 'or' (default, adopted E1 relaxed match), "
+            "'and' (frozen baseline strict match), 'narrow' (E4 generic-word-filtered "
+            "AND); with --mesh-expand the default resolves to 'and'"
+        ),
     )
     evaluate = commands.add_parser(
         "evaluate", help="evaluate frozen rankings against adjudicated judgments"
