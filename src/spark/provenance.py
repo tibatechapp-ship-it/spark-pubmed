@@ -49,7 +49,10 @@ def verify_evidence(
         raise ValueError("quote must not be empty")
     if len(quote) > MAX_QUOTE_LENGTH:
         raise ValueError(f"quote must not exceed {MAX_QUOTE_LENGTH} characters")
-    connection = sqlite3.connect(database)
+    if not Path(database).is_file():
+        raise ValueError(f"index database is missing or uninitialized: {database}")
+    # Read-only: a wrong path must never materialize an empty database file.
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     try:
         row = connection.execute(
             """SELECT pmid,title,abstract,doi,pmcid,mesh_json,content_sha256

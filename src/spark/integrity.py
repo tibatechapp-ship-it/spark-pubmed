@@ -101,8 +101,21 @@ def _probe_index_alignment(connection: sqlite3.Connection) -> tuple[bool, str]:
     orphans = connection.execute(
         "SELECT COUNT(*) FROM docs_fts WHERE pmid NOT IN (SELECT pmid FROM docs)"
     ).fetchone()[0]
-    ok = docs == fts and orphans == 0
-    return ok, f"docs={docs}, fts_rows={fts}, orphan_fts_rows={orphans}"
+    unindexed = connection.execute(
+        "SELECT COUNT(*) FROM docs WHERE pmid NOT IN (SELECT pmid FROM docs_fts)"
+    ).fetchone()[0]
+    duplicate_fts = connection.execute(
+        "SELECT COUNT(*) - COUNT(DISTINCT pmid) FROM docs_fts"
+    ).fetchone()[0]
+    # Bidirectional cardinality: equal totals plus zero orphans still passes a
+    # swap (one duplicated PMID replacing one missing PMID), so both directions
+    # are checked independently, one row per PMID each way.
+    ok = docs == fts and orphans == 0 and unindexed == 0 and duplicate_fts == 0
+    detail = (
+        f"docs={docs}, fts_rows={fts}, orphan_fts_rows={orphans}, "
+        f"unindexed_docs={unindexed}, duplicate_fts_pmids={duplicate_fts}"
+    )
+    return ok, detail
 
 
 def _probe_fts_structure(connection: sqlite3.Connection) -> tuple[bool, str]:
@@ -129,9 +142,11 @@ def _probe_record_hashes(
 ) -> tuple[bool, str]:
     if hash_sample_size < 1:
         raise ValueError("hash_sample_size must be at least 1")
+    # Random sample: a deterministic ORDER BY pmid probe would re-verify the
+    # same oldest PMIDs on every run and stay blind to drift elsewhere.
     rows = connection.execute(
         """SELECT pmid, title, abstract, doi, pmcid, mesh_json, content_sha256
-        FROM docs ORDER BY pmid LIMIT ?""",
+        FROM docs ORDER BY RANDOM() LIMIT ?""",
         (hash_sample_size,),
     ).fetchall()
     if not rows:

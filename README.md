@@ -46,7 +46,8 @@ python -m pip install -e '.[retrieval]'
 
 ```bash
 spark ingest path/to/pubmed.xml.gz --db out/spark.db
-spark mesh-ingest path/to/desc.xml --db out/spark.db
+spark update path/to/pubmed25n0001.xml.gz --store out/store
+spark mesh-ingest path/to/desc.xml --db out/spark.db --dictionary-version 2026a
 spark search "heart failure" --db out/spark.db --limit 100
 spark search "Heart Diseases" --db out/spark.db --mesh-expand
 spark pubmed-search "heart failure" --limit 20
@@ -59,6 +60,8 @@ spark mcp-search "biomedical"
 ```
 
 MeSH data must be staged from an official release with its matching DTD. `pubmed-search` retrieves metadata only through the NCBI E-utilities API; results are candidate records for later verification, never evidence, and no corpus download or content execution happens. Set `SPARK_PUBMED_API_KEY` to use your own NCBI API key for the published rate limits; HTTPS origin, timeout and response-size caps are enforced from the runtime settings. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server. `evaluate-trec` scores TREC runfiles with trec_eval-convention metrics and a freeze manifest; `validate-e0` enforces the E0 query-freeze criteria against the populated template; `baseline-manifest` records the official NLM baseline release identity (metadata and MD5 sidecar samples only — it never downloads corpus files).
+
+`spark update` is the full coordinator path that `spark ingest` deliberately bypasses: it plans one decision per file against the ingest journal, re-verifies every source SHA-256 fingerprint immediately before its bytes are applied, runs the validation gate and promotes an immutable snapshot generation under a cross-process lock. Use it for production feeds; keep `spark ingest` for ad-hoc single-file imports into a standalone database. `mesh-ingest` performs an atomic dictionary replacement — descriptors absent from the incoming release are removed — and `--dictionary-version` records the release identity while rejecting an older version than the stored one.
 
 ## Technical asset inventory
 

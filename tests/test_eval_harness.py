@@ -86,6 +86,14 @@ class TestLoaders(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_trec_qrels(self._write("empty.txt", "# only a comment\n"))
 
+    def test_qrels_conflicting_grades_are_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "conflicting grade 1 for q1/d1"):
+            load_trec_qrels(self._write("conflict.txt", "q1 0 d1 2\nq1 0 d1 1\n"))
+
+    def test_qrels_duplicate_identical_lines_are_tolerated(self) -> None:
+        qrels = load_trec_qrels(self._write("dup.txt", "q1 0 d1 2\nq1 0 d1 2\n"))
+        self.assertEqual(qrels["q1"], {"d1": 2})
+
     def test_cds_topics_parse(self) -> None:
         topics = load_cds_topics(self._write("topics.xml", TOPICS_XML))
         self.assertEqual(len(topics), 2)

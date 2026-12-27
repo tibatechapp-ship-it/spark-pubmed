@@ -85,6 +85,22 @@ class TestRunCapsule(unittest.TestCase):
             with self.assertRaises(ValueError):
                 create_capsule(root / "capsule.json", inputs=[source], config={"bad": float("nan")})
 
+    def test_outside_paths_are_escaped_by_default_and_unlocked_explicitly(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.xml"
+            source.write_bytes(b"source")
+            manifest = root / "caps" / "run.capsule.json"
+            create_capsule(manifest, inputs=[source])
+            default = verify_capsule(manifest)
+            self.assertFalse(default["valid"])
+            self.assertEqual(
+                {item["status"] for item in default["issues"]}, {"path_escape"}
+            )
+            unlocked = verify_capsule(manifest, allow_outside_paths=True)
+            self.assertTrue(unlocked["valid"])
+            self.assertEqual(unlocked["verified_files"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
