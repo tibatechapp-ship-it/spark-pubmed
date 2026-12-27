@@ -149,6 +149,7 @@ class TestOrderedIngestion(CoordinatorTestBase):
         self.assertEqual(result.mode, "incremental")
         self.assertEqual(result.records, {
             "upserted": 2, "new": 1, "revised": 1, "deleted": 1, "skipped_empty": 0,
+            "rejected": 0,
         })
         self.assertEqual(result.generation, "000002")
         docs = _docs(self.store.active_path())
@@ -538,6 +539,19 @@ class TestRejectedRecordPositions(CoordinatorTestBase):
                 (3, "222", "empty title and abstract"),
             ],
         )
+        self.assertEqual(result.records["rejected"], 2)
+        self.assertEqual(result.records["skipped_empty"], 1)
+        journal = sqlite3.connect(f"file:{self.store.active_path()}?mode=ro", uri=True)
+        try:
+            self.assertEqual(
+                journal.execute(
+                    "SELECT records_rejected FROM ingest_files WHERE filename=?",
+                    ("pubmed25n0001.xml.gz",),
+                ).fetchone()[0],
+                2,
+            )
+        finally:
+            journal.close()
 
 
 if __name__ == "__main__":
