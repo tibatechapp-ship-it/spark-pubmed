@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import gzip
 
+import pytest
+
 from scripts.trec_pmc_ids import load_pmc_to_pmid, remap_qrels
 
 
-def test_load_pmc_to_pmid_ignores_missing_pmids(tmp_path):
-    path = tmp_path / "PMC-ids.csv.gz"
-    with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+@pytest.mark.parametrize("compressed", [False, True])
+def test_load_pmc_to_pmid_ignores_missing_pmids(tmp_path, compressed):
+    suffix = ".csv.gz" if compressed else ".csv"
+    path = tmp_path / f"PMC-ids{suffix}"
+    opener = gzip.open if compressed else open
+    with opener(path, "wt", encoding="utf-8", newline="") as stream:
         stream.write("PMCID,PMID\n")
         stream.write("PMC001,123\n")
         stream.write("PMC002,0\n")
