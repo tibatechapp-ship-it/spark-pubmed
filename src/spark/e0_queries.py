@@ -11,6 +11,7 @@ independent review the protocol requires.
 from __future__ import annotations
 
 import csv
+import json
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -330,7 +331,8 @@ def validate_e0_judgments(
         else:
             seen_pairs[pair] = row_number
         if query_id not in eligible_ids:
-            fail(row_number, query_id, "query_id", "no eligible query with this id in the query set")
+            fail(row_number, query_id, "query_id",
+                 "no eligible query with this id in the query set")
         else:
             covered_queries.add(query_id)
 
@@ -350,7 +352,8 @@ def validate_e0_judgments(
             value = row[column].strip()
             labels[column] = value
             if value not in RELEVANCE_LABELS:
-                fail(row_number, query_id, column, f"label {value!r} must be one of {sorted(RELEVANCE_LABELS)}")
+                fail(row_number, query_id, column,
+                     f"label {value!r} must be one of {sorted(RELEVANCE_LABELS)}")
 
         try:
             _parse_utc_timestamp(row["judged_at_utc"])
@@ -377,9 +380,11 @@ def validate_e0_judgments(
             fail(row_number, query_id, "adjudication_label",
                  "initial labels differ; adjudication is required")
         if adjudication and not row["adjudicator_id"].strip():
-            fail(row_number, query_id, "adjudicator_id", "adjudicator_id must accompany an adjudication")
+            fail(row_number, query_id, "adjudicator_id",
+                 "adjudicator_id must accompany an adjudication")
         if not adjudication and row["adjudicator_id"].strip():
-            fail(row_number, query_id, "adjudicator_id", "adjudicator_id recorded without an adjudication")
+            fail(row_number, query_id, "adjudicator_id",
+                 "adjudicator_id recorded without an adjudication")
 
         final = _final_label(row)
         if final in RELEVANCE_LABELS:
@@ -394,7 +399,8 @@ def validate_e0_judgments(
     no_relevant = sorted(eligible_ids - relevant_queries)
     if no_relevant:
         fail(None, "", "relevant_coverage",
-             f"{len(no_relevant)} eligible queries have no adjudicated relevant record: {no_relevant[:5]}")
+             f"{len(no_relevant)} eligible queries have no adjudicated "
+             f"relevant record: {no_relevant[:5]}")
 
     return {
         "ok": not failures,
