@@ -91,14 +91,23 @@ def main(out: Path) -> None:
         raw = {t["number"]: raw[t["number"]] for t in topics}
         qrels, unmapped = remap_qrels(raw, mapping)
         raw_judgments = sum(map(len, raw.values()))
-        mapped_judgments = sum(map(len, qrels.values()))
+        mapped_judgment_pairs = sum(
+            1
+            for judged in raw.values()
+            for pmcid in judged
+            if pmcid in mapping
+        )
+        mapped_qrel_judgments = sum(map(len, qrels.values()))
         judged_pmids = {pmid for judged in qrels.values() for pmid in judged}
         report[f"cds{year}"] = {
             "topics": len(topics),
             "raw_judgments": raw_judgments,
-            "mapped_judgments": mapped_judgments,
+            "mapped_judgment_pairs": mapped_judgment_pairs,
+            "mapped_qrel_judgments": mapped_qrel_judgments,
             "unmapped_judgments": unmapped,
-            "collapsed_duplicate_pmid_judgments": mapped_judgments - len(judged_pmids),
+            "collapsed_duplicate_pmid_judgments": (
+                mapped_judgment_pairs - mapped_qrel_judgments
+            ),
             "judged_unique_pmids": len(judged_pmids),
         }
         years[year] = (topics, qrels)
