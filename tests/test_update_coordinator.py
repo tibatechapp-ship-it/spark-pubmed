@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from spark import source_manifest, update_coordinator
+from spark import ingest_journal, source_manifest, update_coordinator
 from spark.integrity import validate_snapshot
 from spark.provenance import source_history
 from spark.snapshot_manager import SnapshotStore
@@ -505,6 +505,42 @@ class TestRecordSourceProvenance(CoordinatorTestBase):
         baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
         run_ingestion(self.store, [baseline])
         self.assertEqual(source_history(self.store.active_path(), "does-not-exist"), [])
+
+
+class TestJournalSchemaUpgrade(unittest.TestCase):
+    def test_existing_journal_adds_rejected_record_counter(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        connection.execute(
+            """CREATE TABLE ingest_files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                release TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                records_upserted INTEGER NOT NULL DEFAULT 0,
+                records_new INTEGER NOT NULL DEFAULT 0,
+                records_revised INTEGER NOT NULL DEFAULT 0,
+                records_deleted INTEGER NOT NULL DEFAULT 0,
+                records_skipped_empty INTEGER NOT NULL DEFAULT 0,
+                started_at TEXT NOT NULL DEFAULT '',
+                finished_at TEXT NOT NULL DEFAULT ''
+            )"""
+        )
+        ingest_journal.initialize_journal(connection)
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(ingest_files)")
+        }
+        self.assertIn("records_rejected", columns)
+        self.assertEqual(
+            connection.execute("PRAGMA user_version").fetchone()[0],
+            ingest_journal.JOURNAL_SCHEMA_VERSION,
+        )
 
 
 class TestRejectedRecordPositions(CoordinatorTestBase):
