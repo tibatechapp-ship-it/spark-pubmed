@@ -118,6 +118,24 @@ class TestOrderedIngestion(CoordinatorTestBase):
         self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
         self.assertEqual(_fts_pmids(self.store.active_path()), {"111", "222"})
 
+    def test_empty_only_pubmed_file_cannot_promote(self) -> None:
+        empty = _xml(_article("444", "", ""))
+
+        fresh = self._source("pubmed25n0001.xml.gz", empty)
+        with self.assertRaises(IngestAbortedError) as fresh_error:
+            run_ingestion(self.store, [fresh])
+        self.assertIn("no usable PubMed records", str(fresh_error.exception))
+        self.assertIsNone(self.store.active_generation())
+
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        empty_update = self._source("pubmed25in0001.xml.gz", empty)
+        with self.assertRaises(IngestAbortedError) as update_error:
+            run_ingestion(self.store, [empty_update])
+        self.assertIn("no usable PubMed records", str(update_error.exception))
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+
     def test_update_applies_add_revise_delete(self) -> None:
         baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
         update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)

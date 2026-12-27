@@ -246,15 +246,15 @@ def _apply_source_file(
     started_at = ingest_journal.utcnow_iso()
     counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
     deletes: list[str] = []
-    events = 0
+    usable_events = 0
     with connection:  # crash here rolls the whole file back, journal row included
         for event, payload in iter_pubmed_events(source.path):
-            events += 1
             if event == "upsert":
                 record = payload
                 if not str(record["title"]) and not str(record["abstract"]):
                     counters["skipped_empty"] += 1
                     continue
+                usable_events += 1
                 if not allow_reinstate and connection.execute(
                     "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                 ).fetchone() is not None:
@@ -272,6 +272,7 @@ def _apply_source_file(
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             else:
+                usable_events += 1
                 deletes.append(str(payload))
         for pmid in deletes:  # deletes win within a file, applied after upserts
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
@@ -284,7 +285,7 @@ def _apply_source_file(
                 (pmid, source.filename, started_at),
             )
             counters["deleted"] += 1 if removed.rowcount else 0
-        if events == 0:
+        if usable_events == 0:
             raise ValueError(f"no usable PubMed records found in {source.filename}")
         ingest_journal.record_file_applied(connection, run_id, source, counters, started_at)
     return counters
