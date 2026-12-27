@@ -16,10 +16,10 @@ class TestPmcIdMapping(unittest.TestCase):
                 path = Path(tmp) / f"PMC-ids{suffix}"
                 opener = gzip.open if compressed else open
                 with opener(path, "wt", encoding="utf-8", newline="") as stream:
-                    stream.write("PMCID,PMID\\n")
-                    stream.write("PMC001,123\\n")
-                    stream.write("PMC002,0\\n")
-                    stream.write("PMC003,\\n")
+                    stream.write("PMCID,PMID\n")
+                    stream.write("PMC001,123\n")
+                    stream.write("PMC002,0\n")
+                    stream.write("PMC003,\n")
                 self.assertEqual(load_pmc_to_pmid(path), {"001": "123"})
 
     def test_remap_qrels_preserves_topics_and_counts_unmapped(self):
