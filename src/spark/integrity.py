@@ -141,8 +141,7 @@ def _probe_fts_content_alignment(connection: sqlite3.Connection) -> tuple[bool, 
         """SELECT d.pmid, d.title, d.abstract, d.mesh_json,
                   f.title, f.abstract, f.mesh
            FROM docs AS d
-           JOIN docs_fts AS f ON f.pmid = d.pmid
-           ORDER BY d.pmid"""
+           JOIN docs_fts AS f ON f.pmid = d.pmid"""
     )
     checked = mismatches = 0
     examples: list[str] = []

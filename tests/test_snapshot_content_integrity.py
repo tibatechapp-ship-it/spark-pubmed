@@ -70,17 +70,36 @@ class SnapshotContentIntegrityTests(unittest.TestCase):
             checks["deletion_exclusivity"].detail,
         )
 
-    def test_stale_fts_text_is_rejected_even_when_pmid_counts_match(self) -> None:
-        with sqlite3.connect(self.database) as connection:
-            connection.execute(
-                "UPDATE docs_fts SET title=? WHERE pmid=?",
-                ("Stale title that is still indexed", "1001"),
-            )
-        report = validate_snapshot(self.database, expected_docs=1)
-        checks = {check.name: check for check in report.checks}
-        self.assertFalse(checks["fts_content_alignment"].ok)
-        self.assertIn("1001", checks["fts_content_alignment"].detail)
-        self.assertFalse(report.ok)
+    def test_stale_fts_fields_are_rejected_even_when_pmid_counts_match(self) -> None:
+        corruptions = {
+            "title": "Stale title that is still indexed",
+            "abstract": "Stale abstract that is still indexed",
+            "mesh": "Stale MeSH term",
+        }
+        for field, stale_value in corruptions.items():
+            with self.subTest(field=field):
+                with sqlite3.connect(self.database) as connection:
+                    connection.execute(
+                        f"UPDATE docs_fts SET {field}=? WHERE pmid=?",
+                        (stale_value, "1001"),
+                    )
+                report = validate_snapshot(self.database, expected_docs=1)
+                checks = {check.name: check for check in report.checks}
+                self.assertFalse(checks["fts_content_alignment"].ok)
+                self.assertIn("1001", checks["fts_content_alignment"].detail)
+                self.assertFalse(report.ok)
+                with sqlite3.connect(self.database) as connection:
+                    connection.execute(
+                        f"UPDATE docs_fts SET {field}=? WHERE pmid=?",
+                        (
+                            {
+                                "title": "Cardiac treatment",
+                                "abstract": "Patients received therapy.",
+                                "mesh": "Heart Diseases",
+                            }[field],
+                            "1001",
+                        ),
+                    )
 
     def test_active_document_and_tombstone_conflict_is_rejected(self) -> None:
         with sqlite3.connect(self.database) as connection:
