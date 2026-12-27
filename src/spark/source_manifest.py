@@ -156,11 +156,17 @@ def _sequence_gaps(
 
 
 def _md5_sidecar(path: Path) -> tuple[str, str] | None:
-    """Parse an ``md5sum`` style sidecar; return ``(hexdigest, filename)``."""
+    """Parse an ``md5sum`` style sidecar; return ``(hexdigest, filename)``.
+
+    A sidecar that exists but is unreadable, empty or malformed fails closed
+    with ``ValueError``: an unusable official cross-check must never be
+    mistaken for an absent one. ``None`` means no usable sidecar entry was
+    found for a well-formed sidecar (for example one naming another file).
+    """
     try:
         text = path.read_text(encoding="utf-8", errors="replace").strip()
-    except OSError:
-        return None
+    except OSError as exc:
+        raise ValueError(f"official md5 sidecar {path.name} exists but is unreadable") from exc
     for line in text.splitlines():
         line = line.strip()
         if not line:
@@ -168,8 +174,11 @@ def _md5_sidecar(path: Path) -> tuple[str, str] | None:
         parts = line.split(None, 1)
         if len(parts) == 2 and re.fullmatch(r"[0-9a-fA-F]{32}", parts[0]):
             return parts[0].lower(), parts[1].lstrip("*").strip()
-        return None  # only the first non-empty line is authoritative
-    return None
+        raise ValueError(
+            f"official md5 sidecar {path.name} is malformed; refusing to ingest "
+            "with an unusable official cross-check"
+        )
+    raise ValueError(f"official md5 sidecar {path.name} is empty; refusing to ingest")
 
 
 def build_source_manifest(
@@ -203,20 +212,26 @@ def build_source_manifest(
         md5_ok: bool | None = None
         md5_expected: str | None = None
         if verify_md5:
-            sidecar = _md5_sidecar(path.with_name(path.name + ".md5"))
-            if sidecar is not None and sidecar[1] == path.name:
-                md5_expected = sidecar[0]
-                computed = md5_file(path)
-                if computed != sidecar[0]:
-                    rejected.append(
-                        (
-                            path.name,
-                            f"official md5 mismatch: sidecar {sidecar[0]}, "
-                            f"computed {computed}",
-                        )
-                    )
+            sidecar_path = path.with_name(path.name + ".md5")
+            if sidecar_path.is_file():
+                try:
+                    sidecar = _md5_sidecar(sidecar_path)
+                except ValueError as exc:
+                    rejected.append((path.name, str(exc)))
                     continue
-                md5_ok = True
+                if sidecar is not None and sidecar[1] == path.name:
+                    md5_expected = sidecar[0]
+                    computed = md5_file(path)
+                    if computed != sidecar[0]:
+                        rejected.append(
+                            (
+                                path.name,
+                                f"official md5 mismatch: sidecar {sidecar[0]}, "
+                                f"computed {computed}",
+                            )
+                        )
+                        continue
+                    md5_ok = True
         files.append(
             SourceFile(
                 path=str(path),

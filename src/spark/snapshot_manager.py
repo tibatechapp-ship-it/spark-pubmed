@@ -12,6 +12,7 @@ a generation number but never exposes partial data.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import shutil
 from collections.abc import Iterator
@@ -27,6 +28,7 @@ from spark.integrity import ValidationReport
 
 SNAPSHOT_FILENAME = "spark.sqlite3"
 POINTER_NAME = "current"
+HISTORY_NAME = "activation_history.jsonl"
 GENERATION_DIGITS = 6
 DEFAULT_RETAIN = 2
 
@@ -43,6 +45,7 @@ class SnapshotStore:
         self.staging_dir = self.root / "staging"
         self.quarantine_dir = self.root / "quarantine"
         self.pointer_path = self.root / POINTER_NAME
+        self.history_path = self.root / HISTORY_NAME
         self.lock_path = self.root / "ingest.lock"
 
     # ------------------------------------------------------------------ state
@@ -111,33 +114,102 @@ class SnapshotStore:
         _fsync_path(database)
         os.replace(self.staging_dir, self.generation_dir(generation))
         _fsync_path(self.snapshots_dir)
-        self._activate(generation)
+        self._activate(generation, operation="promote")
         self._collect_generations()
         return generation
 
     def rollback(self) -> str:
-        """Re-activate the newest retained generation behind the current one."""
-        current = self.active_generation()
-        if current is None:
-            raise RuntimeError("no active snapshot to roll back from")
-        retained = [
-            path
-            for path in sorted(self.snapshots_dir.glob("gen-*"))
-            if path.name != f"gen-{current}"
-        ]
-        if not retained:
-            raise RuntimeError("no retained generation to roll back to")
-        previous = retained[-1].name.split("-", 1)[1]
-        self._activate(previous)
-        return previous
+        """Re-activate the last good retained generation, under the store lock.
+
+        The target is the newest retained generation that is neither the
+        active one nor a generation abandoned by an earlier rollback (the
+        retired set is derived from the activation history), so repeated
+        rollbacks walk backwards instead of oscillating between two
+        generations. Without usable history the behaviour falls back to the
+        newest retained generation behind the current one. The store lock
+        prevents a concurrent promotion from collecting the generation while
+        it is being re-activated; callers that already hold the lock must not
+        call this method.
+        """
+        with self.locked():
+            current = self.active_generation()
+            if current is None:
+                raise RuntimeError("no active snapshot to roll back from")
+            retired = self._retired_generations()
+            candidates = [
+                path
+                for path in sorted(self.snapshots_dir.glob("gen-*"))
+                if path.name != f"gen-{current}"
+                and path.name.split("-", 1)[1] not in retired
+            ]
+            if not candidates:
+                raise RuntimeError(
+                    "no retained generation to roll back to"
+                    + (f"; retired: {sorted(retired)}" if retired else "")
+                )
+            previous = candidates[-1].name.split("-", 1)[1]
+            self._activate(previous, operation="rollback")
+            return previous
 
     # ---------------------------------------------------------------- internal
-    def _activate(self, generation: str) -> None:
+    def _activate(self, generation: str, *, operation: str) -> None:
+        previous = None
+        try:
+            previous = self.active_generation()
+        except RuntimeError:
+            previous = None
         temporary = self.root / f"{POINTER_NAME}.tmp"
         temporary.write_text(generation + "\n", encoding="utf-8")
         _fsync_path(temporary)
         os.replace(temporary, self.pointer_path)
         _fsync_path(self.root)
+        self._record_activation(generation, operation, previous)
+
+    def _record_activation(self, generation: str, operation: str, previous: str | None) -> None:
+        entry = json.dumps(
+            {
+                "utc": utcnow_iso(),
+                "operation": operation,
+                "generation": generation,
+                "previous": previous,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        with self.history_path.open("a", encoding="utf-8") as stream:
+            stream.write(entry + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+
+    def activation_history(self) -> list[dict[str, str]]:
+        """Return the recorded activation events in append order.
+
+        A truncated or corrupt history line fails closed instead of letting a
+        rollback guess which generation was active before.
+        """
+        if not self.history_path.is_file():
+            return []
+        entries: list[dict[str, str]] = []
+        for line in self.history_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entries.append(json.loads(line))
+            except json.JSONDecodeError:
+                raise RuntimeError(
+                    f"corrupt activation history at {self.history_path}"
+                ) from None
+        return entries
+
+    def _retired_generations(self) -> set[str]:
+        """Generations abandoned by an earlier rollback, per the history log."""
+        return {
+            str(entry["previous"])
+            for entry in self.activation_history()
+            if entry.get("operation") == "rollback" and entry.get("previous")
+        }
 
     def _next_generation(self) -> str:
         numbers: list[int] = []
@@ -150,9 +222,35 @@ class SnapshotStore:
         return f"{number:0{GENERATION_DIGITS}d}"
 
     def _collect_generations(self) -> None:
+        """Retain the newest ``retain`` generations, always sparing the active one.
+
+        After a rollback the pointer names an old generation, so the naive
+        "delete the oldest surplus" rule would target the active generation.
+        The active generation is therefore exempt unconditionally, the
+        remaining ``retain - 1`` slots go to the newest others (retired ones
+        included), and anything else is removed. The explicit raise below is
+        a defensive last line that should be unreachable.
+        """
         generations = sorted(self.snapshots_dir.glob("gen-*"))
-        surplus = len(generations) - self.retain
-        for stale in generations[:surplus] if surplus > 0 else []:
+        if len(generations) <= self.retain:
+            return
+        try:
+            active = self.active_generation()
+        except RuntimeError:
+            active = None
+        active_name = f"gen-{active}" if active is not None else None
+        others = [path for path in generations if path.name != active_name]
+        keep = self.retain - (1 if active_name else 0)
+        survivors = {path.name for path in others[-keep:]} if keep > 0 else set()
+        if active_name is not None:
+            survivors.add(active_name)
+        for stale in generations:
+            if stale.name in survivors:
+                continue
+            if active_name is not None and stale.name == active_name:
+                raise RuntimeError(
+                    f"generation cleanup refused to delete the active generation gen-{active}"
+                )
             shutil.rmtree(stale, ignore_errors=True)
 
     # ------------------------------------------------------------------- lock

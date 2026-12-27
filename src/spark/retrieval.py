@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from pathlib import Path
 
 from spark.config import load_settings
 
@@ -53,7 +54,9 @@ def search(
     if mesh_expand:
         from spark.mesh import expand_mesh_query
 
-        with sqlite3.connect(database) as connection:
+        if not Path(database).is_file():
+            raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
+        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_terms'"
             ).fetchone()
@@ -61,8 +64,14 @@ def search(
             raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
         expression = expand_mesh_query(database, query)
     else:
+        if not Path(database).is_file():
+            raise ValueError(
+                "index database is missing or uninitialized; run 'spark ingest' first"
+            )
         expression = build_fts_query(query)
-    connection = sqlite3.connect(database)
+    # Read paths never create or mutate the index: a wrong path fails closed
+    # on a read-only connection instead of materializing an empty database.
+    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
     try:
         rows = connection.execute(
@@ -95,7 +104,11 @@ def reciprocal_rank_fusion(
     if weights is None:
         weights = [1.0] * len(rankings)
     if len(weights) != len(rankings) or any(
-        not math.isfinite(weight) or weight < 0 for weight in weights
+        isinstance(weight, bool)
+        or not isinstance(weight, (int, float))
+        or not math.isfinite(weight)
+        or weight < 0
+        for weight in weights
     ):
         raise ValueError("weights must be finite, non-negative and match rankings")
     scores: dict[str, float] = {}

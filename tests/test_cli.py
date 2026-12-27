@@ -125,5 +125,90 @@ class TestCli(unittest.TestCase):
         self.assertIn("--limit", result.stdout)
 
 
+    def test_update_help_is_registered(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", "spark.cli", "update", "--help"],
+            check=False, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--store", result.stdout)
+        self.assertIn("--update-start", result.stdout)
+
+    def test_update_command_runs_the_coordinator_end_to_end(self) -> None:
+        import gzip
+        import tempfile
+        from pathlib import Path
+
+        baseline_xml = (
+            b'<?xml version="1.0"?>\n<PubmedArticleSet>\n'
+            b'  <PubmedArticle>\n    <MedlineCitation>\n      <PMID>111</PMID>\n'
+            b"      <Article><ArticleTitle>Heart failure treatment</ArticleTitle>\n"
+            b"      <Abstract><AbstractText>Patients received therapy.</AbstractText>"
+            b"</Abstract></Article>\n    </MedlineCitation>\n"
+            b'    <PubmedData><ArticleIdList>'
+            b'<ArticleId IdType="doi">10.1/111</ArticleId></ArticleIdList></PubmedData>\n'
+            b"  </PubmedArticle>\n</PubmedArticleSet>\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline = root / "pubmed25n0001.xml.gz"
+            with gzip.open(baseline, "wb") as stream:
+                stream.write(baseline_xml)
+            result = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "update", str(baseline),
+                 "--store", str(root / "store")],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertTrue(payload["promoted"])
+            self.assertEqual(payload["generation"], "000001")
+            self.assertEqual(payload["docs_count"], 1)
+            self.assertTrue(payload["validation"]["ok"])
+
+    def test_update_command_rejects_malformed_update_start(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            failed = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "update", "x.xml.gz",
+                 "--store", str(Path(directory) / "store"),
+                 "--update-start", "bogus"],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn("--update-start", failed.stderr)
+
+    def test_capsule_verify_exit_codes_follow_validation_findings(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "source.xml").write_text("<source/>", encoding="utf-8")
+            created = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "capsule", "create",
+                 "--input", "source.xml", "--output", "caps/run.capsule.json"],
+                cwd=root, check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(created.returncode, 0, created.stderr)
+            # The sibling input escapes the manifest directory by default.
+            escaped = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "capsule", "verify",
+                 "caps/run.capsule.json"],
+                cwd=root, check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(escaped.returncode, 1)
+            self.assertFalse(json.loads(escaped.stdout)["valid"])
+            unlocked = subprocess.run(
+                [sys.executable, "-m", "spark.cli", "capsule", "verify",
+                 "caps/run.capsule.json", "--allow-outside-paths"],
+                cwd=root, check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(unlocked.returncode, 0, unlocked.stderr)
+            self.assertTrue(json.loads(unlocked.stdout)["valid"])
+
+
 if __name__ == "__main__":
     unittest.main()

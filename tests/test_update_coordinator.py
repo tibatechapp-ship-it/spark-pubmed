@@ -14,10 +14,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from spark import update_coordinator
+from spark import source_manifest, update_coordinator
 from spark.integrity import validate_snapshot
 from spark.snapshot_manager import SnapshotStore
-from spark.source_manifest import build_source_manifest, parse_pubmed_filename
+from spark.source_manifest import (
+    SourceFile,
+    build_source_manifest,
+    parse_pubmed_filename,
+)
 from spark.update_coordinator import IngestAbortedError, iter_pubmed_events, run_ingestion
 
 
@@ -293,6 +297,28 @@ class TestIntegrityGate(CoordinatorTestBase):
         self.assertFalse(report.ok)
         self.assertIn("index_alignment", [check.name for check in report.failures])
 
+    def test_gate_detects_fts_swap_that_preserves_row_counts(self) -> None:
+        """A duplicated PMID replacing a missing one must not pass alignment."""
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        broken = self.root / "broken.db"
+        shutil.copyfile(self.store.active_path(), broken)
+        connection = sqlite3.connect(broken)
+        try:
+            connection.execute(
+                "INSERT INTO docs_fts(pmid,title,abstract,mesh) VALUES('111','x','y','')"
+            )
+            connection.execute("DELETE FROM docs_fts WHERE pmid='222'")
+            connection.commit()
+        finally:
+            connection.close()
+        report = validate_snapshot(broken, expected_docs=2)
+        self.assertFalse(report.ok)
+        self.assertIn("index_alignment", [check.name for check in report.failures])
+        detail = dict((c.name, c.detail) for c in report.checks)["index_alignment"]
+        self.assertIn("duplicate_fts_pmids=1", detail)
+        self.assertIn("unindexed_docs=1", detail)
+
     def test_gate_accepts_healthy_snapshot(self) -> None:
         baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
         run_ingestion(self.store, [baseline])
@@ -331,6 +357,57 @@ class TestSourceIdentity(unittest.TestCase):
             self.assertEqual([kind for kind, _ in events], ["upsert", "upsert", "delete"])
             self.assertEqual(events[0][1]["pmid"], "111")
             self.assertEqual(events[2][1], "222")
+
+
+class TestSourceIdentityDrift(CoordinatorTestBase):
+    def test_apply_refuses_bytes_that_drift_from_manifest_fingerprint(self) -> None:
+        """Content replaced on disk after manifest building cannot be applied."""
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+
+        def lying_sha256(path: object, _real=source_manifest.sha256_file):
+            if Path(path).name == "pubmed25in0001.xml.gz":  # type: ignore[union-attr]
+                return "f" * 64
+            return _real(path)
+
+        with mock.patch.object(source_manifest, "sha256_file", lying_sha256):
+            with self.assertRaises(IngestAbortedError) as context:
+                run_ingestion(self.store, [update])
+        self.assertIn("source identity drift", str(context.exception))
+        self.assertIn("quarantined", str(context.exception))
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+        self.assertFalse(self.store.staging_dir.exists())
+
+    def test_verify_source_identity_rejects_size_and_sha_drift(self) -> None:
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        source = build_source_manifest([update]).files[0]
+        drifted = self._source("pubmed25in0001-drift.xml.gz", UPDATE1_XML + b"tail")
+        with self.assertRaisesRegex(ValueError, "size"):
+            update_coordinator._verify_source_identity(
+                SourceFile(
+                    path=str(drifted),
+                    filename=source.filename,
+                    kind=source.kind,
+                    release=source.release,
+                    sequence=source.sequence,
+                    sha256=source.sha256,
+                    size_bytes=source.size_bytes,
+                )
+            )
+        with self.assertRaisesRegex(ValueError, "sha256"):
+            update_coordinator._verify_source_identity(
+                SourceFile(
+                    path=str(update),
+                    filename=source.filename,
+                    kind=source.kind,
+                    release=source.release,
+                    sequence=source.sequence,
+                    sha256="0" * 64,
+                    size_bytes=source.size_bytes,
+                )
+            )
 
 
 class TestTombstoneLifecycle(CoordinatorTestBase):

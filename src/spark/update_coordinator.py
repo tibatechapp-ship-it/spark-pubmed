@@ -229,6 +229,34 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
     )
 
 
+def _verify_source_identity(source: source_manifest.SourceFile) -> None:
+    """Re-derive the manifest identity from the bytes about to be applied.
+
+    The manifest is hashed before the run lock is taken, so the file can
+    change on disk between manifest building and application. Re-hashing
+    inside the lock closes that window: the journaled sha256 always names
+    the exact bytes that landed in the snapshot, and a replaced, appended
+    or truncated file is rejected before a single record is written.
+    """
+    digest = hashlib.sha256()
+    size = 0
+    with Path(source.path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+            size += len(chunk)
+    observed = digest.hexdigest()
+    if size != source.size_bytes:
+        raise ValueError(
+            f"source identity drift in {source.filename}: on-disk size {size} does not "
+            f"match the verified manifest size {source.size_bytes}"
+        )
+    if observed != source.sha256:
+        raise ValueError(
+            f"source identity drift in {source.filename}: on-disk sha256 {observed} does "
+            "not match the verified manifest sha256"
+        )
+
+
 def _apply_source_file(
     connection: sqlite3.Connection,
     run_id: int,
@@ -241,8 +269,10 @@ def _apply_source_file(
     recorded in ``deletion_ledger`` (even for absent PMIDs, so provenance can
     report them) and a later upsert of a tombstoned PMID is rejected unless
     ``allow_reinstate`` is set — deletion wins over a same-file re-add because
-    deletes are applied after upserts.
+    deletes are applied after upserts. The verified manifest fingerprint is
+    re-checked against the bytes on disk before anything is written.
     """
+    _verify_source_identity(source)
     started_at = ingest_journal.utcnow_iso()
     counters = {"upserted": 0, "new": 0, "revised": 0, "deleted": 0, "skipped_empty": 0}
     deletes: list[str] = []

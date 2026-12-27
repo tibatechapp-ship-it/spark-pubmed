@@ -2,7 +2,11 @@
 
 Each saved index is an immutable generation. A single atomically replaced
 manifest selects the active generation and binds the index and ID sidecar by
-SHA-256, preventing mixed-generation pairs after interruption.
+SHA-256, preventing mixed-generation pairs after interruption. The manifest
+also binds the generation to its embedding-model identity and the corpus
+version it was built from, so vectors produced by a different model or over
+different corpus bytes can never be loaded silently against an unrelated
+text index.
 """
 from __future__ import annotations
 
@@ -14,6 +18,7 @@ import pathlib
 import re
 import uuid
 
+SCHEMA_VERSION = "spark.faiss-generation/v2"
 _GENERATION_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
@@ -103,9 +108,25 @@ class FaissCosineIndex:
             if int(position) >= 0
         ]
 
-    def save(self, index_path: str | pathlib.Path) -> None:
-        """Persist a new immutable generation, then atomically select it."""
+    def save(
+        self,
+        index_path: str | pathlib.Path,
+        *,
+        embedding_model: str,
+        corpus_sha256: str,
+    ) -> None:
+        """Persist a new immutable generation, then atomically select it.
+
+        ``embedding_model`` names the model that produced the vectors and
+        ``corpus_sha256`` pins the corpus bytes the index was built over;
+        both are required so a vector generation can never be published
+        without its identity.
+        """
         faiss, _ = _dependencies()
+        if not isinstance(embedding_model, str) or not embedding_model.strip():
+            raise ValueError("embedding_model must be a non-empty string")
+        if not isinstance(corpus_sha256, str) or not corpus_sha256.strip():
+            raise ValueError("corpus_sha256 must be a non-empty string")
         target = pathlib.Path(index_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         generations = target.parent / f"{target.name}.generations"
@@ -132,11 +153,14 @@ class FaissCosineIndex:
         _fsync_directory(generations)
 
         manifest = {
-            "schema": "spark.faiss-generation/v1",
+            "schema": SCHEMA_VERSION,
             "generation": generation,
             "index_sha256": _sha256(index_file),
             "ids_sha256": _sha256(ids_file),
             "count": len(self._identifiers),
+            "embedding_model": embedding_model,
+            "embedding_dimension": int(self._index.d),
+            "corpus_sha256": corpus_sha256,
         }
         with manifest_tmp.open("w", encoding="utf-8") as stream:
             json.dump(manifest, stream, sort_keys=True, separators=(",", ":"))
@@ -147,7 +171,20 @@ class FaissCosineIndex:
         _fsync_directory(target.parent)
 
     @classmethod
-    def load(cls, index_path: str | pathlib.Path) -> FaissCosineIndex:
+    def load(
+        cls,
+        index_path: str | pathlib.Path,
+        *,
+        expect_embedding_model: str | None = None,
+        expect_corpus_sha256: str | None = None,
+    ) -> FaissCosineIndex:
+        """Load the active generation and enforce its recorded identity.
+
+        Pass ``expect_embedding_model`` / ``expect_corpus_sha256`` to fail
+        closed when the on-disk generation was built by a different model or
+        over different corpus bytes. Legacy manifests without identity fields
+        are rejected: rebuild the vector artifacts.
+        """
         faiss, _ = _dependencies()
         target = pathlib.Path(index_path)
         manifest_path = target.with_suffix(target.suffix + ".manifest.json")
@@ -157,12 +194,29 @@ class FaissCosineIndex:
             )
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         generation = manifest.get("generation")
-        if (
-            manifest.get("schema") != "spark.faiss-generation/v1"
-            or not isinstance(generation, str)
-            or not _GENERATION_RE.fullmatch(generation)
-        ):
+        if manifest.get("schema") != SCHEMA_VERSION or not isinstance(generation, str):
+            raise ValueError(
+                f"unsupported vector generation manifest schema {manifest.get('schema')!r}; "
+                "rebuild the vector artifacts"
+            )
+        if not _GENERATION_RE.fullmatch(generation):
             raise ValueError("invalid vector generation manifest")
+        embedding_model = manifest.get("embedding_model")
+        corpus_sha256 = manifest.get("corpus_sha256")
+        if not isinstance(embedding_model, str) or not embedding_model.strip():
+            raise ValueError("vector manifest lacks an embedding-model identity")
+        if not isinstance(corpus_sha256, str) or not corpus_sha256.strip():
+            raise ValueError("vector manifest lacks a corpus identity")
+        if expect_embedding_model is not None and embedding_model != expect_embedding_model:
+            raise ValueError(
+                f"vector index was built with embedding model {embedding_model!r}, "
+                f"but {expect_embedding_model!r} is expected"
+            )
+        if expect_corpus_sha256 is not None and corpus_sha256 != expect_corpus_sha256:
+            raise ValueError(
+                "vector index was built over corpus "
+                f"{corpus_sha256[:12]}... but corpus {expect_corpus_sha256[:12]}... is expected"
+            )
 
         generation_dir = target.parent / f"{target.name}.generations" / generation
         index_file = generation_dir / "index.faiss"
@@ -185,4 +239,6 @@ class FaissCosineIndex:
         index = faiss.read_index(str(index_file))
         if index.ntotal != len(identifiers):
             raise ValueError("vector index and identifier generation are inconsistent")
+        if index.d != manifest.get("embedding_dimension"):
+            raise ValueError("vector index dimension does not match its manifest")
         return cls(index, identifiers)

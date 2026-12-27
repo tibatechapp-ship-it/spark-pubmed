@@ -26,6 +26,8 @@ from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
 from spark.retrieval import search
 from spark.run_capsule import create_capsule, verify_capsule
+from spark.snapshot_manager import SnapshotStore
+from spark.update_coordinator import run_ingestion
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -43,6 +45,44 @@ def build_parser() -> argparse.ArgumentParser:
     mesh = commands.add_parser("mesh-ingest", help="import a staged MeSH XML descriptor file")
     mesh.add_argument("xml_file")
     mesh.add_argument("--db", required=True)
+    mesh.add_argument(
+        "--dictionary-version",
+        default=None,
+        help=(
+            "record this import as a named dictionary version; an older version "
+            "than the stored one is rejected"
+        ),
+    )
+    update = commands.add_parser(
+        "update",
+        help=(
+            "apply PubMed files through the ordered update coordinator "
+            "(planning, gating, snapshots and journaling)"
+        ),
+    )
+    update.add_argument("files", nargs="+", help="PubMed baseline/update XML(.gz) files")
+    update.add_argument(
+        "--store",
+        required=True,
+        help="snapshot store root directory holding snapshots/, staging/ and the current pointer",
+    )
+    update.add_argument(
+        "--update-start",
+        action="append",
+        default=[],
+        metavar="RELEASE=SEQUENCE",
+        help="register a continuation-numbering boundary, e.g. 26=1335 (repeatable)",
+    )
+    update.add_argument(
+        "--no-verify-md5",
+        action="store_true",
+        help="skip the official NLM .md5 sidecar cross-check",
+    )
+    update.add_argument(
+        "--allow-reinstate",
+        action="store_true",
+        help="explicitly reinstate tombstoned PMIDs only from a verified newer source release",
+    )
     lookup = commands.add_parser("search", help="search the local lexical index")
     lookup.add_argument("query")
     lookup.add_argument("--db", required=True)
@@ -131,6 +171,14 @@ def build_parser() -> argparse.ArgumentParser:
     capsule_create.add_argument("--output", required=True)
     capsule_verify = capsule_commands.add_parser("verify", help="verify a capsule and its files")
     capsule_verify.add_argument("manifest")
+    capsule_verify.add_argument(
+        "--allow-outside-paths",
+        action="store_true",
+        help=(
+            "open entries whose paths escape the manifest directory; only for "
+            "trusted manifests that deliberately reference sibling directories"
+        ),
+    )
     evidence = commands.add_parser("verify-evidence", help="verify an exact quote in an abstract")
     evidence.add_argument("pmid")
     evidence.add_argument("--quote", required=True)
@@ -144,11 +192,35 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _parse_update_starts(entries: list[str]) -> dict[str, int] | None:
+    """Parse repeatable ``RELEASE=SEQUENCE`` boundary entries."""
+    if not entries:
+        return None
+    update_starts: dict[str, int] = {}
+    for entry in entries:
+        release, separator, sequence = entry.partition("=")
+        if not separator or not release.strip() or not sequence.strip().isdigit():
+            raise ValueError(
+                f"--update-start must look like 26=1335, got {entry!r}"
+            )
+        update_starts[release.strip()] = int(sequence)
+    return update_starts
+
+
 def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "ingest":
         return ingest_file(args.xml_file, args.db, allow_reinstate=args.allow_reinstate)
+    if args.command == "update":
+        result = run_ingestion(
+            SnapshotStore(args.store),
+            args.files,
+            update_starts=_parse_update_starts(args.update_start),
+            verify_md5=not args.no_verify_md5,
+            allow_reinstate=args.allow_reinstate,
+        )
+        return result.as_dict()
     if args.command == "mesh-ingest":
-        return ingest_mesh(args.xml_file, args.db)
+        return ingest_mesh(args.xml_file, args.db, dictionary_version=args.dictionary_version)
     if args.command == "search":
         limit = args.limit if args.limit is not None else settings.default_search_limit
         return search(args.db, args.query, limit, mesh_expand=args.mesh_expand)
@@ -247,7 +319,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
                 args.output, inputs=args.input, artifacts=args.artifact, config=config,
                 evaluation_id=args.evaluation_id, code_revision=args.revision,
             )
-        return verify_capsule(args.manifest)
+        return verify_capsule(args.manifest, allow_outside_paths=args.allow_outside_paths)
     if args.command == "verify-evidence":
         return verify_evidence(args.db, args.pmid, args.quote, field=args.field)
     build_parser().print_help()
@@ -267,7 +339,9 @@ def main() -> int:
     if result is None:
         return 0
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    if isinstance(result, dict) and result.get("ok") is False:
+    if isinstance(result, dict) and (result.get("ok") is False or result.get("valid") is False):
+        # The documented exit-code contract: a command that reports failed
+        # validation findings must exit 1 (covers capsule verify's "valid").
         return 1
     return 0
 

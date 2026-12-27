@@ -30,8 +30,13 @@ def load_trec_qrels(path: str | Path) -> dict[str, dict[str, int]]:
 
     Blank lines and ``#`` comment lines are skipped. Grades must be
     non-negative integers; malformed lines fail with the line number.
+    A (qid, docno) pair judged twice with different grades is a conflict:
+    the last line silently winning would make every downstream metric a
+    function of file order, so conflicting judgments are rejected while an
+    exact duplicate line is tolerated.
     """
     qrels: dict[str, dict[str, int]] = {}
+    judged: dict[tuple[str, str], tuple[int, int]] = {}
     for line_number, raw in enumerate(
         Path(path).read_text(encoding="utf-8").splitlines(), start=1
     ):
@@ -50,6 +55,13 @@ def load_trec_qrels(path: str | Path) -> dict[str, dict[str, int]]:
             ) from exc
         if grade < 0:
             raise ValueError(f"qrels line {line_number}: negative grade {grade}")
+        previous = judged.get((query_id, docno))
+        if previous is not None and previous[1] != grade:
+            raise ValueError(
+                f"qrels line {line_number}: conflicting grade {grade} for "
+                f"{query_id}/{docno}; line {previous[0]} already judged {previous[1]}"
+            )
+        judged[(query_id, docno)] = (line_number, grade)
         qrels.setdefault(query_id, {})[docno] = grade
     if not qrels:
         raise ValueError(f"qrels file {path} contains no judgments")
