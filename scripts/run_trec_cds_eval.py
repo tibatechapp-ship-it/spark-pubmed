@@ -180,7 +180,7 @@ def main(out: Path) -> None:
             "topic_exclusion": "empty summary only; recorded per year",
             "topic_qrels_coverage": "evaluation fails if any included topic lacks qrels",
             "topic_order": "official source order",
-            "topic_count_caps": null,
+            "topic_count_caps": None,
             "ranking_depth": 100,
             "query_builders": sorted(BUILDERS),
             "document_tables": ["docs_fts", "porter"],
