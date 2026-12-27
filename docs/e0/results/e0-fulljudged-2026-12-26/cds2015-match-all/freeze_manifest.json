@@ -1,0 +1,32 @@
+{
+  "tool": "spark",
+  "version": "0.1.0.dev0",
+  "created_utc": "2026-12-27T14:12:52+00:00",
+  "artifacts": {
+    "qrels": {
+      "path": "/home/z/my-project/spark-pubmed/docs/e0/results/e0-fulljudged-2026-12-26/qrels-cds2015-fulljudged.txt",
+      "sha256": "9d9364bbe07c0808da45338f9f11b4d11b6f11108b1b697e3a65a0a266d2108a",
+      "size_bytes": 554063
+    },
+    "runfile": {
+      "path": "/home/z/my-project/spark-pubmed/docs/e0/results/e0-fulljudged-2026-12-26/cds2015-match-all/runfile.trec",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0
+    }
+  },
+  "kind": "evaluation-freeze",
+  "run_name": "spark-lexical-fulljudged-cds2015-all",
+  "metrics_summary": {
+    "query_count": 30,
+    "ndcg@10": 0.0,
+    "mrr@10": 0.0,
+    "p@5": 0.0,
+    "recall@100": 0.0
+  },
+  "resumed_from_surviving_store": "gen-000024 (24/24 ingest files, 46336 docs)",
+  "query_fields": "summary only (lost run used --query-fields summary; E0 selection bounds summary <=64 tokens)",
+  "zero_result_arm": {
+    "ranked_results_total": 0,
+    "note": "strict AND matched no document for any topic on the full pool (consistent with the committed diagnosis: narrative summaries conjoin too many rare tokens); metrics are 0 by definition"
+  }
+}
