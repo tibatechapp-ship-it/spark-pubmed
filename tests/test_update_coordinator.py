@@ -209,7 +209,7 @@ class TestOrderedIngestion(CoordinatorTestBase):
         update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
         run_ingestion(self.store, [baseline])
 
-        def crashing_factory(path: Path, stats: dict | None = None):
+        def crashing_factory(path: Path, stats: dict | None = None, *, stream=None):
             for index, event in enumerate(iter_pubmed_events(path)):
                 if index >= 1:
                     raise RuntimeError("simulated crash mid-file")

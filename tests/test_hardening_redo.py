@@ -10,15 +10,17 @@ CLI ingest (G-062).
 from __future__ import annotations
 
 import gzip
+import hashlib
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from spark import snapshot_manager
+from spark import snapshot_manager, update_coordinator
 from spark.ingest import ingest_file
 from spark.ingest_journal import JOURNAL_SCHEMA_VERSION, initialize_journal
 from spark.integrity import validate_snapshot
@@ -440,6 +442,211 @@ class TestTombstoneContract(HardeningTestBase):
             reimport, self.root / "legacy2.sqlite3", allow_reinstate=True
         )
         self.assertEqual(legacy_counters["imported"], 1)
+
+
+class TestBackupApiStaging(HardeningTestBase):
+    """G-076 / AC-3.2: the incremental staging seed goes through the
+    SQLite Backup API with observable page progress."""
+
+    def _two_generation_store(self) -> None:
+        run_ingestion(
+            self.store,
+            [self._source(
+                "pubmed25n0001.xml.gz",
+                _xml(
+                    _article("111", "Heart failure treatment", "Patients received therapy."),
+                    _article("222", "Oncology screening", "Tumor markers were measured."),
+                ),
+            )],
+        )
+        run_ingestion(
+            self.store,
+            [self._source(
+                "pubmed25in0001.xml.gz",
+                _xml(_article("333", "Immunotherapy cohort", "Checkpoint inhibitors studied.")),
+            )],
+        )
+
+    def test_incremental_staging_seeds_full_content(self) -> None:
+        self._two_generation_store()
+        staged = self.store.prepare_staging("incremental")
+        active = self.store.active_path()
+        connection = sqlite3.connect(f"file:{staged}?mode=ro", uri=True)
+        try:
+            staged_pmids = {
+                row[0] for row in connection.execute("SELECT pmid FROM docs")
+            }
+        finally:
+            connection.close()
+        active_connection = sqlite3.connect(f"file:{active}?mode=ro", uri=True)
+        try:
+            active_pmids = {
+                row[0] for row in active_connection.execute("SELECT pmid FROM docs")
+            }
+        finally:
+            active_connection.close()
+        self.assertEqual(staged_pmids, active_pmids)
+        self.assertTrue(validate_snapshot(staged).ok)
+
+    def test_staging_progress_callback_reports_totals(self) -> None:
+        self._two_generation_store()
+        observed: list[tuple[int, int]] = []
+        self.store.prepare_staging(
+            "incremental", progress=lambda copied, total: observed.append((copied, total))
+        )
+        self.assertGreater(len(observed), 0)
+        last_copied, last_total = observed[-1]
+        self.assertEqual(last_copied, last_total)
+        self.assertGreater(last_total, 0)
+
+    def test_fresh_mode_still_creates_empty_slot(self) -> None:
+        self._two_generation_store()
+        staged = self.store.prepare_staging("fresh")
+        self.assertTrue(staged.exists())
+        self.assertEqual(staged.stat().st_size, 0)
+
+
+class TestDigestBoundToParsedBytes(HardeningTestBase):
+    """G-066: the journaled sha256 names the exact bytes the parser read."""
+
+    def test_file_swapped_after_verification_is_rejected(self) -> None:
+        baseline = self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Honest record", "Usable abstract.")),
+        )
+        poisoned = gzip.compress(
+            _xml(_article("666", "Poisoned record", "Swapped after verification."))
+        )
+
+        def swap_inside_the_verify_window(source):
+            # simulates the TOCTOU window: identity "passed", then the file
+            # on disk is replaced before the parser opens it
+            Path(source.path).write_bytes(poisoned)
+
+        with mock.patch.object(
+            update_coordinator, "_verify_source_identity", swap_inside_the_verify_window
+        ):
+            with self.assertRaises(IngestAbortedError) as context:
+                run_ingestion(self.store, [baseline])
+        self.assertIn("digest drift", str(context.exception))
+        # nothing was promoted and nothing landed in the snapshot
+        self.assertIsNone(self.store.active_generation())
+        self.assertEqual(self.store.quarantine_dir.exists() and
+                         any(self.store.quarantine_dir.iterdir()), True)
+
+    def test_journaled_digest_names_parsed_bytes(self) -> None:
+        baseline = self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Honest record", "Usable abstract.")),
+        )
+        run_ingestion(self.store, [baseline])
+        on_disk = hashlib.sha256(baseline.read_bytes()).hexdigest()
+        connection = sqlite3.connect(f"file:{self.store.active_path()}?mode=ro", uri=True)
+        try:
+            row = connection.execute(
+                "SELECT sha256, size_bytes FROM ingest_files WHERE status='applied'"
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(row, (on_disk, baseline.stat().st_size))
+
+
+CRASH_CHILD_TEMPLATE = textwrap.dedent(
+    """
+    import os
+    import signal
+    import sys
+    from pathlib import Path
+
+    from spark import snapshot_manager
+    from spark.snapshot_manager import SnapshotStore
+    from spark.update_coordinator import run_ingestion
+
+    store_root, xml_path, window = sys.argv[1], sys.argv[2], sys.argv[3]
+
+    if window == "after_rename":
+        def die(self, generation, *, operation):
+            os.kill(os.getpid(), signal.SIGKILL)
+
+        snapshot_manager.SnapshotStore._activate = die
+    elif window == "before_promotion":
+        def die(self, report):
+            os.kill(os.getpid(), signal.SIGKILL)
+
+        snapshot_manager.SnapshotStore.promote = die
+
+    result = run_ingestion(SnapshotStore(store_root), [Path(xml_path)])
+    print(f"completed {result.generation}")
+    """
+)
+
+
+class TestPromoteCrashWindows(HardeningTestBase):
+    """G-071: real SIGKILL at the promotion discontinuities, then resume.
+
+    A crash between the staging rename and the pointer write leaves an
+    orphaned generation on disk; a crash before promotion leaves a staging
+    slot. Both windows must keep the active snapshot intact and the next
+    run must recover without operator intervention.
+    """
+
+    def _crash_child(self, window: str, xml_path: Path) -> int:
+        script = self.root / "crash_child.py"
+        script.write_text(CRASH_CHILD_TEMPLATE, encoding="utf-8")
+        finished = subprocess.run(
+            [sys.executable, str(script), str(self.store.root), str(xml_path), window],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+        )
+        return finished.returncode
+
+    def _baseline(self) -> Path:
+        return self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(
+                _article("111", "Heart failure treatment", "Patients received therapy."),
+                _article("222", "Oncology screening", "Tumor markers were measured."),
+            ),
+        )
+
+    def _update(self) -> Path:
+        return self._source(
+            "pubmed25in0001.xml.gz",
+            _xml(
+                _article("333", "Immunotherapy cohort", "Checkpoint inhibitors studied."),
+                deletes=("222",),
+            ),
+        )
+
+    def test_sigkill_between_rename_and_pointer_write_recovers(self) -> None:
+        run_ingestion(self.store, [self._baseline()])
+        update = self._update()
+        self.assertEqual(self._crash_child("after_rename", update), -9)
+        # the pointer never moved: the baseline snapshot is still active
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertIn("111", _docs(self.store.active_path()))
+        # the renamed generation is orphaned on disk without a pointer
+        self.assertTrue((self.store.snapshots_dir / "gen-000002").is_dir())
+        # resume: the next run seeds from the still-active baseline and promotes
+        result = run_ingestion(self.store, [update])
+        self.assertTrue(result.promoted)
+        self.assertEqual(self.store.active_generation(), "000003")
+        self.assertEqual(_docs(self.store.active_path()), {"111", "333"})
+
+    def test_sigkill_before_promotion_recovers(self) -> None:
+        run_ingestion(self.store, [self._baseline()])
+        update = self._update()
+        self.assertEqual(self._crash_child("before_promotion", update), -9)
+        self.assertEqual(self.store.active_generation(), "000001")
+        # the staging slot was already seeded when the process died
+        self.assertTrue(self.store.staging_dir.exists())
+        self.assertFalse((self.store.snapshots_dir / "gen-000002").exists())
+        # resume: prepare_staging discards the leftover slot and promotes cleanly
+        result = run_ingestion(self.store, [update])
+        self.assertTrue(result.promoted)
+        self.assertEqual(self.store.active_generation(), "000002")
+        self.assertEqual(_docs(self.store.active_path()), {"111", "333"})
 
 
 if __name__ == "__main__":

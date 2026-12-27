@@ -15,8 +15,9 @@ import contextlib
 import json
 import os
 import shutil
+import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 try:  # POSIX process-wide exclusion; degraded fallback keeps imports portable
@@ -35,6 +36,9 @@ DEFAULT_RETAIN = 2
 # G-065: a rollback must not wait forever for a lock held by a wedged
 # process; the bounded acquisition raises TimeoutError instead.
 ROLLBACK_LOCK_TIMEOUT_SECONDS = 30.0
+# G-076: page batch for the Backup-API staging seed (bounded batches keep
+# the transfer observable and let the progress callback run between them).
+BACKUP_PAGE_BATCH = 4096
 
 
 class SnapshotStore:
@@ -74,8 +78,17 @@ class SnapshotStore:
         return self.staging_dir / SNAPSHOT_FILENAME
 
     # ---------------------------------------------------------------- staging
-    def prepare_staging(self, mode: str) -> Path:
-        """Create an empty staging slot, seeding it from active when incremental."""
+    def prepare_staging(
+        self, mode: str, progress: Callable[[int, int], None] | None = None
+    ) -> Path:
+        """Create an empty staging slot, seeding it from active when incremental.
+
+        The incremental seed goes through the SQLite Backup API (G-076 /
+        AC-3.2): a page-wise transfer that reads a consistent snapshot of the
+        source even while writers are active, instead of a blind byte copy of
+        a live file. ``progress(copied_pages, total_pages)`` is invoked once
+        per page batch when given, so long seeds stay observable.
+        """
         if mode not in ("fresh", "incremental"):
             raise ValueError("mode must be 'fresh' or 'incremental'")
         self.root.mkdir(parents=True, exist_ok=True)
@@ -86,7 +99,20 @@ class SnapshotStore:
             active = self.active_path()
             if active is None:
                 raise RuntimeError("incremental mode requires an active snapshot")
-            shutil.copyfile(active, target)
+            source = sqlite3.connect(f"file:{active}?mode=ro", uri=True)
+            replica = sqlite3.connect(target)
+            try:
+                total_pages = source.execute("PRAGMA page_count").fetchone()[0]
+                while True:
+                    more = source.backup(replica, pages=BACKUP_PAGE_BATCH)
+                    if progress is not None:
+                        copied = replica.execute("PRAGMA page_count").fetchone()[0]
+                        progress(min(copied, total_pages), total_pages)
+                    if not more:
+                        break
+            finally:
+                replica.close()
+                source.close()
         else:
             target.touch()
         return target

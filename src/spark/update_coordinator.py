@@ -16,6 +16,7 @@ caller-side audit instead of copying the whole snapshot.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import sqlite3
@@ -48,8 +49,41 @@ class IngestAbortedError(RuntimeError):
     """Raised when a run cannot produce a complete, validated snapshot."""
 
 
+class _HashingReader:
+    """Pass-through binary reader that digests every byte it hands out.
+
+    G-066: the journaled ``sha256`` must name the exact bytes the parser
+    consumed, not the bytes a previous verification saw. Wrapping the raw
+    source stream keeps the digest and the parse on the same handle, closing
+    the swap window between identity re-verification and parsing.
+    """
+
+    def __init__(self, stream: Any) -> None:
+        self._stream = stream
+        self._digest = hashlib.sha256()
+        self.bytes_read = 0
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        self._digest.update(chunk)
+        self.bytes_read += len(chunk)
+        return chunk
+
+    def hexdigest(self) -> str:
+        return self._digest.hexdigest()
+
+    def close(self) -> None:
+        self._stream.close()
+
+    def __enter__(self) -> _HashingReader:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+
 def iter_pubmed_events(
-    path: str | Path, stats: dict[str, int] | None = None
+    path: str | Path, stats: dict[str, int] | None = None, *, stream: Any = None
 ) -> Iterator[tuple[str, Any]]:
     """Yield ``("upsert", record)`` and ``("delete", pmid)`` in stream order.
 
@@ -60,40 +94,51 @@ def iter_pubmed_events(
 
     When ``stats`` is given, articles that fail record validation (missing
     PMID or citation) are counted under ``stats["rejected_invalid"]`` instead
-    of being dropped silently.
+    of being dropped silently. When ``stream`` is given, events are read from
+    that (already opened, caller-owned) stream instead of opening ``path`` —
+    used by the coordinator to bind the content digest to the parsed bytes.
     """
     stack: list[ET.Element] = []
-    with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
-        for event, element in ET.iterparse(stream, events=("start", "end")):
-            if event == "start":
-                stack.append(element)
-                continue
-            if element.tag == "PubmedArticle":
-                record = _record(element)
-                if len(stack) > 1:
-                    stack[-2].remove(element)
-                element.clear()
-                stack.pop()
-                if record is not None:
-                    yield "upsert", record
-                elif stats is not None:
-                    stats["rejected_invalid"] += 1
-                continue
-            if element.tag == "DeleteCitation":
-                pmids = [
-                    "".join(child.itertext()).strip()
-                    for child in element
-                    if child.tag == "PMID"
-                ]
-                if len(stack) > 1:
-                    stack[-2].remove(element)
-                element.clear()
-                stack.pop()
-                for pmid in pmids:
-                    if pmid:
-                        yield "delete", pmid
-                continue
+    if stream is None:
+        with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
+            yield from _iter_events(stream, stack, stats)
+    else:
+        yield from _iter_events(stream, stack, stats)
+
+
+def _iter_events(
+    stream: Any, stack: list[ET.Element], stats: dict[str, int] | None
+) -> Iterator[tuple[str, Any]]:
+    for event, element in ET.iterparse(stream, events=("start", "end")):
+        if event == "start":
+            stack.append(element)
+            continue
+        if element.tag == "PubmedArticle":
+            record = _record(element)
+            if len(stack) > 1:
+                stack[-2].remove(element)
+            element.clear()
             stack.pop()
+            if record is not None:
+                yield "upsert", record
+            elif stats is not None:
+                stats["rejected_invalid"] += 1
+            continue
+        if element.tag == "DeleteCitation":
+            pmids = [
+                "".join(child.itertext()).strip()
+                for child in element
+                if child.tag == "PMID"
+            ]
+            if len(stack) > 1:
+                stack[-2].remove(element)
+            element.clear()
+            stack.pop()
+            for pmid in pmids:
+                if pmid:
+                    yield "delete", pmid
+            continue
+        stack.pop()
 
 
 def resolve_database(path: str | Path) -> Path | None:
@@ -295,7 +340,10 @@ def _apply_source_file(
     report them) and a later upsert of a tombstoned PMID is rejected unless
     ``allow_reinstate`` is set — deletion wins over a same-file re-add because
     deletes are applied after upserts. The verified manifest fingerprint is
-    re-checked against the bytes on disk before anything is written.
+    re-checked against the bytes on disk before anything is written, and the
+    digest is recomputed on the very bytes the parser consumes (G-066), so a
+    file swapped between verification and parsing is rejected before the
+    journal can record a foreign hash.
     """
     _verify_source_identity(source)
     started_at = ingest_journal.utcnow_iso()
@@ -311,33 +359,46 @@ def _apply_source_file(
     usable_events = 0
     invalid_stats = {"rejected_invalid": 0}
     with connection:  # crash here rolls the whole file back, journal row included
-        for event, payload in iter_pubmed_events(source.path, stats=invalid_stats):
-            if event == "upsert":
-                record = payload
-                if not str(record["title"]) and not str(record["abstract"]):
-                    counters["skipped_empty"] += 1
-                    continue
-                usable_events += 1
-                usable_events += 1
-                if not allow_reinstate and connection.execute(
-                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
-                ).fetchone() is not None:
-                    raise ValueError(
-                        f"PMID {record['pmid']} is tombstoned; reinstatement "
-                        "requires explicit permission from a verified newer source"
-                    )
-                exists = connection.execute(
-                    "SELECT 1 FROM docs WHERE pmid=?", (record["pmid"],)
-                ).fetchone() is not None
-                _upsert_record(connection, record)
-                connection.execute(
-                    "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
-                )
-                counters["upserted"] += 1
-                counters["revised" if exists else "new"] += 1
+        raw_handle = Path(source.path).open("rb")
+        try:
+            # G-066: digest the raw compressed bytes on the same handle the
+            # parser reads, so the journaled sha256 provably names the parsed
+            # content even if the file changes after verification.
+            hashing = _HashingReader(raw_handle)
+            if Path(source.path).suffix.lower() == ".gz":
+                stream = gzip.GzipFile(fileobj=hashing)
             else:
-                usable_events += 1
-                deletes.append(str(payload))
+                stream = hashing
+            for event, payload in iter_pubmed_events(
+                source.path, stats=invalid_stats, stream=stream
+            ):
+                if event == "upsert":
+                    record = payload
+                    if not str(record["title"]) and not str(record["abstract"]):
+                        counters["skipped_empty"] += 1
+                        continue
+                    usable_events += 1
+                    if not allow_reinstate and connection.execute(
+                        "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                    ).fetchone() is not None:
+                        raise ValueError(
+                            f"PMID {record['pmid']} is tombstoned; reinstatement "
+                            "requires explicit permission from a verified newer source"
+                        )
+                    exists = connection.execute(
+                        "SELECT 1 FROM docs WHERE pmid=?", (record["pmid"],)
+                    ).fetchone() is not None
+                    _upsert_record(connection, record)
+                    connection.execute(
+                        "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                    )
+                    counters["upserted"] += 1
+                    counters["revised" if exists else "new"] += 1
+                else:
+                    usable_events += 1
+                    deletes.append(str(payload))
+        finally:
+            raw_handle.close()
         for pmid in deletes:  # deletes win within a file, applied after upserts
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE pmid=?", (pmid,))
@@ -350,6 +411,15 @@ def _apply_source_file(
             )
             counters["deleted"] += 1 if removed.rowcount else 0
         counters["rejected_invalid"] += invalid_stats["rejected_invalid"]
+        # G-066: the journaled sha256 names the exact bytes the parser
+        # consumed; drift here means the file changed after verification.
+        observed = hashing.hexdigest()
+        if observed != source.sha256 or hashing.bytes_read != source.size_bytes:
+            raise ValueError(
+                f"source digest drift in {source.filename}: parsed bytes hash "
+                f"{observed} ({hashing.bytes_read}B) does not match the verified "
+                f"manifest identity ({source.sha256}, {source.size_bytes}B)"
+            )
         if usable_events == 0:
             raise ValueError(
                 f"no usable PubMed records found in {source.filename} "
