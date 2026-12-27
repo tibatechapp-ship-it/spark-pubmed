@@ -238,3 +238,171 @@ def validate_query_set(
         "author_counts": dict(sorted(authors.items())),
         "failures": failures,
     }
+
+
+JUDGMENT_COLUMNS = [
+    "query_id",
+    "pmid",
+    "blind_record_id",
+    "assessor_id",
+    "initial_label",
+    "initial_rationale",
+    "judged_at_utc",
+    "second_assessor_label",
+    "second_assessor_rationale",
+    "adjudication_label",
+    "adjudicator_id",
+    "adjudication_rationale",
+    "system_run_ids_restricted",
+    "pool_ranks_restricted",
+    "record_metadata_checksum",
+]
+
+RELEVANCE_LABELS = {"R", "N", "U"}
+HEX64_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _final_label(row: dict[str, str]) -> str:
+    """Adjudicated label when present, otherwise the agreed initial label."""
+    return row["adjudication_label"].strip() or row["initial_label"].strip()
+
+
+def validate_e0_judgments(
+    path: str | Path,
+    queries_path: str | Path,
+    *,
+    target: int = 50,
+) -> dict[str, object]:
+    """Validate a populated E0 judgments CSV against the freeze criteria.
+
+    Fails closed unless: the header matches the docs/e0 template exactly, every
+    (query_id, pmid) pair and blind id is unique, every eligible query from the
+    query set is covered, both initial assessor labels are present and valid,
+    adjudication exists exactly when the two initial labels differ, record
+    metadata checksums are hex SHA-256 values, and every eligible query keeps
+    at least one adjudicated relevant record in its pool.
+    """
+    source = Path(path)
+    if not source.is_file():
+        raise ValueError(f"judgment file not found: {source}")
+    query_report = validate_query_set(queries_path, target=target)
+    if not query_report["ok"]:
+        raise ValueError(
+            "referenced query set failed validation; fix queries first: "
+            + json.dumps(query_report["failures"])
+        )
+    eligible_ids = {
+        row["query_id"].strip()
+        for row in csv.DictReader(Path(queries_path).open(newline="", encoding="utf-8"))
+        if row["eligibility_status"].strip() == "eligible"
+    }
+
+    with source.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames != JUDGMENT_COLUMNS:
+            raise ValueError("judgment file header must match the docs/e0 template exactly")
+        rows = list(reader)
+    for row_number, row in enumerate(rows, start=1):
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError(f"row {row_number} does not match the template column count")
+
+    failures: list[dict[str, object]] = []
+
+    def fail(row_number: int, query_id: str, check: str, detail: str) -> None:
+        failures.append(
+            {"row": row_number, "query_id": query_id, "check": check, "detail": detail}
+        )
+
+    seen_pairs: dict[tuple[str, str], int] = {}
+    seen_blind: dict[str, int] = {}
+    covered_queries: set[str] = set()
+    relevant_queries: set[str] = set()
+    distribution: dict[str, int] = {"R": 0, "N": 0, "U": 0}
+
+    for row_number, row in enumerate(rows, start=1):
+        query_id = row["query_id"].strip()
+        pmid = row["pmid"].strip()
+        if not pmid.isdigit():
+            fail(row_number, query_id, "pmid", f"pmid {pmid!r} is not numeric")
+        pair = (query_id, pmid)
+        if pair in seen_pairs:
+            fail(row_number, query_id, "query_id/pmid", f"duplicate of row {seen_pairs[pair]}")
+        else:
+            seen_pairs[pair] = row_number
+        if query_id not in eligible_ids:
+            fail(row_number, query_id, "query_id", "no eligible query with this id in the query set")
+        else:
+            covered_queries.add(query_id)
+
+        blind = row["blind_record_id"].strip()
+        if not blind:
+            fail(row_number, query_id, "blind_record_id", "blind_record_id must not be empty")
+        elif blind in seen_blind:
+            fail(row_number, query_id, "blind_record_id", f"duplicate of row {seen_blind[blind]}")
+        else:
+            seen_blind[blind] = row_number
+
+        if not row["assessor_id"].strip():
+            fail(row_number, query_id, "assessor_id", "assessor_id must not be empty")
+
+        labels = {}
+        for column in ("initial_label", "second_assessor_label"):
+            value = row[column].strip()
+            labels[column] = value
+            if value not in RELEVANCE_LABELS:
+                fail(row_number, query_id, column, f"label {value!r} must be one of {sorted(RELEVANCE_LABELS)}")
+
+        try:
+            _parse_utc_timestamp(row["judged_at_utc"])
+        except ValueError as exc:
+            fail(row_number, query_id, "judged_at_utc", str(exc))
+
+        checksum = row["record_metadata_checksum"].strip()
+        if not HEX64_PATTERN.fullmatch(checksum):
+            fail(row_number, query_id, "record_metadata_checksum",
+                 "record_metadata_checksum must be a 64-character lowercase hex SHA-256")
+
+        adjudication = row["adjudication_label"].strip()
+        agree = (
+            labels["initial_label"] == labels["second_assessor_label"]
+            and labels["initial_label"] in RELEVANCE_LABELS
+        )
+        if adjudication and adjudication not in RELEVANCE_LABELS:
+            fail(row_number, query_id, "adjudication_label",
+                 f"label {adjudication!r} must be one of {sorted(RELEVANCE_LABELS)}")
+        if agree and adjudication:
+            fail(row_number, query_id, "adjudication_label",
+                 "adjudication recorded although both initial labels agree")
+        if not agree and not adjudication:
+            fail(row_number, query_id, "adjudication_label",
+                 "initial labels differ; adjudication is required")
+        if adjudication and not row["adjudicator_id"].strip():
+            fail(row_number, query_id, "adjudicator_id", "adjudicator_id must accompany an adjudication")
+        if not adjudication and row["adjudicator_id"].strip():
+            fail(row_number, query_id, "adjudicator_id", "adjudicator_id recorded without an adjudication")
+
+        final = _final_label(row)
+        if final in RELEVANCE_LABELS:
+            distribution[final] += 1
+            if final == "R" and query_id in eligible_ids:
+                relevant_queries.add(query_id)
+
+    missing_coverage = sorted(eligible_ids - covered_queries)
+    if missing_coverage:
+        fail(None, "", "judgment_coverage",
+             f"{len(missing_coverage)} eligible queries have no judgments: {missing_coverage[:5]}")
+    no_relevant = sorted(eligible_ids - relevant_queries)
+    if no_relevant:
+        fail(None, "", "relevant_coverage",
+             f"{len(no_relevant)} eligible queries have no adjudicated relevant record: {no_relevant[:5]}")
+
+    return {
+        "ok": not failures,
+        "file": str(source),
+        "row_count": len(rows),
+        "eligible_query_count": len(eligible_ids),
+        "final_label_distribution": distribution,
+        "adjudicated_disagreements": sum(
+            1 for row in rows if row["adjudication_label"].strip()),
+        "failures": failures,
+    }

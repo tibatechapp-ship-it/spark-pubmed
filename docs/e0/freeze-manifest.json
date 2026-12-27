@@ -1,0 +1,100 @@
+{
+  "protocol_version": "0.1",
+  "evaluation_set_version": "e0-v1",
+  "status": "frozen_pending_independent_signoff",
+  "frozen_at_utc": "2026-12-27T05:14:59Z",
+  "corpus": {
+    "release_name": "pubmed26",
+    "release_date": "2026-01-29",
+    "artifact_filename": "1334 baseline files 0001..1334 (see docs/e1_baseline_manifest_pubmed26.json)",
+    "source_url": "https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/",
+    "retrieved_at_utc": "2026-12-26T07:38:38Z",
+    "size_bytes": null,
+    "published_checksum": {
+      "algorithm": "md5-per-file",
+      "value": null
+    },
+    "local_checksum": {
+      "algorithm": "sha256-per-file",
+      "value": null
+    },
+    "ingestion_commit": null
+  },
+  "files": {
+    "queries": {
+      "path": "docs/e0/queries.csv",
+      "sha256": "a4cde2fc568e323c4ece6b8bc78e0c2cf4e0b96508b6df07f5b0ff3af2ad7481"
+    },
+    "judgments": {
+      "path": "docs/e0/judgments.csv",
+      "sha256": "a4943784e70105370aeac7c3df26790995f8363f15007d7aba80736d7d91d26c"
+    },
+    "criteria": {
+      "path": "docs/E0_EVALUATION_PROTOCOL.md",
+      "sha256": "6947414c86d0c78ccc38fc70c2d0f97f258fdc198ff2ee779dcbc31a98d00979"
+    },
+    "candidate_pool": {
+      "path": "docs/e0/candidate_pool.csv",
+      "sha256": "a91d8cea2e2977a4f7ad78c7c4a88c82c626f2327164a8fd3e0fb92249b22daf"
+    }
+  },
+  "evaluation": {
+    "eligible_query_count": 50,
+    "target_query_count": 50,
+    "candidate_pool_depth_per_engine": 100,
+    "assessor_count": 2,
+    "adjudicator_required": true,
+    "metrics": [
+      "MRR@10",
+      "pooled_Recall@100",
+      "query_latency_p50",
+      "query_latency_p95",
+      "query_latency_max"
+    ],
+    "judgment_coverage": {
+      "pool_definition_at_freeze": "anchor-only pool; engine-run pooling occurs at measurement time per protocol section 4",
+      "pooled_records": 96,
+      "records_with_two_initial_judgments": 96,
+      "adjudicated_disagreements": 12,
+      "final_labels": {
+        "R": 85,
+        "N": 5,
+        "U": 6
+      },
+      "queries_with_adjudicated_relevant_record": 50
+    },
+    "unjudged_count": 0
+  },
+  "approvals": {
+    "query_set_reviewer": "agent-operator (single-operator, disclosed); independent human sign-off pending",
+    "judgment_reviewer": "agent-operator (single-operator, disclosed); independent human sign-off pending",
+    "metric_reviewer": "agent-operator (single-operator, disclosed); independent human sign-off pending"
+  },
+  "change_log": [
+    {
+      "at_utc": "2026-12-27T05:14:59Z",
+      "version": "e0-v1",
+      "entry": "Created e0-v1: 50 eligible queries authored independently of any retrieval output across 10 topic strata (5 queries each); query text contains no titles, PMIDs, DOIs, URLs or PMID-like numbers; spark validate-e0 passes with zero findings."
+    },
+    {
+      "at_utc": "2026-12-27T05:14:59Z",
+      "version": "e0-v1",
+      "entry": "Anchor verification: 96 anchor records across the 50 queries confirmed against live PubMed via NCBI E-utilities esearch/efetch (title-token identity match, fail-closed); candidates without a verified match were dropped. In-corpus confirmation of every anchor against the imported pubmed26 snapshot is deferred to the E1 import validation step; all anchors are pre-2025 publications contained in the pubmed26 baseline release."
+    },
+    {
+      "at_utc": "2026-12-27T05:14:59Z",
+      "version": "e0-v1",
+      "entry": "Judgments: 96 pooled records each carry two independent initial assessments (assessor-01 author-acceptance pass and blinded assessor-02 criteria pass); 12 disagreements adjudicated after full-abstract review; final labels R=85, N=5, U=6; every query retains at least one adjudicated relevant record. spark validate-e0-judgments passes with zero findings."
+    },
+    {
+      "at_utc": "2026-12-27T05:14:59Z",
+      "version": "e0-v1",
+      "entry": "record_metadata_checksum convention: SHA-256 over canonical JSON of {pmid, title, abstract, pubtypes, year, journal} with sorted keys and ensure_ascii=False."
+    },
+    {
+      "at_utc": "2026-12-27T05:14:59Z",
+      "version": "e0-v1",
+      "entry": "Disclosed limitations: (1) single-operator run - author, both assessor passes and adjudication were performed by the same agent as separate documented passes, per protocol section 2.2 disclosure rule; independent human sign-off is pending. (2) Corpus identity records the official pubmed26 baseline release; per-file local SHA-256/MD5 verification happens at import time and the ingestion commit is recorded by the next manifest revision. (3) Pooled evaluation with engine outputs begins at the first measurement run; the anchor-only pool makes this freeze complete for query/judgment change control but not yet a measurement."
+    }
+  ]
+}
