@@ -17,8 +17,8 @@ from typing import Any
 from spark import __version__, eval_harness
 from spark.baseline import DEFAULT_MD5_SAMPLE_COUNT, build_baseline_manifest
 from spark.config import Settings, load_settings
-from spark.e0_queries import validate_e0_judgments, validate_query_set
 from spark.e0_corpus import validate_e0_corpus
+from spark.e0_queries import validate_e0_judgments, validate_query_set
 from spark.evaluation import evaluate_run
 from spark.fetch import search_pubmed
 from spark.ingest import ingest_file
