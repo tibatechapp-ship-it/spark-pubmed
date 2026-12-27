@@ -89,10 +89,16 @@ def main(out: Path) -> None:
     report: dict[str, object] = {}
     for year in ("2015", "2016"):
         raw = load_qrels(work / f"qrels-{year}.txt")
-        topics = [
-            t for t in load_topics(work / f"topics-{year}.xml")
-            if len(t.get("summary", "").split()) <= 64
-        ][: 30 if year == "2015" else 20]
+        all_topics = load_topics(work / f"topics-{year}.xml")
+        topics = [t for t in all_topics if t.get("summary", "").strip()]
+        excluded_empty_summary = [
+            t["number"] for t in all_topics if not t.get("summary", "").strip()
+        ]
+        missing_qrels = [t["number"] for t in topics if t["number"] not in raw]
+        if missing_qrels:
+            raise ValueError(
+                f"CDS {year} topics missing qrels: {', '.join(missing_qrels)}"
+            )
         raw = {t["number"]: raw[t["number"]] for t in topics}
         qrels, unmapped = remap_qrels(raw, mapping)
         raw_judgments = sum(map(len, raw.values()))
@@ -105,6 +111,9 @@ def main(out: Path) -> None:
         mapped_qrel_judgments = sum(map(len, qrels.values()))
         judged_pmids = {pmid for judged in qrels.values() for pmid in judged}
         report[f"cds{year}"] = {
+            "official_topics_in_source": len(all_topics),
+            "topics_evaluated": len(topics),
+            "topics_excluded_empty_summary": excluded_empty_summary,
             "topics": len(topics),
             "raw_judgments": raw_judgments,
             "mapped_judgment_pairs": mapped_judgment_pairs,
@@ -174,10 +183,11 @@ def main(out: Path) -> None:
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "inputs": input_manifest,
         "selection": {
-            "summary_max_whitespace_tokens": 64,
-            "cds2015_topic_limit": 30,
-            "cds2016_topic_limit": 20,
-            "topic_order": "source order",
+            "topic_inclusion": "all official topics with a non-empty summary",
+            "topic_exclusion": "empty summary only; recorded per year",
+            "topic_qrels_coverage": "evaluation fails if any included topic lacks qrels",
+            "topic_order": "official source order",
+            "topic_count_caps": null,
             "ranking_depth": 100,
             "query_builders": sorted(BUILDERS),
             "document_tables": ["docs_fts", "porter"],
