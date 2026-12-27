@@ -1,142 +1,177 @@
-# SPARK — Target Architecture
+# SPARK — Target Architecture (v3)
 
-**Decision state:** target proposal; no engine/model adoption authorized by this document.  
-**Governing rule:** repair data correctness, freeze evaluation and prove compatibility before selecting or tuning retrieval engines.
+**Decision state:** target design; no engine or model replacement is approved by this document.  
+**Main reviewed:** `7e101ea926ee62bd2b7938953a998dce861af336`  
+**Governing sequence:** data integrity → frozen evaluation → full corpus baseline → engine comparison → hybrid/model adoption.
 
-## Target flow
+## 1. Target flow
 
 ```mermaid
 flowchart TD
-  subgraph Sources["Source and release layer"]
-    P["PubMed baseline + ordered daily updates"]
-    DTD["Version-matched PubMed DTD"]
-    M["MeSH annual XML/RDF + daily SCR"]
-    EXT["Optional approved metadata sources"]
+  subgraph Source["Official source and release layer"]
+    P["PubMed baseline + numbered update XML"]
+    D["Release-matched PubMed DTD"]
+    M["MeSH annual descriptor/qualifier + daily SCR/RDF"]
   end
   subgraph Intake["SPARK Intake"]
-    DL["Bounded staged acquisition + checksum"]
-    MAN["Immutable release manifest"]
-    PARSE["Streaming parser + DTD/record validation"]
-    DELTA["Ordered idempotent upsert/delete log"]
-    QUAR["Quarantine + rejection report"]
+    A["Bounded acquisition / immutable raw artifacts"]
+    B["Manifest: release, sequence, bytes, checksums, DTD"]
+    C["Streaming parser + typed validation"]
+    Q["Quarantine + explicit rejection ledger"]
+    U["Ordered Add / Revise / Delete coordinator"]
   end
-  subgraph Data["Versioned data plane"]
-    RAW["Immutable source artifacts"]
-    CANON["Canonical PMID/PMCID/DOI record store"]
-    SNAP["Atomic corpus snapshot + checkpoints"]
-    MESH["Versioned MeSH descriptors/qualifiers/SCR graph"]
-    LEX["Lexical index adapter"]
-    VEC["Vector index adapter + model manifest"]
+  subgraph Store["Versioned data plane"]
+    R["Canonical record store"]
+    J["Append-only ingestion journal"]
+    S["Staged corpus snapshot"]
+    G["Validation + reconciliation gate"]
+    V["Atomic active-generation pointer / rollback"]
+    L["SQLite FTS5 lexical index"]
+    X["Optional exact/ANN vector index"]
+    T["Versioned MeSH snapshot"]
   end
   subgraph Search["Retrieval orchestration"]
-    QUERY["Query normalization + filters + query plan"]
-    LEXQ["Lexical BM25 channel"]
-    DENSE["Dense biomedical retrieval channel"]
-    MERGE["PMID dedupe + candidate accounting"]
-    FUSION["RRF fusion + channel trace"]
-    RERANK["Optional bounded Cross-Encoder"]
-    RESULTS["Stable ranked results"]
+    N["Query normalization + filters + query plan"]
+    Bm["BM25 channel"]
+    Dn["Biomedical dense channel"]
+    Cn["Candidate accounting + PMID dedupe"]
+    F["RRF with per-channel contribution trace"]
+    Ce["Optional bounded Cross-Encoder"]
+    O["Stable ranked results"]
   end
   subgraph Trust["Evidence and evaluation"]
-    EVID["Evidence resolver: source version + field/span + hash"]
-    CITE["Citation identity and source/license metadata"]
-    E0["Frozen qrels + independent holdout"]
-    METRICS["MRR, Recall, nDCG, Precision, judged coverage"]
-    CAPS["Signed/attested run manifest + artifacts"]
+    E["Source-linked evidence resolver"]
+    H["Exact field/span/hash verification"]
+    E0["Frozen E0 queries + qrels + holdout"]
+    Mx["MRR / Recall / nDCG / P@k / Judged@k"]
+    Cp["Run manifest + hashes + optional signed attestation"]
   end
   subgraph Runtime["Runtime and operations"]
-    CLI["Python CLI / library API"]
-    MCP["Optional SPARK MCP server: explicit tools only"]
-    SANDBOX["Isolated OCI worker; no network by default"]
-    OBS["Structured logs, metrics, traces, resource telemetry"]
+    Cli["CLI + Python library API"]
+    Mcp["Optional approved MCP tools"]
+    Box["Isolated OCI worker; network off by default"]
+    Obs["Structured logs, metrics, traces, resource telemetry"]
   end
-  P --> DL
-  DTD --> PARSE
-  M --> DL
-  EXT --> DL
-  DL --> RAW
-  DL --> MAN
-  RAW --> PARSE
-  PARSE --> CANON
-  PARSE --> QUAR
-  CANON --> DELTA
-  DELTA --> SNAP
-  MAN --> SNAP
-  SNAP --> LEX
-  SNAP --> VEC
-  DL --> MESH
-  QUERY --> LEXQ
-  QUERY --> DENSE
-  LEX --> LEXQ
-  VEC --> DENSE
-  LEXQ --> MERGE
-  DENSE --> MERGE
-  MERGE --> FUSION
-  FUSION --> RERANK
-  RERANK --> RESULTS
-  RESULTS --> EVID
-  CANON --> EVID
-  RAW --> EVID
-  EVID --> CITE
-  RESULTS --> METRICS
-  E0 --> METRICS
-  CAPS --> METRICS
-  CLI --> QUERY
-  CLI --> EVID
-  CLI --> METRICS
-  MCP --> CLI
-  MCP --> SANDBOX
-  SANDBOX --> OBS
-  Intake --> OBS
-  Search --> OBS
+  P --> A
+  D --> C
+  M --> A
+  A --> B
+  A --> R
+  A --> C
+  C --> R
+  C --> Q
+  R --> U
+  U --> J
+  U --> S
+  S --> G
+  G --> V
+  V --> L
+  V --> X
+  M --> T
+  N --> Bm
+  N --> Dn
+  L --> Bm
+  X --> Dn
+  Bm --> Cn
+  Dn --> Cn
+  Cn --> F
+  F --> Ce
+  Ce --> O
+  O --> E
+  R --> E
+  A --> E
+  E --> H
+  O --> Mx
+  E0 --> Mx
+  O --> Cp
+  Cli --> N
+  Cli --> E
+  Cli --> Mx
+  Mcp --> Cli
+  Mcp --> Box
+  Box --> Obs
+  Intake --> Obs
+  Search --> Obs
 ```
 
-## Target component contracts
+## 2. Required contracts
 
-1. **Source artifacts are immutable.** Store exact source URL, release, retrieval time, byte size, published checksum, local SHA-256, DTD version and acquisition status.
-2. **Ingestion is replayable.** Baseline is a complete snapshot; updates are applied in numeric/source order. New/revised citations upsert; delete records remove by stable identifier. Every update batch is idempotent and checkpointed.
-3. **Promotion is atomic.** Build a new corpus/index snapshot in staging; verify counts, checksums, duplicate policy and index integrity; promote only after acceptance. A failed run never replaces the last good snapshot.
-4. **Canonical records preserve source truth.** Store raw identifiers and normalized identifiers separately. Preserve provenance for every normalized field and every transformation.
-5. **MeSH is independently versioned.** Descriptors, qualifiers, SCRs, tree relationships and daily changes have release manifests and rollback.
-6. **Retrieval channels share a typed contract.** Each channel returns stable PMID, rank, raw score, channel/version, elapsed time and warnings. Candidate counts and truncation are explicit.
-7. **Fusion is explainable.** Deduplicate by canonical PMID; preserve per-channel rank and contribution; keep RRF weights and constants in the run manifest.
-8. **Reranking is bounded and optional.** It may only rerank a capped candidate set; local model revision, tokenizer, device, batch size and resource profile are recorded.
-9. **Evidence is source-linked.** Return the source release/artifact, PMID, field, normalized-text version, exact offsets, quote hash and verification state. Never equate string occurrence with scientific support.
-10. **MCP is a thin permission boundary.** Expose only approved SPARK operations. Discovery, acquisition and execution are separate states. Server processes run in isolated OCI workers with explicit allowlists, bounded schemas, no network by default and audited outputs.
-11. **Runtime is offline-first.** All data/model artifacts are staged and hashed before execution. Network-denied runs must not silently download or fall back.
-12. **Observability is built in.** Record ingestion counts/rejections, query latency by stage, index build metrics, model load time, memory/CPU, failures and run identity.
+### 2.1 Source and ingestion
 
-## Proposed technology posture
+1. Raw source files are immutable and content-addressed. Record official URL, release, filename, sequence, retrieval time, byte size, published checksum, local SHA-256 and DTD identity.
+2. Hash the exact bytes consumed by the parser. Do not hash a mutable path and later reopen it without verification.
+3. Baseline is a complete snapshot. Daily updates are applied in official numerical order; additions/revisions upsert; DeleteCitation removes from canonical and every derived index.
+4. Every source event must reconcile to accepted, rejected, skipped-empty or deleted counters. No silent parser drop.
+5. Replay is idempotent. A duplicate is a recorded no-op; stale or gapped files fail before promotion.
+6. Build in a staging generation. Run full structural, record-count, identifier, FTS and source-checksum validation. Promote one pointer only after every gate passes.
+7. Preserve the last known-good generation. Rollback is locked, validates the target, and is itself journaled.
 
-- Keep Python as the SPARK-owned integration and orchestration language.
-- Keep SQLite/FTS5 as the reproducible baseline until E0 and scale measurements justify another lexical engine.
-- Evaluate Tantivy and Lucene as alternatives behind the same adapter; do not select by feature list.
-- Evaluate MedCPT query/article encoders and Cross-Encoder as biomedical candidates after E0; model weights remain local, immutable and license-reviewed.
-- Keep FAISS Flat as an exact vector reference. Compare HNSW/IVF only against measured recall/latency/memory.
-- Use official MeSH XML/RDF releases and daily SCR data; no unlicensed vocabulary import.
-- Use `ir-measures` as an independent metric cross-check, not as a replacement for the frozen SPARK protocol.
-- Consider Arrow/Parquet and DuckDB for immutable analytical snapshots and benchmark processing, not as a premature replacement for the operational record store.
-- Add OpenTelemetry API/SDK only when stage-level metrics/traces are defined and can run without an external service.
-- Keep MCP SDK optional; the registry lookup itself does not authorize server execution.
+### 2.2 Canonical data and indexes
 
-## Explicitly deferred
+- Keep canonical PubMed records and source provenance separate from derived FTS/vector indexes.
+- Version the database schema and provide forward migration, backup and restore tests.
+- SQLite/FTS5 remains the baseline until E0/E1 measurements justify another engine.
+- Bind every lexical/vector index generation to a corpus snapshot ID and model/analyzer manifest.
+- Delete and reinstate operations must propagate consistently to FTS, vector IDs and evidence state.
 
-No distributed search service, mandatory GPU, cloud dependency, automatic third-party MCP execution, generated clinical recommendations, or full-text ingestion is required for the first trusted PubMed record-retrieval release.
+### 2.3 Retrieval contract
 
-## v2 alignment: target nodes versus current state
+Each retrieval channel returns a typed object with query ID, channel name/version, corpus generation, candidate PMID, rank, raw score, elapsed time, truncation state and warnings.
 
-| Target node | State on `main` | Delivered by open PRs | Owning stage |
-|---|---|---|---|
-| `DELTA` (ordered idempotent upsert/delete) | Per-file upsert only; no delete handling | PR #12 adds delete + tombstone ledger per file | Stage 1 (ordered coordinator still missing) |
-| `SNAP` (atomic snapshot + checkpoints) | Absent | Not delivered | Stage 1 |
-| `RAW`/`MAN` (immutable artifacts + release manifest) | Absent for corpus; PR #10 adds pubmed26 baseline identity manifest (unmerged) | PR #10 (partial) | Stage 1/3 |
-| `MESH` versioned graph | Descriptor-only, unversioned | Not delivered | Stage 6 |
-| `LEXQ` lexical channel | Implemented | — | Keep |
-| `VEC`/`DENSE` channels | Adapters only, not wired | Not delivered | Stage 5 |
-| `MERGE`/`FUSION`/`RERANK` orchestration | Helper functions only | Not delivered | Stage 5 (post-E0) |
-| `EVID` source-linked evidence | Normalized hash + abstract offsets | PR #12 adds field selector + deletion status | Stage 6 (source-artifact lineage) |
-| `E0` frozen qrels | Empty templates; validator in PR #10 | PR #10 (tooling only) | Stage 2 |
-| `MCP`/`SANDBOX` | Metadata discovery only; post-redirect URL check | PR #12 moves to pre-connection origin/hop/DNS validation | Stage 7 (server, sandbox, egress) |
-| `OBS` observability | Absent | Not delivered | Stage 7/8 |
-| `CAPS` signed capsule | Hash-only; PR #12 rejects escaping paths by default | PR #12 (hardening only) | Stage 8 (attestation) |
+1. Run BM25 and optional dense retrieval against the same corpus generation.
+2. Deduplicate by canonical PMID while retaining each channel's rank and score.
+3. Fuse with RRF; record the constant, weights and per-channel contribution.
+4. Rerank only a bounded candidate set; record model/tokenizer hashes, device, batch size and resource profile.
+5. Return stable results with explicit evidence links and no claim that ranking implies scientific support.
 
+### 2.4 Evidence contract
+
+Every evidence item should resolve to PMID, source release, source artifact hash, field, parser/normalization version, exact offset unit, quote hash and verification state. Quote occurrence, record integrity and scientific claim support remain separate concepts.
+
+### 2.5 MeSH lifecycle
+
+Use the official release-matched XML/DTD and RDF. Descriptors and qualifiers follow the annual production cycle; SCR/RDF updates are daily on business days. Preserve tree relationships, retired/replaced concepts, release identity, delta replay and rollback. See the NLM download guidance: https://www.nlm.nih.gov/databases/download/mesh.html.
+
+### 2.6 MCP and runtime
+
+- Registry discovery, artifact acquisition, approval and execution are separate states.
+- Expose only reviewed SPARK operations; do not execute a package because registry metadata exists.
+- Use strict schemas, allowlists, cancellation, bounded outputs and audit records.
+- Run any approved server in a non-root/rootless OCI worker, read-only root, dropped capabilities, no-new-privileges, seccomp, no Docker socket, no host mounts, no network by default, and CPU/RAM/PID/time/output limits.
+- Offline means the complete workload works without hidden model/package/network fallback, not merely that `--help` works.
+
+## 3. Technology posture and alternatives
+
+| Area | Keep / evaluate | Decision rule |
+|---|---|---|
+| Parser | ElementTree + gzip; lxml only if DTD/validation needs prove it | Compare correctness, memory, DTD handling and security; if lxml is used, require a fixed release and disabled entity resolution |
+| Operational store | SQLite + FTS5 | Keep as reference until full corpus and concurrency measurements justify migration |
+| Lexical alternative | Tantivy 0.27.0; Apache Lucene 10.6.1 | Same corpus/analyzer/query/qrels/hardware; compare relevance, update/delete, latency, build, RAM and disk |
+| Biomedical dense | MedCPT query/article encoders | Local-only model revision and tokenizer hashes; compare against BM25 on frozen E0 |
+| Vector | FAISS Flat exact baseline | ANN only when exact baseline proves resource limits; compare recall/latency/memory |
+| Fusion | Existing weighted RRF | Keep method; tune only on development data, not frozen holdout |
+| Rerank | MedCPT Cross-Encoder via Sentence Transformers | Adopt only if nDCG/MRR gain exceeds latency/RAM cost |
+| Evaluation | SPARK E0/TREC harness + ir-measures cross-check | Hand-computed fixtures and independent metric parity |
+| Analytical data | Arrow/Parquet + DuckDB | Analytics/export only; do not replace operational record store without evidence |
+| Observability | Structured standard-library events first; OpenTelemetry later | Add only after stable stage metrics and offline exporter tests exist |
+| MCP | SDK v2 optional | Fix SDK v2 test and threat model before any server execution |
+
+## 4. Explicit non-goals for the first trusted PubMed release
+
+No distributed search cluster, mandatory GPU, automatic third-party server execution, cloud dependency, PMC full-text expansion, or clinical recommendation generation. These are separate decisions after the core record retrieval lifecycle is trusted.
+
+## 5. Current-to-target deltas
+
+| Target | Current state | Required work |
+|---|---|---|
+| Immutable source | Hash mutable source path, then reopen | Content-addressed staging and consumed-byte digest |
+| Ordered ingest | Coordinator API exists, CLI uses legacy importer | CLI integration, zero-accepted guard, reconciliation and migration |
+| Atomic snapshot | Generation/pointer mechanism exists | Crash-point tests, locked rollback, revalidation |
+| Integrity | Count/orphan checks + 25-record hash sample | One-to-one FTS and full release verification |
+| MeSH | Descriptor-only table | Qualifier/SCR/release/delta lifecycle |
+| Hybrid retrieval | Independent adapters/helpers | Typed channels, candidate merge, RRF, rerank integration |
+| Evidence | Record hash and text offsets | Original artifact lineage and transformation-aware spans |
+| E0 | Empty template + validator | 50 queries, dual judgments, adjudication, freeze and holdout |
+| MCP | Metadata discovery | SDK v2 protocol test, reviewed server contract and sandbox |
+| Runtime | CLI-help container smoke | Full offline ingestion/search/evidence workload |
+| Operations | Minimal logs | Metrics, traces, run IDs and resource telemetry |
