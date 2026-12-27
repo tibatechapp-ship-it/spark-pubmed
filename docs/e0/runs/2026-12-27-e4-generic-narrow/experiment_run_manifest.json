@@ -1,0 +1,116 @@
+{
+  "kind": "spark.experiment-run-manifest/v1",
+  "run_name": "e4-generic-narrow",
+  "run_at_utc": "2026-12-27T07:11:50Z",
+  "evaluation_set": {
+    "version": "e0-v1 (frozen, unmodified)",
+    "queries_csv_sha256": "a4cde2fc568e323c4ece6b8bc78e0c2cf4e0b96508b6df07f5b0ff3af2ad7481",
+    "judgments_csv_sha256": "a4943784e70105370aeac7c3df26790995f8363f15007d7aba80736d7d91d26c",
+    "adjudicated_records": 96
+  },
+  "corpus": {
+    "design_disclosure": "Pilot-only targeted slice (see frozen corpus_manifest.json); metrics are pilot-slice numbers, not full-corpus baselines.",
+    "db_sha256": "93cada5e3a6cfbe482972e02a6ee48d9c7f27038f183c9714f9fc984c921a391",
+    "xml_sha256": "83389c8787d3063e8959c93f94519475d1bf1a7972e10a6378550fa81543097c"
+  },
+  "engine": {
+    "name": "spark lexical FTS5/BM25",
+    "code_commit": "4620fea2a3466e64e5cefab4b36b833461ccea37",
+    "configuration": "spark.retrieval.search limit=100 per query; baseline arm match_mode='and' (frozen), E4 arm match_mode='narrow' (pre-registered generic words dropped, content tokens keep strict AND); startup excluded from latency; one timed call per query after warmup; fail-closed all-generic queries recorded as zero results with note and excluded from E4 latency percentiles"
+  },
+  "pre_registered_design": {
+    "generic_word_list_provenance": "phase-1 diagnosis killer classes (interrogatives/auxiliaries dominate: Does x7, What x3, Which x2, How, Do, have) plus standard IR function-word conventions; fixed before any E4 measurement; never iterated against E0 relevance judgments; content killers (stratify, tumour, predict, reduce, PD-1) deliberately NOT removed; negation words (not/no/nor/without/never) deliberately NOT removed",
+    "generic_word_count": 79,
+    "single_run_no_iteration": true,
+    "filter_trace_file": "e4_filter_trace.json"
+  },
+  "anti_illusion_controls": {
+    "e0_queries_modified": false,
+    "judgments_modified": false,
+    "anchor_titles_used_to_build_queries": false,
+    "weights_tuned_on_test_set": false,
+    "baseline_reproduction_enforced": "baseline arm must equal committed rankings",
+    "paired_comparison": "per-query paired deltas recorded",
+    "bootstrap": {
+      "method": "percentile",
+      "scope": "U-invariant R-only metrics only (MRR@10, pooled Recall@100)",
+      "point_estimate": 0.08285714285714285,
+      "ci95_low": 0.02,
+      "ci95_high": 0.16285714285714287,
+      "resamples": 10000,
+      "seed": 20261227
+    }
+  },
+  "summary": {
+    "baseline_and": {
+      "mrr_at_10": 0.04,
+      "pooled_recall_at_100": 0.04,
+      "ndcg_at_10_binary": 0.04,
+      "precision_at_10_binary": 0.004,
+      "zero_result_queries": 39,
+      "unjudged_in_topn_total": 28,
+      "unjudged_in_top10_total": 28,
+      "judgment_policies": {
+        "strict": {
+          "ndcg@10": 0.04,
+          "p@10": 0.004,
+          "p10_defined_query_count": 50,
+          "p10_undefined_query_count": 0
+        },
+        "unjudged_excluded": {
+          "ndcg@10": 0.04,
+          "p@10": 1.0,
+          "p10_defined_query_count": 2,
+          "p10_undefined_query_count": 48
+        },
+        "optimistic": {
+          "ndcg@10": 0.04,
+          "p@10": 0.004,
+          "p10_defined_query_count": 50,
+          "p10_undefined_query_count": 0
+        }
+      },
+      "latency_ms_p50": 0.355,
+      "latency_ms_p95": 0.62,
+      "latency_ms_max": 0.662
+    },
+    "e4_narrow": {
+      "mrr_at_10": 0.122857,
+      "pooled_recall_at_100": 0.11,
+      "ndcg_at_10_binary": 0.108614,
+      "precision_at_10_binary": 0.014,
+      "zero_result_queries": 21,
+      "unjudged_in_topn_total": 84,
+      "unjudged_in_top10_total": 84,
+      "judgment_policies": {
+        "strict": {
+          "ndcg@10": 0.108614,
+          "p@10": 0.014,
+          "p10_defined_query_count": 50,
+          "p10_undefined_query_count": 0
+        },
+        "unjudged_excluded": {
+          "ndcg@10": 0.108614,
+          "p@10": 0.875,
+          "p10_defined_query_count": 8,
+          "p10_undefined_query_count": 42
+        },
+        "optimistic": {
+          "ndcg@10": 0.100876,
+          "p@10": 0.014,
+          "p10_defined_query_count": 50,
+          "p10_undefined_query_count": 0
+        }
+      },
+      "latency_ms_p50": 0.373,
+      "latency_ms_p95": 0.515,
+      "latency_ms_max": 0.576
+    }
+  },
+  "non_regressions": {
+    "report_file": "regression_report.json",
+    "counts_by_metric": {},
+    "total_regression_events": 0,
+    "claim_scope": "strict decrease per query, per metric, per judgment policy; MRR@10 and pooled Recall@100 are U-invariant (R-only); P@10[unjudged_excluded] events are skipped where the metric is undefined on either arm"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "claim_scope": "strict decrease per query, per metric, per judgment policy; MRR@10 and pooled Recall@100 are U-invariant (R-only); P@10[unjudged_excluded] events are skipped where the metric is undefined on either arm",
+  "by_metric": {},
+  "counts_by_metric": {},
+  "total_regression_events": 0
+}

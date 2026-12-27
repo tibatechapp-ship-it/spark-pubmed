@@ -1,0 +1,16 @@
+{
+  "mrr_at_10": {
+    "point_estimate": 0.08285714285714285,
+    "ci95_low": 0.02,
+    "ci95_high": 0.16285714285714287,
+    "resamples": 10000,
+    "seed": 20261227
+  },
+  "pooled_recall_at_100": {
+    "point_estimate": 0.07,
+    "ci95_low": 0.02,
+    "ci95_high": 0.14,
+    "resamples": 10000,
+    "seed": 20261227
+  }
+}
