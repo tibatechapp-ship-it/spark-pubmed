@@ -131,7 +131,9 @@ def main(out: Path) -> None:
         judged_pmids = {pmid for judged in qrels.values() for pmid in judged}
         present_judged_pmids = judged_pmids & present
         report[f"cds{year}"]["judged_unique_pmids_in_corpus"] = len(present_judged_pmids)
-        report[f"cds{year}"]["judged_unique_pmids_missing_from_corpus"] = len(judged_pmids - present)
+        report[f"cds{year}"]["judged_unique_pmids_missing_from_corpus"] = len(
+            judged_pmids - present
+        )
         report[f"cds{year}"]["judgments_in_corpus"] = sum(map(len, restricted.values()))
         for table in ("docs_fts", "porter"):
             for mode, build in BUILDERS.items():
