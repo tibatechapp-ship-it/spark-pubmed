@@ -90,11 +90,13 @@ class TestCli(unittest.TestCase):
             '<?xml version="1.0"?><PubmedArticleSet>'
             "<PubmedArticle><MedlineCitation><PMID>101</PMID><Article>"
             "<ArticleTitle>Corticosteroids in severe pneumonia</ArticleTitle>"
-            "<Abstract><AbstractText>Mortality fell in hospitalised adults.</AbstractText></Abstract>"
+            "<Abstract><AbstractText>Mortality fell in hospitalised adults."
+            "</AbstractText></Abstract>"
             "</Article></MedlineCitation></PubmedArticle>"
             "<PubmedArticle><MedlineCitation><PMID>202</PMID><Article>"
             "<ArticleTitle>Mortality trends in cardiology</ArticleTitle>"
-            "<Abstract><AbstractText>Registry data for hospitalised adults.</AbstractText></Abstract>"
+            "<Abstract><AbstractText>Registry data for hospitalised adults."
+            "</AbstractText></Abstract>"
             "</Article></MedlineCitation></PubmedArticle>"
             "</PubmedArticleSet>"
         )
