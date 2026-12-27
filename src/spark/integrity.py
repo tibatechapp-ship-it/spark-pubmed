@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import sqlite3
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -50,6 +51,7 @@ def validate_snapshot(
     database: str | Path,
     expected_docs: int | None = None,
     hash_sample_size: int = HASH_SAMPLE_SIZE,
+    seed: int = 0,
 ) -> ValidationReport:
     """Run the full gate against ``database`` and return every check result."""
     connection = sqlite3.connect(database)
@@ -63,7 +65,7 @@ def validate_snapshot(
             ("expected_docs", lambda: _probe_expected_docs(connection, expected_docs)),
             (
                 "record_hash_sample",
-                lambda: _probe_record_hashes(connection, hash_sample_size),
+                lambda: _probe_record_hashes(connection, hash_sample_size, seed),
             ),
         ]
         for name, probe in probes:
@@ -138,19 +140,27 @@ def _probe_expected_docs(
 
 
 def _probe_record_hashes(
-    connection: sqlite3.Connection, hash_sample_size: int
+    connection: sqlite3.Connection, hash_sample_size: int, seed: int = 0
 ) -> tuple[bool, str]:
     if hash_sample_size < 1:
         raise ValueError("hash_sample_size must be at least 1")
-    # Random sample: a deterministic ORDER BY pmid probe would re-verify the
-    # same oldest PMIDs on every run and stay blind to drift elsewhere.
-    rows = connection.execute(
-        """SELECT pmid, title, abstract, doi, pmcid, mesh_json, content_sha256
-        FROM docs ORDER BY RANDOM() LIMIT ?""",
-        (hash_sample_size,),
-    ).fetchall()
-    if not rows:
+    # Deterministic seeded sample: reproducible run-to-run on the same
+    # database (ORDER BY RANDOM() is neither reproducible nor auditable),
+    # while still rotating coverage away from a frozen oldest-first ordering.
+    # The verified PMIDs are recorded in the check detail, so every run logs
+    # exactly which records it attested.
+    total = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+    if total == 0:
         return True, "no documents to sample"
+    size = min(hash_sample_size, total)
+    rowids = sorted(random.Random(seed).sample(range(1, total + 1), size))
+    marks = ",".join("?" * len(rowids))
+    rows = connection.execute(
+        f"""SELECT pmid, title, abstract, doi, pmcid, mesh_json, content_sha256
+        FROM docs WHERE rowid IN ({marks})""",
+        rowids,
+    ).fetchall()
+    verified: list[str] = []
     for pmid, title, abstract, doi, pmcid, mesh_json, stored in rows:
         mesh = json.loads(mesh_json)
         payload = json.dumps(
@@ -160,4 +170,7 @@ def _probe_record_hashes(
         ).encode()
         if hashlib.sha256(payload).hexdigest() != stored:
             return False, f"record {pmid} content hash does not match stored digest"
-    return True, f"verified {len(rows)} record hashes"
+        verified.append(str(pmid))
+    return True, (
+        f"verified {len(verified)} record hashes (seed={seed}): {','.join(verified)}"
+    )

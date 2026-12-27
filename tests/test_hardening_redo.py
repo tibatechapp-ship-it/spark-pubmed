@@ -16,9 +16,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from spark import snapshot_manager
 from spark.ingest import ingest_file
 from spark.ingest_journal import JOURNAL_SCHEMA_VERSION, initialize_journal
+from spark.integrity import validate_snapshot
 from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import (
     IngestAbortedError,
@@ -280,6 +283,163 @@ class TestCommandLineCoordinator(HardeningTestBase):
         inside_generation = self.store.active_path()
         self.assertEqual(resolve_database(inside_generation), self.store.root)
         self.assertIsNone(resolve_database(self.root / "plain.sqlite3"))
+
+
+class TestRollbackHardening(HardeningTestBase):
+    """G-065: bounded lock acquisition and a validated rollback target."""
+
+    def _two_generations(self) -> None:
+        run_ingestion(
+            self.store,
+            [self._source(
+                "pubmed25n0001.xml.gz",
+                _xml(
+                    _article("111", "Heart failure treatment", "Patients received therapy."),
+                    _article("222", "Oncology screening", "Tumor markers were measured."),
+                ),
+            )],
+        )
+        run_ingestion(
+            self.store,
+            [self._source(
+                "pubmed25in0001.xml.gz",
+                _xml(
+                    _article("333", "Immunotherapy cohort", "Checkpoint inhibitors studied."),
+                    deletes=("222",),
+                ),
+            )],
+        )
+
+    def test_rollback_refuses_corrupt_target_generation(self) -> None:
+        self._two_generations()
+        target_db = self.store.snapshots_dir / "gen-000001" / "spark.sqlite3"
+        # file-level corruption, as a crash-truncated generation would look
+        target_db.write_bytes(b"this is not a SQLite database file")
+        with self.assertRaises(RuntimeError) as context:
+            self.store.rollback()
+        self.assertIn("rollback refused", str(context.exception))
+        self.assertIn("integrity", str(context.exception))
+        # the pointer never moved: the broken generation was not activated
+        self.assertEqual(self.store.active_generation(), "000002")
+
+    def test_rollback_lock_acquisition_times_out(self) -> None:
+        self._two_generations()
+        contender = SnapshotStore(self.store.root)
+        with self.store.locked():
+            with mock.patch.object(
+                snapshot_manager, "ROLLBACK_LOCK_TIMEOUT_SECONDS", 0.1
+            ):
+                with self.assertRaises(TimeoutError):
+                    contender.rollback()
+        # after releasing the lock the rollback proceeds normally
+        self.assertEqual(contender.rollback(), "000001")
+
+
+class TestSeededHashSample(HardeningTestBase):
+    """G-075: the integrity hash sample is seeded, reproducible and logged."""
+
+    def _populated_database(self) -> Path:
+        articles = tuple(
+            _article(str(1000 + index), f"Study {index}", f"Abstract body {index}.")
+            for index in range(60)
+        )
+        run_ingestion(
+            self.store, [self._source("pubmed25n0001.xml.gz", _xml(*articles))]
+        )
+        return self.store.active_path()
+
+    def test_same_seed_reproduces_the_same_sample(self) -> None:
+        database = self._populated_database()
+        first = validate_snapshot(database, hash_sample_size=5)
+        second = validate_snapshot(database, hash_sample_size=5)
+        detail = lambda report: dict(  # noqa: E731
+            (check.name, check.detail) for check in report.checks
+        )["record_hash_sample"]
+        self.assertEqual(detail(first), detail(second))
+        self.assertIn("seed=0", detail(first))
+        self.assertIn(":", detail(first))
+
+    def test_different_seed_rotates_verified_pmids(self) -> None:
+        database = self._populated_database()
+        detail = lambda report, **kwargs: dict(  # noqa: E731
+            (check.name, check.detail) for check in report.checks
+        )["record_hash_sample"]
+        zero = detail(validate_snapshot(database, hash_sample_size=5, seed=0))
+        one = detail(validate_snapshot(database, hash_sample_size=5, seed=1))
+        self.assertNotEqual(zero, one)
+
+    def test_tampered_sampled_record_fails_the_gate(self) -> None:
+        database = self._populated_database()
+        report = validate_snapshot(database, hash_sample_size=5)
+        detail = dict((check.name, check.detail) for check in report.checks)[
+            "record_hash_sample"
+        ]
+        pmid = detail.rsplit(": ", 1)[1].split(",")[0]
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute(
+                "UPDATE docs SET content_sha256='tampered' WHERE pmid=?", (pmid,)
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        broken = validate_snapshot(database, hash_sample_size=5)
+        self.assertFalse(broken.ok)
+        hash_check = dict((check.name, check.detail) for check in broken.checks)[
+            "record_hash_sample"
+        ]
+        self.assertIn(pmid, hash_check)
+        self.assertIn("does not match", hash_check)
+
+
+class TestTombstoneContract(HardeningTestBase):
+    """G-083: the deliberate tombstone divergence between the two paths
+    (silent skip vs hard abort), as documented in docs/adr/ADR-0001."""
+
+    def _tombstoned_store(self) -> None:
+        run_ingestion(
+            self.store,
+            [self._source(
+                "pubmed25n0001.xml.gz",
+                _xml(_article("111", "Baseline record", "Usable abstract.")),
+            )],
+        )
+        run_ingestion(
+            self.store,
+            [self._source("pubmed25in0001.xml.gz", _xml(deletes=("111",)))],
+        )
+
+    def test_reimport_divergence_is_deliberate_and_reinstatement_matches(self) -> None:
+        self._tombstoned_store()
+        reimport = self._source(
+            "pubmed25in0002.xml.gz",
+            _xml(_article("111", "Resurrected record", "Usable abstract.")),
+        )
+        # legacy: the tombstone lives in the legacy database itself, so the
+        # skip is exercised by replaying baseline -> delete -> reimport there
+        legacy_db = self.root / "legacy.sqlite3"
+        baseline = self._source(
+            "pubmed25n0001.xml.gz",
+            _xml(_article("111", "Baseline record", "Usable abstract.")),
+        )
+        deletion = self._source("pubmed25in0001.xml.gz", _xml(deletes=("111",)))
+        ingest_file(baseline, legacy_db)
+        ingest_file(deletion, legacy_db)
+        counters = ingest_file(reimport, legacy_db)
+        self.assertEqual(counters["skipped_deleted"], 1)
+        self.assertEqual(counters["imported"], 0)
+        # coordinator: hard abort without explicit permission
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [reimport])
+        self.assertIn("tombstoned", str(context.exception))
+        # both paths reinstate under the explicit flag
+        reinstated = run_ingestion(self.store, [reimport], allow_reinstate=True)
+        self.assertTrue(reinstated.promoted)
+        self.assertIn("111", _docs(self.store.active_path()))
+        legacy_counters = ingest_file(
+            reimport, self.root / "legacy2.sqlite3", allow_reinstate=True
+        )
+        self.assertEqual(legacy_counters["imported"], 1)
 
 
 if __name__ == "__main__":

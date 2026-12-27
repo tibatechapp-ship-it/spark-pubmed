@@ -15,6 +15,7 @@ import contextlib
 import json
 import os
 import shutil
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -24,13 +25,16 @@ except ImportError:  # pragma: no cover
     fcntl = None
 
 from spark.ingest_journal import utcnow_iso
-from spark.integrity import ValidationReport
+from spark.integrity import ValidationReport, validate_snapshot
 
 SNAPSHOT_FILENAME = "spark.sqlite3"
 POINTER_NAME = "current"
 HISTORY_NAME = "activation_history.jsonl"
 GENERATION_DIGITS = 6
 DEFAULT_RETAIN = 2
+# G-065: a rollback must not wait forever for a lock held by a wedged
+# process; the bounded acquisition raises TimeoutError instead.
+ROLLBACK_LOCK_TIMEOUT_SECONDS = 30.0
 
 
 class SnapshotStore:
@@ -129,9 +133,13 @@ class SnapshotStore:
         newest retained generation behind the current one. The store lock
         prevents a concurrent promotion from collecting the generation while
         it is being re-activated; callers that already hold the lock must not
-        call this method.
+        call this method. The lock acquisition is bounded
+        (``ROLLBACK_LOCK_TIMEOUT_SECONDS``) and raises ``TimeoutError``
+        rather than blocking forever behind a wedged process, and the target
+        generation must pass the integrity gate before the pointer moves —
+        a corrupt rollback target is refused, never activated.
         """
-        with self.locked():
+        with self.locked(timeout=ROLLBACK_LOCK_TIMEOUT_SECONDS):
             current = self.active_generation()
             if current is None:
                 raise RuntimeError("no active snapshot to roll back from")
@@ -148,6 +156,27 @@ class SnapshotStore:
                     + (f"; retired: {sorted(retired)}" if retired else "")
                 )
             previous = candidates[-1].name.split("-", 1)[1]
+            target_database = candidates[-1] / SNAPSHOT_FILENAME
+            if not target_database.is_file():
+                raise RuntimeError(
+                    f"rollback refused: target generation gen-{previous} has no "
+                    "snapshot database"
+                )
+            # G-065: the pointer must never land on a corrupt file. Historical
+            # generations predate later schema evolutions, so the target is
+            # checked for structural soundness (SQLite integrity), not the
+            # full current audit gate.
+            integrity = validate_snapshot(target_database)
+            sqlite_check = next(
+                check
+                for check in integrity.checks
+                if check.name == "sqlite_integrity"
+            )
+            if not sqlite_check.ok:
+                raise RuntimeError(
+                    f"rollback refused: target generation gen-{previous} failed "
+                    f"the SQLite integrity check ({sqlite_check.detail})"
+                )
             self._activate(previous, operation="rollback")
             return previous
 
@@ -255,13 +284,33 @@ class SnapshotStore:
 
     # ------------------------------------------------------------------- lock
     @contextlib.contextmanager
-    def locked(self) -> Iterator[None]:
-        """Serialize coordinated runs on this store across processes."""
+    def locked(self, timeout: float | None = None) -> Iterator[None]:
+        """Serialize coordinated runs on this store across processes.
+
+        With ``timeout`` (seconds) the exclusive acquisition is bounded:
+        acquisition is retried until the deadline and ``TimeoutError`` is
+        raised instead of blocking indefinitely. Without ``timeout`` the
+        acquisition blocks, as before.
+        """
         self.root.mkdir(parents=True, exist_ok=True)
         handle = self.lock_path.open("a+")
         try:
             if fcntl is not None:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                if timeout is None:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                else:
+                    deadline = time.monotonic() + timeout
+                    while True:
+                        try:
+                            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            break
+                        except BlockingIOError:
+                            if time.monotonic() >= deadline:
+                                raise TimeoutError(
+                                    f"could not acquire the store lock within "
+                                    f"{timeout}s"
+                                ) from None
+                            time.sleep(0.05)
             yield
         finally:
             handle.close()
