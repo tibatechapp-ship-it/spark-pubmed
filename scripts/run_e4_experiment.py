@@ -70,6 +70,15 @@ def dropped_tokens(query: str) -> list[str]:
     ]
 
 
+def narrow_expression_or_none(query: str) -> str | None:
+    try:
+        return build_fts_query_narrow(query)
+    except ValueError as exc:
+        if "query contains only generic words" in str(exc):
+            return None
+        raise
+
+
 def run_arm_baseline(
     database: str, queries: dict[str, str]
 ) -> tuple[dict[str, list[str]], dict[str, float]]:
@@ -102,6 +111,8 @@ def run_arm_narrow(
             latency[qid] = round(elapsed_ms, 3)
             fail_closed_notes[qid] = None
         except ValueError as exc:
+            if "query contains only generic words" not in str(exc):
+                raise
             rankings[qid] = []
             fail_closed_notes[qid] = str(exc)
     return rankings, latency, fail_closed_notes
@@ -171,7 +182,7 @@ def main() -> None:
         qid: {
             "dropped_tokens": dropped_tokens(queries[qid]),
             "kept_token_count": len(queries[qid].split()) - len(dropped_tokens(queries[qid])),
-            "e4_fts_expression": build_fts_query_narrow(queries[qid]),
+            "e4_fts_expression": narrow_expression_or_none(queries[qid]),
             "fail_closed_note": fail_closed_notes[qid],
         }
         for qid in sorted(queries)
