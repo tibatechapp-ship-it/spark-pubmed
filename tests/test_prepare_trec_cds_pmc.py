@@ -6,13 +6,13 @@ import json
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from scripts.prepare_trec_cds_pmc import (
     CollectionError,
-    _pmcid_from_nxml,
     _parse_official_pmcids,
+    _pmcid_from_nxml,
     download_resumable,
     prepare,
     verify_bundle,
