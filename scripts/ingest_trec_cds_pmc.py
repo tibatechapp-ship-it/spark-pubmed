@@ -94,7 +94,7 @@ def initialize_database(connection: sqlite3.Connection) -> None:
         """
         CREATE TABLE IF NOT EXISTS pmc_docs (
             id INTEGER PRIMARY KEY,
-            pmcid TEXT NOT NULL UNIQUE CHECK(pmcid GLOB '[0-9]*'),
+            pmcid TEXT NOT NULL UNIQUE CHECK(length(pmcid) > 0 AND pmcid NOT GLOB '*[^0-9]*'),
             title TEXT NOT NULL,
             abstract TEXT NOT NULL,
             body TEXT NOT NULL,
@@ -255,6 +255,8 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         "fts_documents": fts_total,
         "bundles": results,
         "status": "passed",
+        "source_manifest_sha256": manifest_sha256,
+        "official_pmcid_list_sha256": metadata["official_pmcid_list_sha256"],
     }
 
 
