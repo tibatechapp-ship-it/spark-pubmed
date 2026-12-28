@@ -14,6 +14,7 @@ from scripts.evaluate_trec_cds_pmc import (
     load_topics,
     run_evaluation,
     _logical_corpus_sha256,
+    _pmcid_set_sha256,
 )
 from scripts.ingest_trec_cds_pmc import ingest_archive, initialize_database
 
@@ -87,6 +88,8 @@ class TestTrecPmcEvaluation(unittest.TestCase):
                         ("official_document_count", "1"),
                         ("source_manifest_sha256", "manifest-hash"),
                         ("official_pmcid_list_sha256", "pmcid-list-hash"),
+                        ("official_pmcid_set_sha256", _pmcid_set_sha256(connection)),
+                        ("logical_content_sha256", _logical_corpus_sha256(connection)),
                     ],
                 )
 
@@ -112,6 +115,18 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             self.assertEqual(report["document_key"], "numeric PMCID; no PMCID-to-PMID remapping")
             self.assertTrue((root / "out" / "run-or.trec").is_file())
             self.assertTrue((root / "out" / "metrics-or.json").is_file())
+            with sqlite3.connect(database) as connection:
+                connection.execute("UPDATE pmc_docs SET body='tampered content'")
+            with (
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 1),
+                patch(
+                    "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
+                    return_value={"match": True, "measure": "ndcg@10"},
+                ),
+                self.assertRaisesRegex(TrecPmcEvalError, "document content changed"),
+            ):
+                run_evaluation(database, topics, qrels, root / "out", limit=10, mode="or")
 
 
 if __name__ == "__main__":
