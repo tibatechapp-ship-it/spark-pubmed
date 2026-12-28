@@ -7,13 +7,17 @@ records and incomplete gate evidence must all be rejected (fail closed).
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "manifest_audit.py"
@@ -67,6 +71,14 @@ def _write(root: Path, relative: str, body: str) -> Path:
     return path
 
 
+def _load_auditor():
+    """Load the auditor module in-process (single filesystem view)."""
+    spec = importlib.util.spec_from_file_location("manifest_audit_mod", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -78,6 +90,31 @@ def _gate_items(**overrides: str) -> list[dict[str, str]]:
         item.update(overrides)
         items.append(item)
     return items
+
+
+def _git_init_commit(root: Path) -> str:
+    """Create a real git history in ``root`` and return its HEAD SHA."""
+
+    def _git(*argv: str) -> str:
+        return subprocess.run(
+            ["git", *argv], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    _git("init", "-q", str(root))
+    _git("-C", str(root), "add", "docs/e0/queries.csv", "docs/e0/judgments.csv")
+    _git(
+        "-C",
+        str(root),
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "user.name=test",
+        "commit",
+        "-q",
+        "-m",
+        "fixture corpus import",
+    )
+    return _git("-C", str(root), "rev-parse", "HEAD")
 
 
 def _complete_manifest(root: Path) -> dict[str, Any]:
@@ -94,6 +131,11 @@ def _complete_manifest(root: Path) -> dict[str, Any]:
     attestation_record = _write(
         root, "docs/e0/signoff/management-attestation.md", attestation
     )
+    # A fully verifiable manifest links its ingestion commit to a real git
+    # history, so the fixture creates one and uses its actual HEAD SHA.
+    ingestion_commit = _git_init_commit(root)
+    queries_bytes = (root / "docs/e0/queries.csv").stat().st_size
+    judgments_bytes = (root / "docs/e0/judgments.csv").stat().st_size
     manifest: dict[str, Any] = {
         "protocol_version": "0.1",
         "evaluation_set_version": "e0-v1",
@@ -109,16 +151,31 @@ def _complete_manifest(root: Path) -> dict[str, Any]:
                 "value": "5" * 64,
             },
             "local_checksum": {"algorithm": "sha256", "value": "a" * 64},
-            "ingestion_commit": "0" * 40,
+            "ingestion_commit": ingestion_commit,
         },
         "files": {
-            "queries": {"path": "docs/e0/queries.csv", "sha256": _sha(queries)},
-            "judgments": {"path": "docs/e0/judgments.csv", "sha256": _sha(judgments)},
+            "queries": {
+                "path": "docs/e0/queries.csv",
+                "sha256": _sha(queries),
+                "size_bytes": queries_bytes,
+            },
+            "judgments": {
+                "path": "docs/e0/judgments.csv",
+                "sha256": _sha(judgments),
+                "size_bytes": judgments_bytes,
+            },
         },
         "evaluation": {
             "eligible_query_count": 50,
             "target_query_count": 50,
-            "judgment_coverage": {"pooled_records": 96},
+            "judgment_coverage": {
+                "pool_definition_at_freeze": "anchor-only pool",
+                "pooled_records": 96,
+                "records_with_two_initial_judgments": 96,
+                "adjudicated_disagreements": 12,
+                "final_labels": {"R": 85, "N": 5, "U": 6},
+                "queries_with_adjudicated_relevant_record": 50,
+            },
         },
         "signoff": {
             "independent_signoffs": [
@@ -440,6 +497,266 @@ class TestManifestAuditNegative(unittest.TestCase):
             report = json.loads(result.stdout)
             self.assertFalse(report["ok"])
             self.assertIn("not found", report["gaps"][0])
+
+    # ---- repository-path confinement (2026-12-28 audit round) -------------
+    def test_absolute_path_in_files_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            outside = Path(directory) / "outside"
+            outside.mkdir()
+            secret = outside / "secret.txt"
+            secret.write_text("outside the repository")
+            _, gaps = self._run_complete(
+                lambda m, r: m["files"].__setitem__(
+                    "leak",
+                    {"path": str(secret), "sha256": _sha(secret.read_text())},
+                )
+            )
+            joined = "\n".join(gaps)
+            self.assertIn("files.leak.path must be a repository-relative path", joined)
+
+    def test_parent_traversal_in_files_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _complete_manifest(root)
+            outside_dir = root.parent / "escape_probe"
+            outside_dir.mkdir(exist_ok=True)
+            secret = outside_dir / "secret.txt"
+            secret.write_text("outside")
+            secret_sha = _sha("outside")
+            try:
+                _, gaps = self._run_complete(
+                    lambda m, r: m["files"].__setitem__(
+                        "leak",
+                        {"path": "../escape_probe/secret.txt", "sha256": secret_sha},
+                    )
+                )
+                joined = "\n".join(gaps)
+                self.assertIn("files.leak.path must be a repository-relative path", joined)
+            finally:
+                shutil.rmtree(outside_dir, ignore_errors=True)
+
+    def test_symlink_escape_outside_root_is_rejected(self) -> None:
+        """A symlink resolving outside the repo must never be hashed."""
+        module = _load_auditor()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _complete_manifest(root)
+            outside_dir = root.parent / "symlink_probe"
+            outside_dir.mkdir(exist_ok=True)
+            secret = outside_dir / "secret.txt"
+            secret.write_text("outside")
+            secret_sha = _sha("outside")
+            link = root / "docs" / "e0" / "linked-queries.csv"
+            try:
+                try:
+                    os.symlink(secret, link)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks unavailable in this environment")
+                if not link.is_symlink():
+                    self.skipTest(
+                        "symlink creation is silently unavailable in this "
+                        "environment"
+                    )
+                manifest_path = root / "docs/e0/freeze-manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["files"]["leak"] = {
+                    "path": "docs/e0/linked-queries.csv",
+                    "sha256": secret_sha,
+                    "size_bytes": secret.stat().st_size,
+                }
+                manifest_path.write_text(json.dumps(manifest, indent=2))
+                ok, gaps, _checked = module.audit(manifest_path, root)
+                joined = "\n".join(gaps)
+                self.assertFalse(ok)
+                self.assertIn(
+                    "files.leak: path resolves outside the repository root", joined
+                )
+                self.assertNotIn("no gaps", joined)
+            finally:
+                if link.is_symlink():
+                    link.unlink()
+                shutil.rmtree(outside_dir, ignore_errors=True)
+
+    def test_in_repo_symlink_component_is_rejected(self) -> None:
+        """A symlink redirect inside the repo must be reported as such."""
+        module = _load_auditor()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _complete_manifest(root)
+            link = root / "docs" / "e0" / "redirected-queries.csv"
+            try:
+                try:
+                    os.symlink(root / "docs" / "e0" / "queries.csv", link)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks unavailable in this environment")
+                if not link.is_symlink():
+                    self.skipTest(
+                        "symlink creation is silently unavailable in this "
+                        "environment"
+                    )
+                manifest_path = root / "docs/e0/freeze-manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["files"]["redirect"] = {
+                    "path": "docs/e0/redirected-queries.csv",
+                    "sha256": _sha("query_id,text\nq1,diabetes\n"),
+                    "size_bytes": link.stat().st_size,
+                }
+                manifest_path.write_text(json.dumps(manifest, indent=2))
+                ok, gaps, _checked = module.audit(manifest_path, root)
+                joined = "\n".join(gaps)
+                self.assertFalse(ok)
+                self.assertIn(
+                    "files.redirect: path contains a symlink component", joined
+                )
+            finally:
+                if link.is_symlink():
+                    link.unlink()
+
+    def test_symlink_component_is_detected_portably(self) -> None:
+        """Symlink rejection must trigger even where symlinks cannot exist.
+
+        Runs the auditor in-process so the ``Path.is_symlink`` patch is
+        visible to the code under test.
+        """
+        module = _load_auditor()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _complete_manifest(root)
+            manifest_path = root / "docs/e0/freeze-manifest.json"
+            with mock.patch.object(Path, "is_symlink", return_value=True):
+                ok, gaps, _checked = module.audit(manifest_path, root)
+        self.assertFalse(ok)
+        self.assertTrue(
+            any("symlink component" in gap for gap in gaps),
+            f"a mocked symlink component must be reported; got: {gaps}",
+        )
+
+    # ---- git-unreachable ingestion commit (fail closed) --------------------
+    def test_git_unreachable_ingestion_commit_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = _complete_manifest(root)
+            shutil.rmtree(root / ".git")  # simulate git-less audit environment
+            manifest_path = _write(
+                root, "docs/e0/freeze-manifest.json", json.dumps(manifest, indent=2)
+            )
+            result = _run(
+                "--manifest", str(manifest_path), "--root", str(root), "--json"
+            )
+            self.assertEqual(result.returncode, 1, result.stdout)
+            gaps = json.loads(result.stdout)["gaps"]
+            joined = "\n".join(gaps)
+            self.assertIn("cannot be verified", joined)
+            self.assertIn("no git repository or git binary", joined)
+
+    # ---- frozen-file sizes -------------------------------------------------
+    def test_file_size_missing_is_rejected(self) -> None:
+        def mutate(manifest: dict, root: Path) -> None:
+            manifest["files"]["queries"].pop("size_bytes")
+
+        _, gaps = self._run_complete(mutate)
+        self.assertIn("files.queries.size_bytes is missing", "\n".join(gaps))
+
+    def test_file_size_mismatch_is_rejected(self) -> None:
+        def mutate(manifest: dict, root: Path) -> None:
+            manifest["files"]["queries"]["size_bytes"] = (
+                manifest["files"]["queries"]["size_bytes"] + 1
+            )
+
+        _, gaps = self._run_complete(mutate)
+        self.assertIn("files.queries: size_bytes mismatch", "\n".join(gaps))
+
+    def test_file_size_type_is_enforced(self) -> None:
+        for bad in (True, 1.5, "12", -1):
+            _, gaps = self._run_complete(
+                lambda m, r, value=bad: m["files"]["queries"].__setitem__(
+                    "size_bytes", value
+                )
+            )
+            self.assertIn(
+                "files.queries.size_bytes must be a non-negative integer",
+                "\n".join(gaps),
+                repr(bad),
+            )
+
+    # ---- corpus identity value formats -------------------------------------
+    def test_invalid_release_date_is_rejected(self) -> None:
+        for bad in ("not-a-date", "2026-13-40", "01/29/2026"):
+            _, gaps = self._run_complete(
+                lambda m, r, value=bad: m["corpus"].__setitem__("release_date", value)
+            )
+            self.assertIn(
+                "corpus.release_date must be an ISO 8601 date", "\n".join(gaps), repr(bad)
+            )
+
+    def test_invalid_retrieved_at_is_rejected(self) -> None:
+        for bad in ("yesterday-ish", "2026-12-26 99:00:00"):
+            _, gaps = self._run_complete(
+                lambda m, r, value=bad: m["corpus"].__setitem__(
+                    "retrieved_at_utc", value
+                )
+            )
+            self.assertIn(
+                "corpus.retrieved_at_utc must be an ISO 8601 UTC timestamp",
+                "\n".join(gaps),
+                repr(bad),
+            )
+
+    def test_invalid_source_url_is_rejected(self) -> None:
+        for bad in ("definitely not a url", "ftp://example.com/pubmed", "https://"):
+            _, gaps = self._run_complete(
+                lambda m, r, value=bad: m["corpus"].__setitem__("source_url", value)
+            )
+            self.assertIn(
+                "corpus.source_url must be an http(s) URL", "\n".join(gaps), repr(bad)
+            )
+
+    # ---- query-count and coverage accounting -------------------------------
+    def test_bool_query_counts_are_rejected(self) -> None:
+        def mutate(manifest: dict, root: Path) -> None:
+            manifest["evaluation"]["eligible_query_count"] = True
+            manifest["evaluation"]["target_query_count"] = True
+
+        _, gaps = self._run_complete(mutate)
+        joined = "\n".join(gaps)
+        self.assertIn("eligible_query_count must be a non-negative integer", joined)
+        self.assertIn("target_query_count must be a non-negative integer", joined)
+
+    def test_missing_coverage_fields_are_rejected(self) -> None:
+        def mutate(manifest: dict, root: Path) -> None:
+            manifest["evaluation"]["judgment_coverage"] = {"pooled_records": 96}
+
+        _, gaps = self._run_complete(mutate)
+        joined = "\n".join(gaps)
+        for field in (
+            "records_with_two_initial_judgments",
+            "adjudicated_disagreements",
+            "queries_with_adjudicated_relevant_record",
+            "pool_definition_at_freeze",
+        ):
+            self.assertIn(field, joined, field)
+
+    def test_label_sum_mismatch_is_rejected(self) -> None:
+        def mutate(manifest: dict, root: Path) -> None:
+            manifest["evaluation"]["judgment_coverage"]["final_labels"] = {
+                "R": 80,
+                "N": 5,
+                "U": 6,
+            }
+
+        _, gaps = self._run_complete(mutate)
+        self.assertIn("final_labels sum (91) != pooled_records (96)", "\n".join(gaps))
+
+    def test_coverage_exceeds_population_is_rejected(self) -> None:
+        def mutate(manifest: dict, root: Path) -> None:
+            coverage = manifest["evaluation"]["judgment_coverage"]
+            coverage["adjudicated_disagreements"] = 200
+
+        _, gaps = self._run_complete(mutate)
+        self.assertIn(
+            "adjudicated_disagreements exceeds records_with_two_initial_judgments",
+            "\n".join(gaps),
+        )
 
 
 if __name__ == "__main__":

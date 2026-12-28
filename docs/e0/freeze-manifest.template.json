@@ -23,19 +23,23 @@
   "files": {
     "queries": {
       "path": "docs/e0/queries.csv",
-      "sha256": null
+      "sha256": null,
+      "size_bytes": null
     },
     "judgments": {
       "path": "docs/e0/judgments.csv",
-      "sha256": null
+      "sha256": null,
+      "size_bytes": null
     },
     "criteria": {
       "path": null,
-      "sha256": null
+      "sha256": null,
+      "size_bytes": null
     },
     "candidate_pool": {
       "path": null,
-      "sha256": null
+      "sha256": null,
+      "size_bytes": null
     }
   },
   "evaluation": {

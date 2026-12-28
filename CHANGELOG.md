@@ -45,6 +45,35 @@ report, plus the CI red-run root-cause determination.
   `src/spark/update_coordinator.py`) that would have failed the lint gate on
   the first post-billing-fix CI run.
 
+### Audit round — manifest auditor confinement & fail-closed gaps (2026-12-28)
+Independent verification of the PR #42 auditor with live exploit probes found
+five ways an attacker-controlled manifest could turn unverified content into
+an audit PASS; all five are closed and each has a negative regression test:
+- **Repository-path confinement** — `files[*].path` was resolved with plain
+  `root / path`, so an absolute path or `../` traversal made the auditor hash
+  an arbitrary file outside the repository and PASS on a matching hash.
+  Referenced paths (frozen files and sign-off record files) are now confined:
+  absolute paths, `..` components, backslashes, symlink components, and any
+  resolution escaping the audit root are rejected
+  (`_confine_repo_path` in `scripts/manifest_audit.py`).
+- **Git-unreachable commits fail closed** — a well-formed `ingestion_commit`
+  in an audit environment without a usable git repository/history silently
+  passed. Uncertainty is now reported as a gap ("cannot be verified …
+  uncertainty is reported, never accepted") instead of becoming success.
+- **Frozen-file sizes verified** — `files[*].size_bytes` is now a required
+  field cross-checked against the real on-disk size (the manifest and its
+  template record the measured sizes; a change-log entry documents the schema
+  extension).
+- **Value-format discipline** — `release_date` must parse as an ISO 8601
+  date, `retrieved_at_utc` as an ISO 8601 timestamp, `source_url` as an
+  http(s) URL; boolean values are rejected where integers are required
+  (`True == 1` no longer passes the query-count equality check).
+- **Judgment-coverage arithmetic closes** — `judgment_coverage` must record
+  the pool provenance, the four accounting counters, and exactly the R/N/U
+  label counts with `R+N+U == pooled_records`,
+  `adjudicated_disagreements <= records_with_two_initial_judgments`, and
+  `queries_with_adjudicated_relevant_record <= eligible_query_count`.
+
 ### Review round — PR #42 technical review (2026-12-28)
 - **Manifest auditor hardened (review point 1)** — placeholder checksum
   values (`"d41d..."`-style, non-hex, empty-input digests) are rejected;
