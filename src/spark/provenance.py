@@ -19,6 +19,19 @@ EXPECTED_HISTORY_COLUMNS = frozenset({
 })
 
 
+def is_schema_v3(connection: sqlite3.Connection) -> bool:
+    """Return True when ``connection`` targets a migrated Schema v3 database."""
+    row = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='spark_meta'"
+    ).fetchone()
+    if row is None:
+        return False
+    flag = connection.execute(
+        "SELECT value FROM spark_meta WHERE key='schema_version'"
+    ).fetchone()
+    return flag is not None and str(flag[0]) == "3"
+
+
 def record_source_event(
     connection: sqlite3.Connection,
     *,
@@ -41,6 +54,34 @@ def record_source_event(
     """
     if action not in ("upsert", "delete"):
         raise ValueError(f"action must be 'upsert' or 'delete', got {action!r}")
+    if is_schema_v3(connection):
+        connection.execute(
+            """INSERT OR IGNORE INTO source_blobs(
+                   source_sha256, source_file, source_kind,
+                   source_release, source_sequence, source_size_bytes)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                str(source_sha256), str(source_file), str(source_kind),
+                str(source_release), int(source_sequence), int(source_size_bytes),
+            ),
+        )
+        blob = connection.execute(
+            """SELECT id FROM source_blobs
+               WHERE source_sha256=? AND source_file=? AND source_kind=?
+                 AND source_release=? AND source_sequence=? AND source_size_bytes=?""",
+            (
+                str(source_sha256), str(source_file), str(source_kind),
+                str(source_release), int(source_sequence), int(source_size_bytes),
+            ),
+        ).fetchone()
+        assert blob is not None
+        connection.execute(
+            """INSERT INTO record_source_events_v3(
+                   pmid, action, content_sha256, source_id, recorded_at_utc)
+               VALUES (?, ?, ?, ?, ?)""",
+            (str(pmid), action, str(content_sha256), int(blob[0]), str(recorded_at_utc)),
+        )
+        return
     connection.execute(
         """INSERT INTO record_source_history(
                pmid, action, content_sha256, source_file, source_kind,
@@ -205,7 +246,8 @@ def source_history(database: str | Path, pmid: str) -> list[dict[str, object]]:
     connection.row_factory = sqlite3.Row
     try:
         exists = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='record_source_history'"
+            "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') "
+            "AND name='record_source_history'"
         ).fetchone()
         if exists is None:
             raise RuntimeError(

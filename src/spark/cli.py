@@ -31,6 +31,7 @@ from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
 from spark.retrieval import search
+from spark.schema_v3 import migrate_to_v3
 from spark.run_capsule import create_capsule, verify_capsule
 from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database, run_ingestion
@@ -282,6 +283,12 @@ def build_parser() -> argparse.ArgumentParser:
     api.add_argument("--db", required=True, help="database or snapshot store path")
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8080)
+    migrate = commands.add_parser(
+        "migrate-v3",
+        help="safely migrate a v2 SPARK database to Schema v3",
+    )
+    migrate.add_argument("--db", required=True, help="database or snapshot store path")
+    migrate.add_argument("--no-vacuum", action="store_true")
     return parser
 
 
@@ -485,6 +492,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "serve":
         serve_api(args.db, host=args.host, port=args.port)
         return None
+    if args.command == "migrate-v3":
+        return migrate_to_v3(args.db, vacuum=not args.no_vacuum)
     build_parser().print_help()
     return None
 
