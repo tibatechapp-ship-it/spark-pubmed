@@ -213,7 +213,7 @@ def run_evaluation(
     }
     freeze_path = output_dir / f"freeze-{mode}.json"
     freeze_tmp = freeze_path.with_suffix(".json.tmp")
-    freeze_tmp.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    freeze_tmp.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     freeze_tmp.replace(freeze_path)
     report["freeze_manifest"] = freeze_path.name
     return report
