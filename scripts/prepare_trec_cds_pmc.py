@@ -18,6 +18,8 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+
+from spark.xml_guard import guard
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -169,9 +171,10 @@ def _pmcid_from_nxml(stream, member_name: str) -> str:
     if member.suffix.lower() != ".nxml" or not member.stem.isdigit():
         raise CollectionError(f"unexpected NXML filename in official bundle: {member_name}")
     try:
-        root = ET.parse(stream).getroot()
-    except ET.ParseError as exc:
-        raise CollectionError(f"invalid NXML document: {member_name}: {exc}") from exc
+        with guard(stream) as safe_stream:
+            root = ET.parse(safe_stream).getroot()
+    except (ET.ParseError, ValueError) as exc:
+        raise CollectionError(f"invalid or unsafe NXML document: {member_name}: {exc}") from exc
     found = []
     for node in root.iter():
         if node.tag.rsplit("}", 1)[-1] == "article-id":
