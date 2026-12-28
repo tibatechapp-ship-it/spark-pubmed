@@ -3,6 +3,48 @@
 All notable changes to SPARK are documented here. The format follows
 Keep a Changelog; versioning follows SemVer.
 
+## Unreleased — 2026-12-28
+
+E0 audit completion round: the store-lock migration hardening, the sign-off
+gate and the manifest identity auditor demanded by the 2026-12-28 E0 audit
+report, plus the CI red-run root-cause determination.
+
+### Added
+- **Exclusive lock for `migrate_to_v3` (P1)** — the resolve-stage-replace
+  sequence now runs under the snapshot store `ingest.lock` for store targets
+  (the active generation is resolved *after* acquisition, so a concurrent
+  promotion can never shift the target mid-flight) and under a sibling
+  `.<name>.v3-migrate.lock` for standalone databases. Acquisition is bounded
+  by `MIGRATION_LOCK_TIMEOUT_SECONDS` (60 s, tunable via `lock_timeout`);
+  on timeout the database is left untouched and the error names the contended
+  lock. `SnapshotStore.locked()` grew an optional bounded `timeout` with the
+  same fail-fast contract. Concurrency tests pin the contract:
+  `tests/test_schema_v3_locking.py`.
+- **Freeze-manifest identity auditor** — `scripts/manifest_audit.py`, the
+  read-only verification tool planned by audit report chapter 10. It fails
+  closed on corpus identity gaps (sizes, checksums, ingestion commit), frozen
+  file hash mismatches, and missing independent sign-off / management
+  attestation records; tests in `tests/test_manifest_audit.py`.
+- **Independent sign-off and management attestation gate** —
+  `docs/e0/signoff/`: eligibility rules for signers, the two-phase freeze and
+  14-point gate checklist, custody rules for the restricted binding map, and
+  the two accepted record templates (`independent-signoff.template.md`,
+  `management-attestation.template.md`).
+- **CI red-run root-cause evidence** —
+  `docs/audit_evidence/CI_BILLING_INCIDENT_2026-12-28.md`: every check on
+  `main` failed *without starting* ("account payments have failed or spending
+  limit needs to be increased"); locally the full gate suite is green
+  (371 passed / 9 skipped, ruff clean after the fixes below, compileall OK).
+
+### Fixed
+- README/protocol E0 status contradiction: the capability table and the
+  retrieval section now state the same, precise status — e0-v1 evaluation set
+  frozen pending independent sign-off, protocol a draft, E0 not frozen for
+  measurement.
+- Two ruff import-order findings (`src/spark/cli.py`,
+  `src/spark/update_coordinator.py`) that would have failed the lint gate on
+  the first post-billing-fix CI run.
+
 ## 0.1.0 — 2026-12-28
 
 First packaged release of the reviewed `main @ 0674343` tree, including the
