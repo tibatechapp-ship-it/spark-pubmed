@@ -62,6 +62,15 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             with sqlite3.connect(database) as connection:
                 initialize_database(connection)
                 ingest_archive(connection, archive_path)
+                connection.executemany(
+                    "INSERT INTO pmc_corpus_meta(key, value) VALUES (?, ?)",
+                    [
+                        ("snapshot_date", "2014-01-21"),
+                        ("official_document_count", "1"),
+                        ("source_manifest_sha256", "manifest-hash"),
+                        ("official_pmcid_list_sha256", "pmcid-list-hash"),
+                    ],
+                )
 
             topics = root / "topics.xml"
             topics.write_text(
