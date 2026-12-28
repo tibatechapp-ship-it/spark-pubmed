@@ -24,9 +24,13 @@ Sources:
 
 ## Prepare and verify the exact collection
 
-Use a machine with sufficient storage for the four compressed archives, their
-extracted text, the eventual index, and temporary files. The downloader does
-not guess available disk capacity or start unless explicitly requested.
+Use a machine with sufficient storage for the four compressed archives,
+the SQLite database and its WAL/journal overhead, and evaluation artifacts.
+The importer streams NXML members directly from the archives; it does not
+create a second expanded copy of the corpus. The `--preflight` command checks
+only the remaining compressed-download bytes, not the later database/index
+footprint or transaction headroom. Budget those separately before ingestion.
+The downloader does not start unless explicitly requested.
 
 ~~~sh
 python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --preflight
