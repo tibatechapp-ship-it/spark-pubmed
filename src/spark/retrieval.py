@@ -1,6 +1,7 @@
 """Python-native lexical retrieval and rank fusion."""
 from __future__ import annotations
 
+import json
 import math
 import sqlite3
 from contextlib import closing
@@ -134,13 +135,48 @@ def build_fts_query_narrow(user_query: str) -> str:
     return " ".join('"' + token.replace('"', '""') + '"' for token in content)
 
 
+def _build_meta_filters(
+    *,
+    year_from: int | None,
+    year_to: int | None,
+    language: str | None,
+    journal: str | None,
+    pub_type: str | None,
+) -> tuple[list[str], list[object]]:
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise ValueError("year_from must not exceed year_to")
+    clauses: list[str] = []
+    params: list[object] = []
+    if year_from is not None:
+        clauses.append("m.pub_year >= ?")
+        params.append(int(year_from))
+    if year_to is not None:
+        clauses.append("m.pub_year <= ?")
+        params.append(int(year_to))
+    if language is not None and language.strip():
+        clauses.append("m.language = ?")
+        params.append(language.strip().lower())
+    if journal is not None and journal.strip():
+        clauses.append("LOWER(m.journal) LIKE ?")
+        params.append(f"%{journal.strip().lower()}%")
+    if pub_type is not None and pub_type.strip():
+        clauses.append("LOWER(m.pub_types_json) LIKE ?")
+        params.append(f"%{pub_type.strip().lower()}%")
+    return clauses, params
+
+
 def search(
-    database: str,
+    database: str | Path,
     query: str,
     limit: int = 100,
     *,
     mesh_expand: bool = False,
     match_mode: str | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
+    language: str | None = None,
+    journal: str | None = None,
+    pub_type: str | None = None,
 ) -> list[dict[str, object]]:
     """Search FTS5 and optionally expand an exact MeSH preferred term/synonym.
 
@@ -197,9 +233,27 @@ def search(
         )
     # Read paths never create or mutate the index: a wrong path fails closed
     # on a read-only connection instead of materializing an empty database.
+    filter_clauses, filter_params = _build_meta_filters(
+        year_from=year_from,
+        year_to=year_to,
+        language=language,
+        journal=journal,
+        pub_type=pub_type,
+    )
+    meta_join = " JOIN docs_meta AS m ON m.pmid=d.pmid" if filter_clauses else ""
+    meta_where = f" AND {' AND '.join(filter_clauses)}" if filter_clauses else ""
+
     connection = sqlite3.connect(read_only_uri(database), uri=True)
     connection.row_factory = sqlite3.Row
     try:
+        if filter_clauses:
+            has_meta = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='docs_meta'"
+            ).fetchone()
+            if has_meta is None:
+                raise ValueError(
+                    "bibliographic filters require docs_meta; re-ingest with current SPARK"
+                )
         if not mesh_expand and contains_arabic(query):
             has_ar = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='docs_fts_ar'"
@@ -215,19 +269,21 @@ def search(
                         else build_fts_query(norm_query)
                     )
                     ar_rows = connection.execute(
-                        """SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,
-                                  bm25(docs_fts_ar) AS score
-                        FROM docs_fts_ar JOIN docs AS d ON d.pmid=docs_fts_ar.pmid
-                        WHERE docs_fts_ar MATCH ? ORDER BY score, d.pmid LIMIT ?""",
-                        (ar_expr, limit),
+                        f"""SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,
+                                   bm25(docs_fts_ar) AS score
+                        FROM docs_fts_ar JOIN docs AS d ON d.pmid=docs_fts_ar.pmid{meta_join}
+                        WHERE docs_fts_ar MATCH ?{meta_where}
+                        ORDER BY score, d.pmid LIMIT ?""",
+                        (ar_expr, *filter_params, limit),
                     ).fetchall()
                     if ar_rows:
                         return [dict(row) for row in ar_rows]
         rows = connection.execute(
-            """SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
-            FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid
-            WHERE docs_fts MATCH ? ORDER BY score, d.pmid LIMIT ?""",
-            (expression, limit),
+            f"""SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
+            FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid{meta_join}
+            WHERE docs_fts MATCH ?{meta_where}
+            ORDER BY score, d.pmid LIMIT ?""",
+            (expression, *filter_params, limit),
         ).fetchall()
         return [dict(row) for row in rows]
     except sqlite3.OperationalError as exc:
@@ -324,3 +380,52 @@ def explain_fusion(
                 "contribution": contribution,
             }
     return sorted(trace.values(), key=lambda item: (-float(item["score"]), str(item["pmid"])))
+
+
+def fetch_document(database: str | Path, pmid: str) -> dict[str, Any] | None:
+    """Return one document with parsed MeSH terms and optional docs_meta fields."""
+    if not pmid or not pmid.isdigit() or int(pmid) <= 0:
+        raise ValueError("pmid must be a positive integer string")
+    if not Path(database).is_file():
+        raise ValueError(
+            "index database is missing or uninitialized; run 'spark ingest' first"
+        )
+    connection = sqlite3.connect(read_only_uri(database), uri=True)
+    connection.row_factory = sqlite3.Row
+    try:
+        row = connection.execute(
+            "SELECT pmid, title, abstract, doi, pmcid, mesh_json, content_sha256 "
+            "FROM docs WHERE pmid=?",
+            (pmid,),
+        ).fetchone()
+        if row is None:
+            return None
+        doc: dict[str, Any] = {
+            "pmid": str(row["pmid"]),
+            "title": str(row["title"]),
+            "abstract": str(row["abstract"]),
+            "doi": str(row["doi"]),
+            "pmcid": str(row["pmcid"]),
+            "mesh": json.loads(row["mesh_json"]),
+            "content_sha256": str(row["content_sha256"]),
+        }
+        has_meta = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='docs_meta'"
+        ).fetchone()
+        if has_meta is not None:
+            meta_row = connection.execute(
+                "SELECT journal, pub_year, language, pub_types_json, authors_json "
+                "FROM docs_meta WHERE pmid=?",
+                (pmid,),
+            ).fetchone()
+            if meta_row is not None:
+                doc["meta"] = {
+                    "journal": str(meta_row["journal"]),
+                    "pub_year": meta_row["pub_year"],
+                    "language": str(meta_row["language"]),
+                    "pub_types": json.loads(meta_row["pub_types_json"]),
+                    "authors": json.loads(meta_row["authors_json"]),
+                }
+        return doc
+    finally:
+        connection.close()

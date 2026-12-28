@@ -218,6 +218,134 @@ def _book_record(book: ET.Element) -> dict[str, object] | None:
     }
 
 
+_PUB_YEAR_RE = re.compile(r"\b(1[89]\d{2}|20\d{2}|2100)\b")
+
+
+def _parse_pub_year(year_text: str, medline_date: str = "") -> int | None:
+    candidate = year_text.strip()
+    if candidate.isdigit() and 1800 <= int(candidate) <= 2100:
+        return int(candidate)
+    match = _PUB_YEAR_RE.search(medline_date)
+    return int(match.group(1)) if match else None
+
+
+def _extract_article_meta(article: ET.Element) -> dict[str, Any]:
+    medline = article.find("MedlineCitation")
+    citation = medline.find("Article") if medline is not None else None
+    if citation is None:
+        return {
+            "journal": "",
+            "pub_year": None,
+            "language": "",
+            "pub_types": [],
+            "authors": [],
+        }
+    journal = _text(citation.find("Journal/Title")) or _text(
+        citation.find("Journal/ISOAbbreviation")
+    )
+    pub_year = _parse_pub_year(
+        _text(citation.find("Journal/JournalIssue/PubDate/Year")),
+        _text(citation.find("Journal/JournalIssue/PubDate/MedlineDate")),
+    )
+    language = _text(citation.find("Language")).lower()
+    pub_types = sorted(
+        {
+            _text(node)
+            for node in citation.findall("PublicationTypeList/PublicationType")
+            if _text(node)
+        }
+    )
+    authors: list[str] = []
+    for author in citation.findall("AuthorList/Author"):
+        collective = _text(author.find("CollectiveName"))
+        if collective:
+            authors.append(collective)
+            continue
+        last = _text(author.find("LastName"))
+        fore = _text(author.find("ForeName")) or _text(author.find("Initials"))
+        full = " ".join(part for part in (fore, last) if part)
+        if full:
+            authors.append(full)
+    return {
+        "journal": journal,
+        "pub_year": pub_year,
+        "language": language,
+        "pub_types": pub_types,
+        "authors": authors,
+    }
+
+
+def _extract_book_meta(book: ET.Element) -> dict[str, Any]:
+    doc = book.find("BookDocument")
+    if doc is None:
+        return {
+            "journal": "",
+            "pub_year": None,
+            "language": "",
+            "pub_types": [],
+            "authors": [],
+        }
+    journal = _text(doc.find("Book/BookTitle"))
+    pub_year = _parse_pub_year(
+        _text(doc.find("Book/PubDate/Year")),
+        _text(doc.find("Book/PubDate/MedlineDate")),
+    )
+    language = _text(doc.find("Language")).lower()
+    pub_types = sorted(
+        {
+            _text(node)
+            for node in doc.findall("PublicationType")
+            if _text(node)
+        }
+    )
+    authors: list[str] = []
+    for author in doc.findall(".//AuthorList/Author"):
+        collective = _text(author.find("CollectiveName"))
+        if collective:
+            authors.append(collective)
+            continue
+        last = _text(author.find("LastName"))
+        fore = _text(author.find("ForeName")) or _text(author.find("Initials"))
+        full = " ".join(part for part in (fore, last) if part)
+        if full:
+            authors.append(full)
+    return {
+        "journal": journal,
+        "pub_year": pub_year,
+        "language": language,
+        "pub_types": pub_types,
+        "authors": authors,
+    }
+
+
+def _upsert_docs_meta(
+    connection: sqlite3.Connection,
+    pmid: str,
+    meta: dict[str, Any] | None,
+) -> None:
+    """Persist additive bibliographic metadata without altering docs/content_sha256."""
+    if meta is None:
+        return
+    connection.execute(
+        """INSERT INTO docs_meta(pmid, journal, pub_year, language, pub_types_json, authors_json)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(pmid) DO UPDATE SET
+        journal=excluded.journal,
+        pub_year=excluded.pub_year,
+        language=excluded.language,
+        pub_types_json=excluded.pub_types_json,
+        authors_json=excluded.authors_json""",
+        (
+            pmid,
+            str(meta.get("journal") or ""),
+            meta.get("pub_year"),
+            str(meta.get("language") or "").lower(),
+            json.dumps(list(meta.get("pub_types") or []), ensure_ascii=False),
+            json.dumps(list(meta.get("authors") or []), ensure_ascii=False),
+        ),
+    )
+
+
 def _sync_arabic_fts(
     connection: sqlite3.Connection,
     rowid: int,
@@ -268,18 +396,28 @@ def iter_pubmed_stream(
                 continue
             if element.tag in ("PubmedArticle", "PubmedBookArticle"):
                 article_position += 1
+                meta: dict[str, Any] | None = None
                 if element.tag == "PubmedArticle":
                     rejection = rejection_of(element)
-                    record = None if rejection else _record(element)
+                    if not rejection:
+                        record = _record(element)
+                        meta = _extract_article_meta(element) if record is not None else None
+                    else:
+                        record = None
                 else:
                     rejection = _book_rejection_of(element)
-                    record = None if rejection else _book_record(element)
+                    if not rejection:
+                        record = _book_record(element)
+                        meta = _extract_book_meta(element) if record is not None else None
+                    else:
+                        record = None
                 if len(stack) > 1:
                     stack[-2].remove(element)
                 element.clear()
                 stack.pop()
                 if record is not None:
                     record["_source_position"] = article_position
+                    record["_meta"] = meta
                     yield "article", record
                 else:
                     assert rejection is not None  # record is None only when rejected
@@ -313,6 +451,7 @@ def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
         if kind == "article":
             record = dict(payload)
             record.pop("_source_position", None)  # internal stream metadata
+            record.pop("_meta", None)
             yield record
 
 
@@ -418,6 +557,17 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             reason TEXT NOT NULL,
             PRIMARY KEY (source_file, position)
         );
+        CREATE TABLE IF NOT EXISTS docs_meta (
+            pmid TEXT PRIMARY KEY,
+            journal TEXT NOT NULL DEFAULT '',
+            pub_year INTEGER,
+            language TEXT NOT NULL DEFAULT '',
+            pub_types_json TEXT NOT NULL DEFAULT '[]',
+            authors_json TEXT NOT NULL DEFAULT '[]'
+        );
+        CREATE INDEX IF NOT EXISTS docs_meta_year ON docs_meta(pub_year);
+        CREATE INDEX IF NOT EXISTS docs_meta_language ON docs_meta(language);
+        CREATE INDEX IF NOT EXISTS docs_meta_journal ON docs_meta(journal);
         CREATE TABLE IF NOT EXISTS spark_meta (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -556,6 +706,7 @@ def ingest_file(
                     _sync_arabic_fts(
                         connection, rowid, str(record["pmid"]), title, abstract, mesh_text
                     )
+                    _upsert_docs_meta(connection, str(record["pmid"]), record.get("_meta"))
                     connection.execute(
                         "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                     )
@@ -612,6 +763,7 @@ def ingest_file(
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
                 connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
                 connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
+                connection.execute("DELETE FROM docs_meta WHERE pmid=?", (pmid,))
                 connection.execute(
                     """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                     ON CONFLICT(pmid) DO UPDATE SET

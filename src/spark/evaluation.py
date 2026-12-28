@@ -1,6 +1,8 @@
 """Deterministic evaluation metrics for frozen SPARK record-retrieval runs."""
 from __future__ import annotations
 
+import math
+import random
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
@@ -13,6 +15,7 @@ def evaluate_run(
     *,
     mrr_cutoff: int = 10,
     recall_cutoff: int = 100,
+    ndcg_cutoff: int = 10,
     require_topn_coverage: bool = False,
 ) -> dict[str, object]:
     """Evaluate rankings against adjudicated record-level judgments.
@@ -29,12 +32,14 @@ def evaluate_run(
     """
     if not rankings or set(rankings) != set(judgments):
         raise ValueError("rankings and judgments must contain the same non-empty query set")
-    if mrr_cutoff < 1 or recall_cutoff < 1:
+    if mrr_cutoff < 1 or recall_cutoff < 1 or ndcg_cutoff < 1:
         raise ValueError("metric cutoffs must be positive")
 
     per_query: dict[str, dict[str, float | int]] = {}
     reciprocal_ranks: list[float] = []
     recalls: list[float] = []
+    ndcgs: list[float] = []
+    precisions: list[float] = []
     zero_result_count = 0
     unjudged_in_topn_total = 0
 
@@ -84,8 +89,21 @@ def evaluate_run(
         retrieved_relevant = len(set(topn) & relevant)
         recall = retrieved_relevant / len(relevant)
 
+        dcg = sum(
+            1.0 / math.log2(rank + 1)
+            for rank, pmid in enumerate(ranked[:ndcg_cutoff], start=1)
+            if qrels.get(pmid) == "R"
+        )
+        ideal_hits = min(len(relevant), ndcg_cutoff)
+        idcg = sum(1.0 / math.log2(rank + 1) for rank in range(1, ideal_hits + 1))
+        ndcg = dcg / idcg if idcg > 0 else 0.0
+        precision_at_k = (
+            sum(1 for pmid in ranked[:mrr_cutoff] if qrels.get(pmid) == "R") / mrr_cutoff
+        )
         reciprocal_ranks.append(reciprocal_rank)
         recalls.append(recall)
+        ndcgs.append(ndcg)
+        precisions.append(precision_at_k)
         if not ranked:
             zero_result_count += 1
         unjudged_in_topn_total += unjudged_in_topn
@@ -100,6 +118,8 @@ def evaluate_run(
             "relevant_in_pool": len(relevant),
             "retrieved_relevant": retrieved_relevant,
             "pooled_recall": recall,
+            "ndcg": ndcg,
+            "precision_at_mrr_cutoff": precision_at_k,
             "unjudged_in_topn": unjudged_in_topn,
         }
 
@@ -108,9 +128,82 @@ def evaluate_run(
         "judged_queries": len(per_query),
         "mrr_cutoff": mrr_cutoff,
         "recall_cutoff": recall_cutoff,
+        "ndcg_cutoff": ndcg_cutoff,
         "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
         "pooled_recall": sum(recalls) / len(recalls),
+        "ndcg": sum(ndcgs) / len(ndcgs),
+        "precision_at_mrr_cutoff": sum(precisions) / len(precisions),
         "zero_result_count": zero_result_count,
         "unjudged_in_topn_total": unjudged_in_topn_total,
         "per_query": per_query,
+    }
+
+
+def compare_runs(
+    baseline_eval: Mapping[str, object],
+    candidate_eval: Mapping[str, object],
+    *,
+    metric: str = "mrr",
+    n_resamples: int = 2000,
+    seed: int = 42,
+) -> dict[str, object]:
+    """Compare two ``evaluate_run`` outputs using deterministic paired bootstrap."""
+    if metric not in {"mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"}:
+        raise ValueError(
+            "metric must be one of 'mrr', 'pooled_recall', 'ndcg', 'precision_at_mrr_cutoff'"
+        )
+    if n_resamples < 100:
+        raise ValueError("n_resamples must be at least 100")
+    base_pq = baseline_eval.get("per_query")
+    cand_pq = candidate_eval.get("per_query")
+    if not isinstance(base_pq, Mapping) or not isinstance(cand_pq, Mapping):
+        raise ValueError("both evaluation reports must contain 'per_query'")
+    qids = sorted(base_pq)
+    if not qids or set(qids) != set(cand_pq):
+        raise ValueError("baseline and candidate evaluations must share the same query set")
+
+    diffs: list[float] = []
+    wins = losses = ties = 0
+    for qid in qids:
+        b_val = float(base_pq[qid][metric])
+        c_val = float(cand_pq[qid][metric])
+        diff = c_val - b_val
+        diffs.append(diff)
+        if diff > 1e-12:
+            wins += 1
+        elif diff < -1e-12:
+            losses += 1
+        else:
+            ties += 1
+
+    n = len(diffs)
+    observed = sum(diffs) / n
+    rng = random.Random(seed)
+    boot_means: list[float] = []
+    for _ in range(n_resamples):
+        sample_mean = sum(diffs[rng.randrange(n)] for _ in range(n)) / n
+        boot_means.append(sample_mean)
+    boot_means.sort()
+    ci_low = boot_means[int(0.025 * (n_resamples - 1))]
+    ci_high = boot_means[int(0.975 * (n_resamples - 1))]
+    if observed >= 0:
+        p_one_sided = (sum(1 for m in boot_means if m <= 0.0) + 1) / (n_resamples + 1)
+    else:
+        p_one_sided = (sum(1 for m in boot_means if m >= 0.0) + 1) / (n_resamples + 1)
+    p_two_sided = min(1.0, 2.0 * p_one_sided)
+    return {
+        "metric": metric,
+        "query_count": n,
+        "baseline_mean": float(baseline_eval[metric]),
+        "candidate_mean": float(candidate_eval[metric]),
+        "delta": observed,
+        "ci_95_low": ci_low,
+        "ci_95_high": ci_high,
+        "p_value": p_two_sided,
+        "significant": ci_low > 0.0 or ci_high < 0.0,
+        "wins": wins,
+        "losses": losses,
+        "ties": ties,
+        "n_resamples": n_resamples,
+        "seed": seed,
     }

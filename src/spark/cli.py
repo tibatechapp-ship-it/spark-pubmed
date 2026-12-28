@@ -17,11 +17,14 @@ from pathlib import Path
 from typing import Any
 
 from spark import __version__, eval_harness
+from spark.api_server import serve as serve_api
 from spark.baseline import DEFAULT_MD5_SAMPLE_COUNT, build_baseline_manifest
+from spark.benchmark import run_benchmark
 from spark.config import Settings, load_settings
+from spark.doctor import run_doctor
 from spark.e0_corpus import validate_e0_corpus
 from spark.e0_queries import validate_e0_judgments, validate_query_set
-from spark.evaluation import evaluate_run
+from spark.evaluation import compare_runs, evaluate_run
 from spark.fetch import search_pubmed
 from spark.ingest import ingest_file
 from spark.mcp_registry import search_servers
@@ -130,6 +133,11 @@ def build_parser() -> argparse.ArgumentParser:
             "AND); with --mesh-expand the default resolves to 'and'"
         ),
     )
+    lookup.add_argument("--year-from", type=int, default=None)
+    lookup.add_argument("--year-to", type=int, default=None)
+    lookup.add_argument("--language", default=None)
+    lookup.add_argument("--journal", default=None)
+    lookup.add_argument("--pub-type", default=None)
     evaluate = commands.add_parser(
         "evaluate", help="evaluate frozen rankings against adjudicated judgments"
     )
@@ -137,6 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--judgments", required=True)
     evaluate.add_argument("--mrr-cutoff", type=int, default=10)
     evaluate.add_argument("--recall-cutoff", type=int, default=100)
+    evaluate.add_argument("--ndcg-cutoff", type=int, default=10)
     evaluate_trec = commands.add_parser(
         "evaluate-trec",
         help="score a TREC runfile (or a --db/--topics retrieval run) against TREC qrels",
@@ -243,6 +252,36 @@ def build_parser() -> argparse.ArgumentParser:
         default="abstract",
         help="record text the quote is matched against (default: abstract)",
     )
+    compare = commands.add_parser(
+        "compare-eval",
+        help="paired bootstrap significance comparison of two evaluate JSON reports",
+    )
+    compare.add_argument("--baseline", required=True)
+    compare.add_argument("--candidate", required=True)
+    compare.add_argument(
+        "--metric",
+        choices=("mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"),
+        default="mrr",
+    )
+    compare.add_argument("--resamples", type=int, default=2000)
+    compare.add_argument("--seed", type=int, default=42)
+    doctor = commands.add_parser(
+        "doctor", help="read-only health, environment and integrity diagnostics"
+    )
+    doctor.add_argument("--db", default=None, help="optional database or store path")
+    doctor.add_argument("--verify-integrity", action="store_true")
+    bench = commands.add_parser(
+        "benchmark", help="run a self-contained deterministic SPARK benchmark"
+    )
+    bench.add_argument("--docs", type=int, default=1000)
+    bench.add_argument("--iterations", type=int, default=20)
+    bench.add_argument("--limit", type=int, default=20)
+    api = commands.add_parser(
+        "serve", help="run the read-only local HTTP JSON API server"
+    )
+    api.add_argument("--db", required=True, help="database or snapshot store path")
+    api.add_argument("--host", default="127.0.0.1")
+    api.add_argument("--port", type=int, default=8080)
     return parser
 
 
@@ -313,6 +352,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             limit,
             mesh_expand=args.mesh_expand,
             match_mode=args.match_mode,
+            year_from=args.year_from,
+            year_to=args.year_to,
+            language=args.language,
+            journal=args.journal,
+            pub_type=args.pub_type,
         )
     if args.command == "evaluate":
         rankings = json.loads(Path(args.rankings).read_text(encoding="utf-8"))
@@ -322,6 +366,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             judgments,
             mrr_cutoff=args.mrr_cutoff,
             recall_cutoff=args.recall_cutoff,
+            ndcg_cutoff=args.ndcg_cutoff,
             require_topn_coverage=args.require_topn_coverage,
         )
     if args.command == "evaluate-trec":
@@ -419,6 +464,27 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         return verify_evidence(
             _resolve_cli_database(args.db), args.pmid, args.quote, field=args.field
         )
+    if args.command == "compare-eval":
+        base_eval = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+        cand_eval = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
+        return compare_runs(
+            base_eval,
+            cand_eval,
+            metric=args.metric,
+            n_resamples=args.resamples,
+            seed=args.seed,
+        )
+    if args.command == "doctor":
+        return run_doctor(args.db, verify_integrity=args.verify_integrity)
+    if args.command == "benchmark":
+        return run_benchmark(
+            doc_count=args.docs,
+            query_iterations=args.iterations,
+            limit=args.limit,
+        )
+    if args.command == "serve":
+        serve_api(args.db, host=args.host, port=args.port)
+        return None
     build_parser().print_help()
     return None
 

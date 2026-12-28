@@ -35,9 +35,12 @@ from spark.ingest import (
     _HashingReader,
     _book_record,
     _book_rejection_of,
+    _extract_article_meta,
+    _extract_book_meta,
     _record,
     _stat_identity,
     _sync_arabic_fts,
+    _upsert_docs_meta,
     fts_rowid,
     initialize_database,
     open_xml,
@@ -94,18 +97,28 @@ def _iter_pubmed_events(
             continue
         if element.tag in ("PubmedArticle", "PubmedBookArticle"):
             article_position += 1
+            meta: dict[str, Any] | None = None
             if element.tag == "PubmedArticle":
                 rejection = rejection_of(element)
-                record = None if rejection else _record(element)
+                if not rejection:
+                    record = _record(element)
+                    meta = _extract_article_meta(element) if record is not None else None
+                else:
+                    record = None
             else:
                 rejection = _book_rejection_of(element)
-                record = None if rejection else _book_record(element)
+                if not rejection:
+                    record = _book_record(element)
+                    meta = _extract_book_meta(element) if record is not None else None
+                else:
+                    record = None
             if len(stack) > 1:
                 stack[-2].remove(element)
             element.clear()
             stack.pop()
             if record is not None:
                 record["_source_position"] = article_position
+                record["_meta"] = meta
                 yield "upsert", record
             else:
                 assert rejection is not None
@@ -271,6 +284,7 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
         (rowid, record["pmid"], title, abstract, mesh_text),
     )
     _sync_arabic_fts(connection, rowid, str(record["pmid"]), title, abstract, mesh_text)
+    _upsert_docs_meta(connection, str(record["pmid"]), record.get("_meta"))
 
 
 
@@ -430,6 +444,7 @@ def _apply_source_file(
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
             connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
+            connection.execute("DELETE FROM docs_meta WHERE pmid=?", (pmid,))
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
