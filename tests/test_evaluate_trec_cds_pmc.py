@@ -13,11 +13,29 @@ from scripts.evaluate_trec_cds_pmc import (
     load_qrels,
     load_topics,
     run_evaluation,
+    _logical_corpus_sha256,
 )
 from scripts.ingest_trec_cds_pmc import ingest_archive, initialize_database
 
 
 class TestTrecPmcEvaluation(unittest.TestCase):
+    def test_logical_corpus_hash_is_stable_and_content_sensitive(self):
+        with sqlite3.connect(":memory:") as connection:
+            connection.execute(
+                """CREATE TABLE pmc_docs (
+                    pmcid TEXT, title TEXT, abstract TEXT, body TEXT,
+                    doc_sha256 TEXT, source_bundle TEXT
+                )"""
+            )
+            connection.execute(
+                "INSERT INTO pmc_docs VALUES (?, ?, ?, ?, ?, ?)",
+                ("12345", "Title", "Abstract", "Body", "doc-hash", "bundle-00"),
+            )
+            first = _logical_corpus_sha256(connection)
+            self.assertEqual(first, _logical_corpus_sha256(connection))
+            connection.execute("UPDATE pmc_docs SET body='Changed body'")
+            self.assertNotEqual(first, _logical_corpus_sha256(connection))
+
     def test_loads_official_topic_summaries(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "topics.xml"
