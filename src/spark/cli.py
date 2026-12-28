@@ -19,6 +19,7 @@ from typing import Any
 from spark import __version__, eval_harness
 from spark.baseline import DEFAULT_MD5_SAMPLE_COUNT, build_baseline_manifest
 from spark.config import Settings, load_settings
+from spark.e0_corpus import validate_e0_corpus
 from spark.e0_queries import validate_e0_judgments, validate_query_set
 from spark.evaluation import evaluate_run
 from spark.fetch import search_pubmed
@@ -170,6 +171,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--queries", required=True, help="the populated E0 query CSV the judgments refer to"
     )
     validate_judgments.add_argument("--target", type=int, default=50)
+    validate_corpus = commands.add_parser(
+        "validate-e0-corpus",
+        help="check that every restricted E0 anchor exists in an imported SQLite corpus",
+    )
+    validate_corpus.add_argument("--db", required=True, help="read-only SQLite index database")
+    validate_corpus.add_argument("--queries", required=True, help="populated E0 query CSV")
+    validate_corpus.add_argument("--pool", required=True, help="E0 anchor candidate-pool CSV")
     baseline = commands.add_parser(
         "baseline-manifest",
         help=(
@@ -379,6 +387,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         )
     if args.command == "validate-e0-judgments":
         return validate_e0_judgments(args.judgment_csv, args.queries, target=args.target)
+    if args.command == "validate-e0-corpus":
+        return validate_e0_corpus(args.db, args.queries, args.pool)
     if args.command == "baseline-manifest":
         manifest = build_baseline_manifest(year=args.year, md5_sample_count=args.md5_sample)
         if args.output:
