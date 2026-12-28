@@ -243,6 +243,21 @@ def build_parser() -> argparse.ArgumentParser:
             "trusted manifests that deliberately reference sibling directories"
         ),
     )
+    notices_backfill = commands.add_parser(
+        "notices-backfill",
+        help=(
+            "re-extract editorial notices for already-indexed records from "
+            "source XML (databases indexed before notice tracking)"
+        ),
+    )
+    notices_backfill.add_argument(
+        "xml_files", nargs="+", help="source PubMed XML/GZIP file(s) to re-extract from"
+    )
+    notices_backfill.add_argument(
+        "--db",
+        required=True,
+        help="path of a plain single SQLite database (legacy layout)",
+    )
     evidence = commands.add_parser("verify-evidence", help="verify an exact quote in an abstract")
     evidence.add_argument("pmid")
     evidence.add_argument("--quote", required=True)
@@ -323,6 +338,22 @@ def _parse_update_starts(entries: list[str]) -> dict[str, int] | None:
 
 
 def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
+    if args.command == "notices-backfill":
+        from spark.notices import backfill_notices
+
+        database = Path(args.db)
+        if not database.is_file():
+            raise ValueError(f"database not found: {database}")
+        connection = sqlite3.connect(database)
+        try:
+            result = backfill_notices(connection, args.xml_files)
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+        return result
     if args.command == "ingest":
         if args.legacy:
             return ingest_file(args.xml_file, args.db, allow_reinstate=args.allow_reinstate)
