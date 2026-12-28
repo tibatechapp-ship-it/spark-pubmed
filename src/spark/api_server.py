@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,7 +24,34 @@ from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database
 
 MAX_POST_BYTES = 64 * 1024
+REQUEST_TIMEOUT_SECONDS = 10
+MAX_CONCURRENT_REQUESTS = 32
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _DOC_PATH_RE = re.compile(r"^/v1/docs/([1-9]\d*)$")
+
+
+class _BoundedServer(ThreadingHTTPServer):
+    """Threading server that drops connections beyond a fixed concurrency."""
+
+    def __init__(self, *args: Any) -> None:
+        self._slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+        super().__init__(*args)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 def _resolve_db_path(target: str | Path) -> Path:
@@ -44,9 +72,12 @@ def _opt_int(params: dict[str, list[str]], key: str) -> int | None:
     if not raw:
         return None
     try:
-        return int(raw)
+        value = int(raw)
     except ValueError as exc:
         raise ValueError(f"query parameter {key!r} must be an integer") from exc
+    if not -(2**63) <= value < 2**63:
+        raise ValueError(f"query parameter {key!r} is out of range")
+    return value
 
 
 def _opt_str(params: dict[str, list[str]], key: str) -> str | None:
@@ -59,8 +90,13 @@ def create_server(
     *,
     host: str = "127.0.0.1",
     port: int = 8080,
+    allow_remote: bool = False,
 ) -> ThreadingHTTPServer:
     """Create a configured read-only SPARK HTTP server without starting it."""
+    if host not in _LOOPBACK_HOSTS and not allow_remote:
+        raise ValueError(
+            "refusing a non-loopback bind without --allow-remote (the API has no authentication)"
+        )
     settings = load_settings()
     raw_target = Path(target)
     # Fail fast on missing/uninitialized target.
@@ -69,6 +105,20 @@ def create_server(
     class _Handler(BaseHTTPRequestHandler):
         server_version = f"SPARK/{__version__}"
         sys_version = ""
+        timeout = REQUEST_TIMEOUT_SECONDS
+
+        def _host_allowed(self) -> bool:
+            # DNS-rebinding guard; skipped only for an explicit remote bind.
+            if allow_remote:
+                return True
+            try:
+                name = urlparse("//" + self.headers.get("Host", "")).hostname
+            except ValueError:
+                name = None
+            if name in _LOOPBACK_HOSTS:
+                return True
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "untrusted Host header"})
+            return False
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
@@ -84,6 +134,8 @@ def create_server(
             self.wfile.write(body)
 
         def do_GET(self) -> None:  # noqa: N802
+            if not self._host_allowed():
+                return
             parsed = urlparse(self.path)
             path = parsed.path
             params = parse_qs(parsed.query, keep_blank_values=False)
@@ -103,6 +155,12 @@ def create_server(
                     return
                 if path == "/v1/status":
                     report = run_doctor(raw_target, verify_integrity=False)
+                    if report["database"]:
+                        # Never expose filesystem locations over HTTP.
+                        report["database"].pop("path", None)
+                    report["issues"] = [
+                        i.replace(str(raw_target), raw_target.name) for i in report["issues"]
+                    ]
                     code = HTTPStatus.OK if report["ok"] else HTTPStatus.SERVICE_UNAVAILABLE
                     self._send_json(code, report)
                     return
@@ -156,6 +214,8 @@ def create_server(
                 )
 
         def do_POST(self) -> None:  # noqa: N802
+            if not self._host_allowed():
+                return
             parsed = urlparse(self.path)
             if parsed.path != "/v1/verify-evidence":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "endpoint not found"})
@@ -208,7 +268,7 @@ def create_server(
                 {"error": "SPARK API server is read-only"},
             )
 
-    return ThreadingHTTPServer((host, port), _Handler)
+    return _BoundedServer((host, port), _Handler)
 
 
 def serve(
@@ -216,9 +276,10 @@ def serve(
     *,
     host: str = "127.0.0.1",
     port: int = 8080,
+    allow_remote: bool = False,
 ) -> None:
     """Run the read-only HTTP JSON API server until interrupted."""
-    server = create_server(target, host=host, port=port)
+    server = create_server(target, host=host, port=port, allow_remote=allow_remote)
     try:
         server.serve_forever()
     finally:

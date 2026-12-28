@@ -35,7 +35,7 @@ _JOURNALS = (
     "JAMA",
     "BMJ",
 )
-_DEFAULT_QUERIES = (
+_DEFAULT_QUERIES: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
     ("and_en", "insulin diabetes", "and", {}),
     ("or_en", "insulin amlodipine", "or", {}),
     ("narrow_en", "blood pressure hypertension", "narrow", {}),

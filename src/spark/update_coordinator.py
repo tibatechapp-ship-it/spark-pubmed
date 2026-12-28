@@ -25,20 +25,20 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO, cast
 
 from spark import ingest_journal, integrity, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     INVALID_PMID_REASON,
-    _CappedStream,
-    _HashingReader,
     _book_record,
     _book_rejection_of,
+    _CappedStream,
     _extract_article_meta,
     _extract_book_meta,
     _fts_delete,
     _fts_insert,
+    _HashingReader,
     _record,
     _stat_identity,
     _sync_arabic_fts,
@@ -346,11 +346,11 @@ def _apply_source_file(
                 raise ValueError(f"source path changed while opening {source.filename}")
             hashing = _HashingReader(raw)
             decoded = (
-                gzip.GzipFile(fileobj=hashing, mode="rb")
+                gzip.GzipFile(fileobj=cast(BinaryIO, hashing), mode="rb")
                 if path.suffix.lower() == ".gz"
                 else hashing
             )
-            capped = _CappedStream(decoded, DEFAULT_MAX_DECOMPRESSED_BYTES)
+            capped = _CappedStream(cast(BinaryIO, decoded), DEFAULT_MAX_DECOMPRESSED_BYTES)
             for event, payload in iter_pubmed_events(path, stream=capped):
                 if event == "upsert":
                     record = payload

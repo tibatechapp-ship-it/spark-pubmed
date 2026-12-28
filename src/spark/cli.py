@@ -31,8 +31,8 @@ from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
 from spark.retrieval import search
-from spark.schema_v3 import migrate_to_v3
 from spark.run_capsule import create_capsule, verify_capsule
+from spark.schema_v3 import migrate_to_v3
 from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database, run_ingestion
 
@@ -282,6 +282,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     api.add_argument("--db", required=True, help="database or snapshot store path")
     api.add_argument("--host", default="127.0.0.1")
+    api.add_argument(
+        "--allow-remote", action="store_true",
+        help="permit a non-loopback --host (no authentication)",
+    )
     api.add_argument("--port", type=int, default=8080)
     migrate = commands.add_parser(
         "migrate-v3",
@@ -490,7 +494,9 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             limit=args.limit,
         )
     if args.command == "serve":
-        serve_api(args.db, host=args.host, port=args.port)
+        serve_api(
+            args.db, host=args.host, port=args.port, allow_remote=args.allow_remote
+        )
         return None
     if args.command == "migrate-v3":
         return migrate_to_v3(args.db, vacuum=not args.no_vacuum)

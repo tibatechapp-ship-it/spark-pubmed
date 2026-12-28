@@ -699,7 +699,7 @@ def ingest_file(
                 hashing = _HashingReader(raw)
                 decoded: BinaryIO = cast(
                     BinaryIO,
-                    gzip.GzipFile(fileobj=hashing, mode="rb")
+                    gzip.GzipFile(fileobj=cast(BinaryIO, hashing), mode="rb")
                     if source.suffix.lower() == ".gz"
                     else hashing,
                 )

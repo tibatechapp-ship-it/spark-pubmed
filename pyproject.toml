@@ -41,7 +41,7 @@ testpaths = ["tests"]
 addopts = "-ra"
 # Hermetic runs: tests import the checked-out tree, never a previously
 # installed spark package from site-packages.
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 
 [tool.ruff]
 line-length = 100
@@ -58,5 +58,5 @@ select = ["E", "F", "I", "UP", "B"]
 "scripts/*" = ["E501", "E402"]
 
 [[tool.mypy.overrides]]
-module = ["faiss", "ir_measures", "sentence_transformers"]
+module = ["faiss", "numpy", "ir_measures", "sentence_transformers"]
 ignore_missing_imports = true

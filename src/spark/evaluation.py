@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Literal, cast
 
 Judgment = Literal["R", "N", "U"]
 
@@ -194,8 +194,8 @@ def compare_runs(
     return {
         "metric": metric,
         "query_count": n,
-        "baseline_mean": float(baseline_eval[metric]),
-        "candidate_mean": float(candidate_eval[metric]),
+        "baseline_mean": float(cast(float, baseline_eval[metric])),
+        "candidate_mean": float(cast(float, candidate_eval[metric])),
         "delta": observed,
         "ci_95_low": ci_low,
         "ci_95_high": ci_high,
