@@ -23,7 +23,7 @@ class TestTrecCdsPmcPreparation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             identifiers = ["12345", "12346", "12347", "12348"]
-            inventory = ("\\n".join(identifiers) + "\\n").encode()
+            inventory = ("\n".join(identifiers) + "\n").encode()
             (root / "pmcid.list.txt").write_bytes(inventory)
             digest = hashlib.sha256(inventory).hexdigest()
             for index, identifier in enumerate(identifiers):
