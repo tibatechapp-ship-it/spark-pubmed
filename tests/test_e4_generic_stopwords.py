@@ -1,8 +1,9 @@
 """Experiment E4 contracts: generic-word filtering stays safe and additive.
 
 The frozen baseline behaviour (strict AND via ``build_fts_query``) must remain
-byte-identical by default; the narrow mode only drops pre-registered generic
-words behind the same fail-closed guards. Removing an AND term can only
+available byte-identically through explicit ``match_mode="and"`` (the default
+is the adopted E1 OR policy, ADR-0004); the narrow mode only drops
+pre-registered generic words behind the same fail-closed guards. Removing an AND term can only
 enlarge the candidate set, so the narrow arm can never lose a reachable
 document -- only rerank or add.
 """
@@ -97,7 +98,9 @@ class TestNarrowSearchBehaviour(unittest.TestCase):
     def test_generic_killer_rescues_strict_and_query(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = self._database(Path(directory))
-            and_results = search(database, "does corticosteroids", limit=100)
+            and_results = search(
+                database, "does corticosteroids", limit=100, match_mode="and"
+            )
             narrow_results = search(
                 database, "does corticosteroids", limit=100, match_mode="narrow"
             )
@@ -110,7 +113,7 @@ class TestNarrowSearchBehaviour(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             database = self._database(Path(directory))
             for query in ("for hospitalised adults", "in mortality", "the trends data"):
-                and_rows = search(database, query, limit=100)
+                and_rows = search(database, query, limit=100, match_mode="and")
                 narrow_rows = search(database, query, limit=100, match_mode="narrow")
                 self.assertLessEqual(
                     {row["pmid"] for row in and_rows},
@@ -118,13 +121,15 @@ class TestNarrowSearchBehaviour(unittest.TestCase):
                     msg=query,
                 )
 
-    def test_default_match_mode_is_unchanged_baseline(self) -> None:
+    def test_default_match_mode_is_adopted_or_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = self._database(Path(directory))
-            query = "mortality hospitalised"
+            query = "does corticosteroids"
+            # default is now E1 OR (ADR-0004): the generic killer no longer
+            # empties the result set; narrow remains an explicit opt-in
             self.assertEqual(
                 search(database, query, limit=100),
-                search(database, query, limit=100, match_mode="and"),
+                search(database, query, limit=100, match_mode="or"),
             )
 
     def test_unknown_match_mode_fails_closed(self) -> None:

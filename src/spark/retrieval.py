@@ -139,20 +139,28 @@ def search(
     limit: int = 100,
     *,
     mesh_expand: bool = False,
-    match_mode: str = "and",
+    match_mode: str | None = None,
 ) -> list[dict[str, object]]:
     """Search FTS5 and optionally expand an exact MeSH preferred term/synonym.
 
+    ``match_mode=None`` (the default) resolves to the adopted E1 OR-relaxed
+    policy (ADR-0004), except when ``mesh_expand`` is set, where it resolves to
+    strict ``"and"`` because MeSH expansion builds its own OR expression.
+    Explicit modes are honoured unchanged: ``"and"`` reproduces the frozen
+    baseline byte-identically, ``"or"`` is experiment E1 and ``"narrow"`` is
+    experiment E4.
+
     User text is never passed to MATCH raw: it is converted into a quoted
-    expression by :func:`build_fts_query` (strict conjunction, the frozen
-    baseline behaviour), :func:`build_fts_query_relaxed` (``match_mode="or"``,
-    experiment E1) or :func:`build_fts_query_narrow` (``match_mode="narrow"``,
-    experiment E4), so malformed or hostile input can neither crash SQLite nor
-    change query semantics. Unknown modes fail closed.
+    expression by :func:`build_fts_query` (strict conjunction),
+    :func:`build_fts_query_relaxed` (E1) or :func:`build_fts_query_narrow`
+    (E4), so malformed or hostile input can neither crash SQLite nor change
+    query semantics. Unknown modes fail closed.
     """
     settings = load_settings()
     if not query.strip():
         raise ValueError("query must not be empty")
+    if match_mode is None:
+        match_mode = "and" if mesh_expand else "or"
     if match_mode not in {"and", "or", "narrow"}:
         raise ValueError("match_mode must be 'and', 'or' or 'narrow'")
     if mesh_expand and match_mode != "and":
