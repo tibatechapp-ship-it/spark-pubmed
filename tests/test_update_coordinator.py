@@ -635,5 +635,51 @@ class TestG066SourceBinding(CoordinatorTestBase):
         self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
 
 
+    def test_gzip_crc_failure_rolls_back_file_and_preserves_active_snapshot(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        prior_docs = _docs(self.store.active_path())
+        corrupt = self.root / "pubmed25in0001.xml.gz"
+        payload = bytearray(gzip.compress(UPDATE1_XML))
+        payload[-8] ^= 0x01  # corrupt the GZIP CRC32 trailer, not the XML payload
+        corrupt.write_bytes(payload)
+
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [corrupt])
+
+        self.assertIn("CRC", str(context.exception))
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertEqual(_docs(self.store.active_path()), prior_docs)
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
+        self.assertFalse(self.store.staging_dir.exists())
+
+    def test_truncated_xml_rolls_back_file_and_preserves_active_snapshot(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        prior_docs = _docs(self.store.active_path())
+        truncated = self._source(
+            "pubmed25in0001.xml.gz",
+            _xml(_article("444", "Incomplete XML", "This document is deliberately truncated.") )[:-20],
+        )
+
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [truncated])
+
+        self.assertIn("no element found", str(context.exception))
+        self.assertNotIn("CRC", str(context.exception))
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertEqual(_docs(self.store.active_path()), prior_docs)
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
+        self.assertFalse(self.store.staging_dir.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
