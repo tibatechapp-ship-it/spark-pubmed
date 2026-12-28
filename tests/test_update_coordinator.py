@@ -672,7 +672,9 @@ class TestG066SourceBinding(CoordinatorTestBase):
         prior_docs = _docs(self.store.active_path())
         truncated = self._source(
             "pubmed25in0001.xml.gz",
-            _xml(_article("444", "Incomplete XML", "This document is deliberately truncated."))[:-20],
+            _xml(
+                _article("444", "Incomplete XML", "This document is deliberately truncated.")
+            )[:-20],
         )
 
         with self.assertRaises(IngestAbortedError) as context:
