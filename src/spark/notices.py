@@ -140,7 +140,10 @@ def editorial_statuses(
     results = {pmid: {"status": "unknown", "notices": []} for pmid in unique_pmids}
     if not unique_pmids:
         return results
-    if not (_table_exists(connection, "docs_notices") and _table_exists(connection, "notice_targets")):
+    if not (
+        _table_exists(connection, "docs_notices")
+        and _table_exists(connection, "notice_targets")
+    ):
         return results
 
     stored: dict[str, list[dict[str, str]]] = {}
@@ -155,7 +158,9 @@ def editorial_statuses(
         ):
             try:
                 decoded = json.loads(raw_json)
-                if not isinstance(decoded, list) or any(not isinstance(item, dict) for item in decoded):
+                if not isinstance(decoded, list) or any(
+                    not isinstance(item, dict) for item in decoded
+                ):
                     raise ValueError("invalid notice payload")
                 stored[str(pmid)] = [
                     {

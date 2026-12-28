@@ -135,9 +135,13 @@ class NoticeTests(unittest.TestCase):
         db = store.active_path()
         self.assertEqual(fetch_document(db, "1")["editorial"]["status"], "retracted")
 
-        revision = self._xml(article("9"), name="pubmed26in0001.xml")
-        run_ingestion(store, [revision], verify_md5=False)
-        self.assertEqual(fetch_document(store.active_path(), "1")["editorial"]["status"], "no_notice")
+        deletion = self._xml(
+            "<DeleteCitation><PMID>9</PMID></DeleteCitation>",
+            name="pubmed26in0001.xml",
+        )
+        run_ingestion(store, [deletion], verify_md5=False)
+        status = fetch_document(store.active_path(), "1")["editorial"]["status"]
+        self.assertEqual(status, "no_notice")
 
 
 if __name__ == "__main__":
