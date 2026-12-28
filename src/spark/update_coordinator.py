@@ -16,7 +16,9 @@ caller-side audit instead of copying the whole snapshot.
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
+import os
 import json
 import sqlite3
 import xml.etree.ElementTree as ET
@@ -29,6 +31,7 @@ from spark import ingest_journal, integrity, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     INVALID_PMID_REASON,
+    _CappedStream,
     _record,
     fts_rowid,
     initialize_database,
@@ -53,193 +56,85 @@ class IngestAbortedError(RuntimeError):
     """Raised when a run cannot produce a complete, validated snapshot."""
 
 
-def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
-    """Yield ``("upsert", record)`` and ``("delete", pmid)`` in stream order.
+class _HashingReader:
+    """Hash raw source bytes as they are consumed by the XML reader."""
 
-    ``DeleteCitation`` elements are siblings of ``PubmedArticle`` inside
-    ``PubmedArticleSet``; both are cleared while streaming so memory stays
-    bounded to one element. Reuses the importer's record parser so stored
-    payloads and hashes remain byte-identical across ingestion paths.
+    def __init__(self, stream: Any) -> None:
+        self._stream = stream
+        self._digest = hashlib.sha256()
+        self.bytes_read = 0
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        self._digest.update(chunk)
+        self.bytes_read += len(chunk)
+        return chunk
+
+    def hexdigest(self) -> str:
+        return self._digest.hexdigest()
+
+
+def _stat_identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (
+        info.st_dev, info.st_ino, info.st_size,
+        info.st_mtime_ns, info.st_ctime_ns,
+    )
+
+
+def iter_pubmed_events(
+    path: str | Path, *, stream: Any = None
+) -> Iterator[tuple[str, Any]]:
+    """Yield PubMed upsert, reject and delete events in source order.
+
+    A caller-supplied stream is already bounded and owns its own lifecycle.
+    The default path retains the standard capped XML opener.
     """
     stack: list[ET.Element] = []
-    article_position = 0
-    with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as stream:
-        for event, element in ET.iterparse(stream, events=("start", "end")):
-            if event == "start":
-                stack.append(element)
-                continue
-            if element.tag == "PubmedArticle":
-                article_position += 1
-                rejection = rejection_of(element)
-                record = None if rejection else _record(element)
-                if len(stack) > 1:
-                    stack[-2].remove(element)
-                element.clear()
-                stack.pop()
-                if record is not None:
-                    record["_source_position"] = article_position
-                    yield "upsert", record
-                else:
-                    assert rejection is not None  # record is None only when rejected or unparsable
-                    yield "reject", {**rejection, "position": article_position}
-                continue
-            if element.tag == "DeleteCitation":
-                pmids = [
-                    "".join(child.itertext()).strip()
-                    for child in element
-                    if child.tag == "PMID"
-                ]
-                if len(stack) > 1:
-                    stack[-2].remove(element)
-                element.clear()
-                stack.pop()
-                for pmid in pmids:
-                    if pmid:
-                        yield "delete", pmid
-                continue
-            stack.pop()
-
-
-@dataclass(frozen=True)
-class PlannedFile:
-    """One manifest file and the decision the coordinator made about it."""
-
-    source: source_manifest.SourceFile
-    decision: str
-    reason: str
-
-
-@dataclass(frozen=True)
-class CoordinatorPlan:
-    """Mode, target baseline and per-file decisions for one run."""
-
-    mode: str
-    target_baseline_release: str | None
-    actions: tuple[PlannedFile, ...]
-
-    @property
-    def applications(self) -> tuple[PlannedFile, ...]:
-        return tuple(action for action in self.actions if action.decision == DECISION_APPLY)
-
-
-def plan_manifest(
-    manifest: source_manifest.SourceManifest,
-    journal_connection: sqlite3.Connection | None,
-) -> CoordinatorPlan:
-    """Decide the fate of every manifest file against the journal state.
-
-    ``journal_connection`` may be ``None`` (fresh store): no file is
-    considered applied yet. A new baseline release switches the run to a
-    fresh rebuild; everything from older releases is superseded.
-    """
-    baselines = [f for f in manifest.files if f.kind == source_manifest.BASELINE]
-    applied_baseline = ingest_journal.applied_baseline_release(journal_connection)
-    if baselines and (applied_baseline is None or baselines[-1].release > applied_baseline):
-        mode = "fresh"
-        target_release: str | None = baselines[-1].release
+    if stream is None:
+        with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as opened:
+            yield from _iter_pubmed_events(opened, stack)
     else:
-        mode, target_release = "incremental", applied_baseline
-
-    actions: list[PlannedFile] = []
-    expected: dict[tuple[str, str], int] = {}
-    seen_digests: set[str] = set()
-    for source in manifest.files:
-        decision, reason = _decide(
-            source, journal_connection, mode, target_release, expected, seen_digests,
-            manifest.update_starts,
-        )
-        actions.append(PlannedFile(source=source, decision=decision, reason=reason))
-    return CoordinatorPlan(
-        mode=mode, target_baseline_release=target_release, actions=tuple(actions)
-    )
+        yield from _iter_pubmed_events(stream, stack)
 
 
-def _decide(
-    source: source_manifest.SourceFile,
-    journal_connection: sqlite3.Connection | None,
-    mode: str,
-    target_release: str | None,
-    expected: dict[tuple[str, str], int],
-    seen_digests: set[str],
-    update_starts: dict[str, int] | None = None,
-) -> tuple[str, str]:
-    if source.sha256 in seen_digests:
-        return DECISION_SKIP_DUPLICATE, "identical content already presented in this manifest"
-    seen_digests.add(source.sha256)
-    applied = ingest_journal.find_applied_sha(journal_connection, source.sha256)
-    if applied is not None:
-        return (
-            DECISION_SKIP_DUPLICATE,
-            f"content already applied as {applied['filename']} (sha256 match)",
-        )
-    if source.kind == source_manifest.BASELINE:
-        if mode == "fresh" and target_release is not None and source.release < target_release:
-            return DECISION_SUPERSEDED, f"superseded by baseline release {target_release}"
-    elif target_release is None:
-        return DECISION_REJECT_GAP, "no baseline release applied yet"
-    elif source.release < target_release:
-        return (
-            DECISION_SUPERSEDED,
-            f"release {source.release} superseded by baseline {target_release}",
-        )
-    elif source.release > target_release:
-        return DECISION_REJECT_GAP, f"baseline release {source.release} not applied yet"
-
-    key = (source.kind, source.release)
-    if key not in expected:
-        last = ingest_journal.last_applied_sequence(journal_connection, *key)
-        if last is None:
-            expected[key] = source_manifest.first_sequence(
-                source.kind, source.release, source.naming, update_starts
-            )
-        else:
-            expected[key] = last + 1
-    expected_sequence = expected[key]
-    if source.sequence < expected_sequence:
-        return (
-            DECISION_REJECT_STALE,
-            f"sequence {source.sequence} is older than applied {expected_sequence - 1}",
-        )
-    if source.sequence > expected_sequence:
-        return (
-            DECISION_REJECT_GAP,
-            f"missing {source.kind} release {source.release} sequence {expected_sequence}",
-        )
-    expected[key] = expected_sequence + 1
-    return DECISION_APPLY, "queued for ordered application"
-
-
-def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> None:
-    """Upsert one document; kept byte-identical to spark.ingest semantics."""
-    title, abstract = str(record["title"]), str(record["abstract"])
-    mesh = list(record["mesh"])
-    payload = json.dumps(
-        [record["pmid"], title, abstract, record["doi"], record["pmcid"], mesh],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
-    digest = hashlib.sha256(payload).hexdigest()
-    connection.execute(
-        """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(pmid) DO UPDATE SET
-        title=excluded.title, abstract=excluded.abstract, doi=excluded.doi,
-        pmcid=excluded.pmcid, mesh_json=excluded.mesh_json,
-        content_sha256=excluded.content_sha256""",
-        (
-            record["pmid"],
-            title,
-            abstract,
-            record["doi"],
-            record["pmcid"],
-            json.dumps(mesh, ensure_ascii=False),
-            digest,
-        ),
-    )
-    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),))
-    connection.execute(
-        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
-        (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
-    )
+def _iter_pubmed_events(
+    stream: Any, stack: list[ET.Element]
+) -> Iterator[tuple[str, Any]]:
+    article_position = 0
+    for event, element in ET.iterparse(stream, events=("start", "end")):
+        if event == "start":
+            stack.append(element)
+            continue
+        if element.tag == "PubmedArticle":
+            article_position += 1
+            rejection = rejection_of(element)
+            record = None if rejection else _record(element)
+            if len(stack) > 1:
+                stack[-2].remove(element)
+            element.clear()
+            stack.pop()
+            if record is not None:
+                record["_source_position"] = article_position
+                yield "upsert", record
+            else:
+                assert rejection is not None
+                yield "reject", {**rejection, "position": article_position}
+            continue
+        if element.tag == "DeleteCitation":
+            pmids = [
+                "".join(child.itertext()).strip()
+                for child in element
+                if child.tag == "PMID"
+            ]
+            if len(stack) > 1:
+                stack[-2].remove(element)
+            element.clear()
+            stack.pop()
+            for pmid in pmids:
+                if pmid:
+                    yield "delete", pmid
+            continue
+        stack.pop()
 
 
 def _verify_source_identity(source: source_manifest.SourceFile) -> None:
@@ -276,27 +171,7 @@ def _apply_source_file(
     source: source_manifest.SourceFile,
     allow_reinstate: bool = False,
 ) -> dict[str, int]:
-    """Apply one file inside a single transaction; journal row commits with it.
-
-    Tombstone lifecycle mirrors ``spark.ingest.ingest_file``: deletions are
-    recorded in ``deletion_ledger`` (even for absent PMIDs, so provenance can
-    report them) and a later upsert of a tombstoned PMID is rejected unless
-    ``allow_reinstate`` is set — deletion wins over a same-file re-add because
-    deletes are applied after upserts. The verified manifest fingerprint is
-    re-checked against the bytes on disk before anything is written.
-    """
-    _verify_source_identity(source)
-    # TOCTOU guard (G-066): the journaled digest must name the exact bytes the
-    # parser reads. _verify_source_identity re-hashes inside the run lock; this
-    # second check immediately before parsing also catches a file swapped
-    # *during* that verification window, and the mismatch quarantines the file.
-    observed = sha256_file(Path(source.path))
-    if observed != source.sha256:
-        raise ValueError(
-            f"digest drift in {source.filename}: bytes changed between identity "
-            f"verification and parsing (manifest sha256 {source.sha256}, "
-            f"observed {observed})"
-        )
+    """Apply one file transactionally, binding its journal identity to parsed bytes."""
     started_at = ingest_journal.utcnow_iso()
     counters = {
         "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
@@ -304,64 +179,94 @@ def _apply_source_file(
     }
     deletes: list[str] = []
     usable_events = 0
-    with connection:  # crash here rolls the whole file back, journal row included
-        for event, payload in iter_pubmed_events(source.path):
-            if event == "upsert":
-                record = payload
-                source_position = int(record["_source_position"])
-                if not str(record["title"]) and not str(record["abstract"]):
-                    counters["skipped_empty"] += 1
+    path = Path(source.path)
+    with connection:
+        raw = path.open("rb")
+        capped = None
+        try:
+            before_fd = os.fstat(raw.fileno())
+            before_path = path.stat()
+            if _stat_identity(before_fd) != _stat_identity(before_path):
+                raise ValueError(f"source path changed while opening {source.filename}")
+            hashing = _HashingReader(raw)
+            decoded = gzip.GzipFile(fileobj=hashing, mode="rb") if path.suffix.lower() == ".gz" else hashing
+            capped = _CappedStream(decoded, DEFAULT_MAX_DECOMPRESSED_BYTES)
+            for event, payload in iter_pubmed_events(path, stream=capped):
+                if event == "upsert":
+                    record = payload
+                    position = int(record["_source_position"])
+                    if not str(record["title"]) and not str(record["abstract"]):
+                        counters["skipped_empty"] += 1
+                        counters["rejected"] += 1
+                        record_rejection(
+                            connection, source.filename, position,
+                            str(record["pmid"]), "empty title and abstract",
+                        )
+                        continue
+                    usable_events += 1
+                    if not allow_reinstate and connection.execute(
+                        "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                    ).fetchone() is not None:
+                        raise ValueError(
+                            f"PMID {record['pmid']} is tombstoned; reinstatement "
+                            "requires explicit permission from a verified newer source"
+                        )
+                    exists = connection.execute(
+                        "SELECT 1 FROM docs WHERE pmid=?", (record["pmid"],)
+                    ).fetchone() is not None
+                    _upsert_record(connection, record)
+                    connection.execute(
+                        "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                    )
+                    content_sha256 = connection.execute(
+                        "SELECT content_sha256 FROM docs WHERE pmid=?", (record["pmid"],)
+                    ).fetchone()[0]
+                    record_source_event(
+                        connection,
+                        pmid=str(record["pmid"]), action="upsert",
+                        content_sha256=str(content_sha256), source_file=source.filename,
+                        source_kind=source.kind, source_release=source.release,
+                        source_sequence=source.sequence, source_sha256=source.sha256,
+                        source_size_bytes=source.size_bytes, recorded_at_utc=started_at,
+                    )
+                    counters["upserted"] += 1
+                    counters["revised" if exists else "new"] += 1
+                elif event == "reject":
                     counters["rejected"] += 1
+                    if str(payload["reason"]) == INVALID_PMID_REASON:
+                        counters["rejected_invalid"] += 1
                     record_rejection(
-                        connection, source.filename, source_position,
-                        str(record["pmid"]), "empty title and abstract",
+                        connection, source.filename, int(payload["position"]),
+                        str(payload["pmid"]), str(payload["reason"]),
                     )
-                    continue
-                usable_events += 1
-                if not allow_reinstate and connection.execute(
-                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
-                ).fetchone() is not None:
-                    raise ValueError(
-                        f"PMID {record['pmid']} is tombstoned; reinstatement "
-                        "requires explicit permission from a verified newer source"
-                    )
-                exists = connection.execute(
-                    "SELECT 1 FROM docs WHERE pmid=?", (record["pmid"],)
-                ).fetchone() is not None
-                _upsert_record(connection, record)
-                connection.execute(
-                    "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                else:
+                    usable_events += 1
+                    deletes.append(str(payload))
+
+            # XML parsers may stop at the root close tag. Drain to EOF so the
+            # gzip trailer/CRC and every remaining raw byte are verified.
+            while capped.read(1024 * 1024):
+                pass
+            after_fd = os.fstat(raw.fileno())
+            after_path = path.stat()
+            if (
+                _stat_identity(before_fd) != _stat_identity(after_fd)
+                or _stat_identity(after_fd) != _stat_identity(after_path)
+            ):
+                raise ValueError(f"source identity changed during parsing: {source.filename}")
+            observed = hashing.hexdigest()
+            if hashing.bytes_read != source.size_bytes or observed != source.sha256:
+                raise ValueError(
+                    f"source identity drift in {source.filename}: parsed raw bytes "
+                    f"({hashing.bytes_read}B, sha256 {observed}) do not match manifest "
+                    f"({source.size_bytes}B, sha256 {source.sha256})"
                 )
-                content_sha256 = connection.execute(
-                    "SELECT content_sha256 FROM docs WHERE pmid=?", (record["pmid"],)
-                ).fetchone()[0]
-                record_source_event(
-                    connection,
-                    pmid=str(record["pmid"]),
-                    action="upsert",
-                    content_sha256=str(content_sha256),
-                    source_file=source.filename,
-                    source_kind=source.kind,
-                    source_release=source.release,
-                    source_sequence=source.sequence,
-                    source_sha256=source.sha256,
-                    source_size_bytes=source.size_bytes,
-                    recorded_at_utc=started_at,
-                )
-                counters["upserted"] += 1
-                counters["revised" if exists else "new"] += 1
-            elif event == "reject":
-                counters["rejected"] += 1
-                if str(payload["reason"]) == INVALID_PMID_REASON:
-                    counters["rejected_invalid"] += 1
-                record_rejection(
-                    connection, source.filename, int(payload["position"]),
-                    str(payload["pmid"]), str(payload["reason"]),
-                )
-            else:
-                usable_events += 1
-                deletes.append(str(payload))
-        for pmid in deletes:  # deletes win within a file, applied after upserts
+        finally:
+            if capped is not None:
+                capped.close()
+            raw.close()
+
+        for pmid in deletes:
             prior = connection.execute(
                 "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
             ).fetchone()
@@ -375,16 +280,11 @@ def _apply_source_file(
                 (pmid, source.filename, started_at),
             )
             record_source_event(
-                connection,
-                pmid=pmid,
-                action="delete",
+                connection, pmid=pmid, action="delete",
                 content_sha256=str(prior[0]) if prior else "",
-                source_file=source.filename,
-                source_kind=source.kind,
-                source_release=source.release,
-                source_sequence=source.sequence,
-                source_sha256=source.sha256,
-                source_size_bytes=source.size_bytes,
+                source_file=source.filename, source_kind=source.kind,
+                source_release=source.release, source_sequence=source.sequence,
+                source_sha256=source.sha256, source_size_bytes=source.size_bytes,
                 recorded_at_utc=started_at,
             )
             counters["deleted"] += 1 if removed.rowcount else 0
