@@ -6,6 +6,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+from spark.notices import editorial_status
+
 MAX_QUOTE_LENGTH = 10_000
 EVIDENCE_FIELDS = ("abstract", "title", "any")
 
@@ -158,6 +160,7 @@ def verify_evidence(
             raise ValueError(
                 f"index database is missing required tables (not a SPARK index): {database}"
             )
+        editorial = editorial_status(connection, pmid)
         row = connection.execute(
             """SELECT pmid,title,abstract,doi,pmcid,mesh_json,content_sha256
             FROM docs WHERE pmid=?""",
@@ -182,6 +185,7 @@ def verify_evidence(
                 "match_field": None,
                 "record_integrity_valid": False,
                 "is_deleted": is_deleted,
+                "editorial": editorial,
             }
         stored_pmid, title, abstract, doi, pmcid, mesh_json, stored_digest = row
         candidates: list[tuple[str, str]] = []
@@ -229,6 +233,7 @@ def verify_evidence(
             "stored_content_sha256": stored_digest,
             "computed_content_sha256": computed_digest,
             "is_deleted": is_deleted,
+            "editorial": editorial,
         }
     finally:
         connection.close()

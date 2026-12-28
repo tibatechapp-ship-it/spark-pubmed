@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from spark import ingest_journal, integrity, source_manifest
+from spark import ingest_journal, integrity, notices, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     INVALID_PMID_REASON,
@@ -105,6 +105,8 @@ def _iter_pubmed_events(
                 if not rejection:
                     record = _record(element)
                     meta = _extract_article_meta(element) if record is not None else None
+                    if meta is not None:
+                        meta["notices"] = notices.extract_notices(element)
                 else:
                     record = None
             else:
@@ -449,6 +451,7 @@ def _apply_source_file(
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
             connection.execute("DELETE FROM docs_meta WHERE pmid=?", (pmid,))
+            notices.forget(connection, pmid)
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
