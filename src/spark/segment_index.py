@@ -109,9 +109,11 @@ _DTYPES = {"u1": ("|u1", "B", 1), "u2": ("<u2", "H", 2),
 def _npy_preamble(dtype: str, length: int) -> bytes:
     descr = _DTYPES[dtype][0]
     header = "{'descr': '%s', 'fortran_order': False, 'shape': (%d,), }" % (descr, length)
-    pad = (64 - (len(_NPY_MAGIC) + 2 + len(header) + 1) % 64) % 64
+    base = len(_NPY_MAGIC) + 2 + 2 + len(header) + 1
+    pad = (64 - base % 64) % 64
     header = header + " " * pad + "\n"
-    return _NPY_MAGIC + struct.pack("<H", len(header)) + header.encode("latin1")
+    return (_NPY_MAGIC + b"\x01\x00" + struct.pack("<H", len(header))
+            + header.encode("latin1"))
 
 
 def _hash_file(path: Path) -> str:
@@ -167,7 +169,7 @@ def write_npy_streamed(path: Path, dtype: str, length: int,
 def read_npy_header(path: Path) -> tuple[str, int, int]:
     """Parse and strictly validate a v1.0 NPY header; return (descr, n, offset)."""
     with open(path, "rb") as handle:
-        if handle.read(8) != _NPY_MAGIC:
+        if handle.read(6) != _NPY_MAGIC:
             raise CorruptIndexError(f"{path.name}: bad NPY magic")
         version = handle.read(2)
         if version != b"\x01\x00":
