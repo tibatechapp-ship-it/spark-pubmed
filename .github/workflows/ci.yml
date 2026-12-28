@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: ["main", "chore/**", "feat/**", "fix/**", "research/**"]
+    branches: ["main", "chore/**", "feat/**", "fix/**", "harden/**", "research/**"]
+  workflow_dispatch:
   pull_request:
-    branches: ["main", "chore/**", "feat/**", "fix/**", "audit/**", "research/**"]
+    branches: ["main", "chore/**", "feat/**", "fix/**", "harden/**", "audit/**", "research/**"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
@@ -109,3 +110,26 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  coverage:
+    # Advisory signal until a coverage baseline is agreed; never blocks merges.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install coverage tooling
+        run: python -m pip install --upgrade pip coverage
+      - name: Install package
+        run: python -m pip install --no-deps -e .
+      - name: Measure test coverage
+        env:
+          PYTHONPATH: src
+        run: python -m coverage run --source=src/spark -m unittest discover -s tests
+      - name: Report coverage
+        run: python -m coverage report -m
