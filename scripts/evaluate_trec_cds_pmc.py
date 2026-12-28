@@ -81,7 +81,16 @@ def load_qrels(path: Path) -> dict[str, dict[str, int]]:
             label = int(relevance)
         except ValueError as exc:
             raise TrecPmcEvalError(f"invalid relevance at line {line_number}") from exc
-        qrels.setdefault(topic_id, {})[pmcid] = label
+        if label not in (0, 1, 2):
+            raise TrecPmcEvalError(
+                f"unsupported relevance label at line {line_number}: {label}"
+            )
+        topic_judgments = qrels.setdefault(topic_id, {})
+        if pmcid in topic_judgments:
+            raise TrecPmcEvalError(
+                f"duplicate qrels judgment at line {line_number}: {topic_id}/{pmcid}"
+            )
+        topic_judgments[pmcid] = label
     if not qrels:
         raise TrecPmcEvalError("qrels file is empty")
     return qrels
