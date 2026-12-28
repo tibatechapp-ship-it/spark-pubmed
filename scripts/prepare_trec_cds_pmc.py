@@ -360,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
             args.output, download=args.download, verify_only=args.verify_only
         )
     except (CollectionError, OSError, urllib.error.URLError) as exc:
-        parser.exit(2, f"error: {exc}\\n")
+        parser.exit(2, f"error: {exc}\n")
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 
