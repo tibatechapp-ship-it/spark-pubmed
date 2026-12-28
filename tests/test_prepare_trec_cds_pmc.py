@@ -4,16 +4,42 @@ import io
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 
 from scripts.prepare_trec_cds_pmc import (
     CollectionError,
     _pmcid_from_nxml,
+    download_resumable,
     verify_bundle,
 )
 
 
 class TestTrecCdsPmcPreparation(unittest.TestCase):
+    def test_resume_rejects_partial_content_range_before_appending(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "bundle.tar.gz"
+            partial = destination.with_name(destination.name + ".part")
+            partial.write_bytes(b"abc")
+            response = MagicMock()
+            response.status = 206
+            response.headers = {"Content-Range": "bytes 3-4/6"}
+            metadata = {
+                "content_length": 6,
+                "etag": '"stable"',
+                "last_modified": "",
+                "accept_ranges": True,
+                "url": "https://example.invalid/bundle.tar.gz",
+            }
+            with (
+                patch("scripts.prepare_trec_cds_pmc._remote_metadata", return_value=metadata),
+                patch("scripts.prepare_trec_cds_pmc._request", return_value=response),
+                self.assertRaisesRegex(CollectionError, "incomplete or inconsistent Content-Range"),
+            ):
+                download_resumable(metadata["url"], destination)
+            self.assertEqual(partial.read_bytes(), b"abc")
+            response.close.assert_called_once()
+
     def test_extracts_numeric_pmcid_from_nxml(self):
         payload = (
             b'<article><front><article-meta>'
