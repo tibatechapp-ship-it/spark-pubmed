@@ -309,20 +309,47 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
     return manifest
 
 
+def preflight(output: Path) -> dict[str, Any]:
+    output.mkdir(parents=True, exist_ok=True)
+    free_bytes = shutil.disk_usage(output).free
+    bundles = [_remote_metadata(BUNDLE_BASE + name) for name in BUNDLES]
+    total_bytes = sum(item["content_length"] for item in bundles)
+    return {
+        "collection": "TREC CDS 2015 PMC text snapshot",
+        "snapshot_date": "2014-01-21",
+        "expected_unique_pmcids": EXPECTED_UNIQUE_PMCIDS,
+        "bundle_count": len(bundles),
+        "compressed_bytes_total": total_bytes,
+        "compressed_gib_total": round(total_bytes / (1024 ** 3), 2),
+        "free_bytes": free_bytes,
+        "free_gib": round(free_bytes / (1024 ** 3), 2),
+        "enough_for_download_only": free_bytes >= total_bytes,
+        "bundles": bundles,
+        "warning": (
+            "This checks space for archive downloads only; it does not certify "
+            "space for extraction, indexing, snapshots, or evaluation artifacts."
+        ),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("data/trec-cds-2015-pmc"))
+    parser.add_argument("--preflight", action="store_true", help="check remote sizes and local free space only")
     parser.add_argument("--download", action="store_true", help="download the four official text bundles")
     parser.add_argument("--verify-only", action="store_true", help="verify already downloaded bundles")
     args = parser.parse_args(argv)
-    if args.download and args.verify_only:
-        parser.error("--download and --verify-only are mutually exclusive")
+    if sum((args.preflight, args.download, args.verify_only)) > 1:
+        parser.error("--preflight, --download, and --verify-only are mutually exclusive")
     try:
-        result = prepare(args.output, download=args.download, verify_only=args.verify_only)
+        result = preflight(args.output) if args.preflight else prepare(
+            args.output, download=args.download, verify_only=args.verify_only
+        )
     except (CollectionError, OSError, urllib.error.URLError) as exc:
-        parser.exit(2, f"error: {exc}\n")
+        parser.exit(2, f"error: {exc}\\n")
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
+
 
 
 if __name__ == "__main__":
