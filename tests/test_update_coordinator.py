@@ -692,5 +692,17 @@ class TestG066SourceBinding(CoordinatorTestBase):
         self.assertTrue(self.store.quarantine_dir.exists())
 
 
+    def test_non_pubmed_xml_root_is_rejected_without_promotion(self) -> None:
+        baseline = self._source(
+            "pubmed25n0001.xml.gz",
+            b"<NotPubmed><PubmedArticle/></NotPubmed>",
+        )
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [baseline])
+        self.assertIn("expected PubmedArticleSet root", str(context.exception))
+        self.assertIsNone(self.store.active_generation())
+        self.assertFalse(self.store.staging_dir.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
