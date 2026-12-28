@@ -1,0 +1,196 @@
+"""Run a PMCID-native TREC CDS 2015 BM25 evaluation over the official PMC snapshot."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import platform
+import re
+import sqlite3
+import sys
+import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from spark import eval_harness
+from spark.retrieval import build_fts_query, build_fts_query_relaxed
+
+NIST = "https://trec.nist.gov/data/clinical/"
+TOPICS_URL = NIST + "topics-2015-A.xml"
+QRELS_URL = NIST + "qrels-treceval-2015.txt"
+EXPECTED_TOPICS = 30
+EXPECTED_DOCS = 733_138
+RUN_NAME = "sparkpmc"
+TOKEN_RE = re.compile(r"\S+")
+
+
+class TrecPmcEvalError(RuntimeError):
+    """Raised when the evaluation inputs or indexed corpus are incomplete."""
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_topics(path: Path) -> list[dict[str, str]]:
+    root = ET.parse(path).getroot()
+    topics: list[dict[str, str]] = []
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1] != "topic":
+            continue
+        number = (node.attrib.get("number") or "").strip()
+        summary = ""
+        for child in node:
+            if child.tag.rsplit("}", 1)[-1] == "summary":
+                summary = " ".join("".join(child.itertext()).split())
+                break
+        if number:
+            topics.append({"number": number, "summary": summary})
+    if len(topics) != EXPECTED_TOPICS:
+        raise TrecPmcEvalError(
+            f"expected {EXPECTED_TOPICS} official topics, found {len(topics)}"
+        )
+    if any(not topic["summary"] for topic in topics):
+        raise TrecPmcEvalError("official topic set contains an empty summary")
+    if len({topic["number"] for topic in topics}) != len(topics):
+        raise TrecPmcEvalError("official topic numbers are not unique")
+    return topics
+
+
+def load_qrels(path: Path) -> dict[str, dict[str, int]]:
+    qrels: dict[str, dict[str, int]] = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        fields = line.split()
+        if not fields:
+            continue
+        if len(fields) != 4:
+            raise TrecPmcEvalError(f"invalid qrels row at line {line_number}")
+        topic_id, _iteration, pmcid, relevance = fields
+        if not pmcid.isdigit():
+            raise TrecPmcEvalError(
+                f"qrels document ID must be numeric PMCID at line {line_number}: {pmcid}"
+            )
+        try:
+            label = int(relevance)
+        except ValueError as exc:
+            raise TrecPmcEvalError(f"invalid relevance at line {line_number}") from exc
+        qrels.setdefault(topic_id, {})[pmcid] = label
+    if not qrels:
+        raise TrecPmcEvalError("qrels file is empty")
+    return qrels
+
+
+def run_evaluation(
+    database: Path,
+    topics_path: Path,
+    qrels_path: Path,
+    output_dir: Path,
+    *,
+    limit: int = 1000,
+    mode: str = "or",
+) -> dict[str, Any]:
+    if not 1 <= limit <= 1000:
+        raise ValueError("limit must be between 1 and 1000")
+    topics = load_topics(topics_path)
+    qrels = load_qrels(qrels_path)
+    topic_ids = {topic["number"] for topic in topics}
+    if topic_ids != set(qrels):
+        raise TrecPmcEvalError(
+            f"topic/qrels mismatch: topics_without_qrels={sorted(topic_ids - set(qrels))}, "
+            f"qrels_without_topics={sorted(set(qrels) - topic_ids)}"
+        )
+    query_builder = build_fts_query_relaxed if mode == "or" else build_fts_query
+    rankings: dict[str, list[str]] = {}
+    run_lines: list[str] = []
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        docs = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
+        fts = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
+        if docs != EXPECTED_DOCS or fts != docs:
+            raise TrecPmcEvalError(
+                f"full-corpus gate failed: pmc_docs={docs}, pmc_fts={fts}, "
+                f"expected={EXPECTED_DOCS}"
+            )
+        for topic in topics:
+            query = topic["summary"]
+            if len(TOKEN_RE.findall(query)) > 64:
+                raise TrecPmcEvalError(
+                    f"topic {topic['number']} exceeds SPARK's 64-token query limit"
+                )
+            expression = query_builder(query)
+            rows = connection.execute(
+                """SELECT pmcid, bm25(pmc_fts) AS score
+                   FROM pmc_fts
+                   WHERE pmc_fts MATCH ?
+                   ORDER BY score ASC, pmcid ASC
+                   LIMIT ?""",
+                (expression, limit),
+            ).fetchall()
+            ids = [str(row[0]) for row in rows]
+            rankings[topic["number"]] = ids
+            for rank, (pmcid, score) in enumerate(rows, 1):
+                run_lines.append(
+                    f"{topic['number']} Q0 {pmcid} {rank} {-float(score):.12g} {RUN_NAME}"
+                )
+
+    metrics = eval_harness.evaluate_trec_run(rankings, qrels)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    run_path = output_dir / f"run-{mode}.trec"
+    run_path.write_text("\n".join(run_lines) + "\n", encoding="utf-8")
+    report = {
+        "evaluation": "TREC CDS 2015 Task A, official PMC 2014-01-21 snapshot",
+        "corpus_documents": EXPECTED_DOCS,
+        "document_key": "numeric PMCID; no PMCID-to-PMID remapping",
+        "query_field": "summary",
+        "query_mode": mode,
+        "ranking_depth": limit,
+        "run_name": RUN_NAME,
+        "topics": len(topics),
+        "qrels_topics": len(qrels),
+        "judgments": sum(len(items) for items in qrels.values()),
+        "metrics": metrics,
+        "runfile": run_path.name,
+        "inputs": {
+            "topics": {"path": str(topics_path), "sha256": _sha256(topics_path)},
+            "qrels": {"path": str(qrels_path), "sha256": _sha256(qrels_path)},
+            "database": {"path": str(database), "sha256": _sha256(database)},
+        },
+        "runtime": {
+            "python": sys.version,
+            "platform": platform.platform(),
+            "generated_at_utc": datetime.now(UTC).isoformat(),
+        },
+    }
+    metrics_path = output_dir / f"metrics-{mode}.json"
+    temporary = metrics_path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(metrics_path)
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, required=True)
+    parser.add_argument("--topics", type=Path, required=True)
+    parser.add_argument("--qrels", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--limit", type=int, default=1000)
+    parser.add_argument("--mode", choices=("and", "or"), default="or")
+    args = parser.parse_args(argv)
+    try:
+        result = run_evaluation(
+            args.db, args.topics, args.qrels, args.output_dir,
+            limit=args.limit, mode=args.mode,
+        )
+    except (TrecPmcEvalError, OSError, sqlite3.Error, ValueError) as exc:
+        parser.exit(2, f"error: {exc}\n")
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
