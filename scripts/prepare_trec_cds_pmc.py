@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import tarfile
 import time
 import urllib.error
@@ -41,9 +42,7 @@ def _request(url: str, *, method: str = "GET", headers: dict[str, str] | None = 
     )
 
 
-def load_official_pmcids(url: str = COLLECTION_URL) -> set[str]:
-    with _request(url) as response:
-        payload = response.read(64 * 1024 * 1024 + 1)
+def _parse_official_pmcids(payload: bytes) -> set[str]:
     if len(payload) > 64 * 1024 * 1024:
         raise CollectionError("official PMCID list exceeded 64 MiB safety limit")
     identifiers: set[str] = set()
@@ -57,6 +56,12 @@ def load_official_pmcids(url: str = COLLECTION_URL) -> set[str]:
     if not identifiers:
         raise CollectionError("official PMCID list was empty")
     return identifiers
+
+
+def load_official_pmcids(url: str = COLLECTION_URL) -> set[str]:
+    with _request(url) as response:
+        payload = response.read(64 * 1024 * 1024 + 1)
+    return _parse_official_pmcids(payload)
 
 
 def _remote_metadata(url: str) -> dict[str, Any]:
@@ -89,7 +94,12 @@ def download_resumable(url: str, destination: Path) -> dict[str, Any]:
 
     offset = part.stat().st_size if part.exists() else 0
     headers: dict[str, str] = {}
-    if offset and metadata["accept_ranges"] and offset < expected:
+    if (
+        offset
+        and metadata["accept_ranges"]
+        and (metadata["etag"] or metadata["last_modified"])
+        and offset < expected
+    ):
         headers["Range"] = f"bytes={offset}-"
         if metadata["etag"]:
             headers["If-Range"] = metadata["etag"]
@@ -209,6 +219,10 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
     except (tarfile.TarError, OSError) as exc:
         raise CollectionError(f"invalid or unreadable tar.gz bundle {path}: {exc}") from exc
 
+    if duplicate_ids:
+        raise CollectionError(
+            f"duplicate PMCIDs inside {path.name}: {len(duplicate_ids)}"
+        )
     return ({
         "file": path.name,
         "archive_bytes": path.stat().st_size,
@@ -229,7 +243,9 @@ def _sha256_file(path: Path) -> str:
 
 def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[str, Any]:
     output.mkdir(parents=True, exist_ok=True)
-    official_ids = load_official_pmcids()
+    with _request(COLLECTION_URL) as response:
+        list_bytes = response.read(64 * 1024 * 1024 + 1)
+    official_ids = _parse_official_pmcids(list_bytes)
     if len(official_ids) != EXPECTED_UNIQUE_PMCIDS:
         raise CollectionError(
             f"official PMCID list changed: expected {EXPECTED_UNIQUE_PMCIDS}, "
@@ -248,10 +264,6 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
         "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
     }
     # Retain the exact organizer list used for this verification.
-    with _request(COLLECTION_URL) as response:
-        list_bytes = response.read(64 * 1024 * 1024 + 1)
-    if len(list_bytes) > 64 * 1024 * 1024:
-        raise CollectionError("official PMCID list exceeded 64 MiB safety limit")
     list_path = output / "pmcid.list.txt"
     list_path.write_bytes(list_bytes)
     manifest["official_pmcid_list_sha256"] = hashlib.sha256(list_bytes).hexdigest()
