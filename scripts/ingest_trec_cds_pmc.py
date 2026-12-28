@@ -198,7 +198,9 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _load_official_pmcid_inventory(archives_dir: Path, expected_sha256: str) -> set[str]:
+def _load_official_pmcid_inventory(
+    archives_dir: Path, expected_sha256: str, *, expected_count: int = 733_138
+) -> set[str]:
     """Validate and load the exact organizer inventory used during acquisition."""
     inventory_path = archives_dir / "pmcid.list.txt"
     if not inventory_path.is_file():
@@ -225,9 +227,9 @@ def _load_official_pmcid_inventory(archives_dir: Path, expected_sha256: str) -> 
         if value in identifiers:
             raise PmcIngestError(f"duplicate official PMCID in inventory: {value}")
         identifiers.add(value)
-    if len(identifiers) != 733_138:
+    if len(identifiers) != expected_count:
         raise PmcIngestError(
-            f"official PMCID inventory count mismatch: {len(identifiers)} != 733138"
+            f"official PMCID inventory count mismatch: {len(identifiers)} != {expected_count}"
         )
     return identifiers
 
