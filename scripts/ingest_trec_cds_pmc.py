@@ -249,6 +249,12 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
             raise PmcIngestError(
                 f"corpus count gate failed: docs={total}, fts={fts_total}, expected=733138"
             )
+        connection.execute(
+            "INSERT INTO pmc_fts(pmc_fts, rank) VALUES ('integrity-check', 1)"
+        )
+        quick_check = connection.execute("PRAGMA quick_check").fetchone()[0]
+        if quick_check != "ok":
+            raise PmcIngestError(f"SQLite quick_check failed: {quick_check}")
     return {
         "database": str(database),
         "documents": total,
