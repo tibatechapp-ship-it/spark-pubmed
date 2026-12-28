@@ -37,6 +37,22 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _logical_corpus_sha256(connection: sqlite3.Connection) -> str:
+    """Hash indexed document content independent of SQLite WAL/page layout."""
+    digest = hashlib.sha256()
+    cursor = connection.execute(
+        """SELECT pmcid, title, abstract, body, doc_sha256, source_bundle
+           FROM pmc_docs ORDER BY pmcid"""
+    )
+    while rows := cursor.fetchmany(1000):
+        for row in rows:
+            for value in row:
+                payload = str(value).encode("utf-8")
+                digest.update(len(payload).to_bytes(8, "big"))
+                digest.update(payload)
+    return digest.hexdigest()
+
+
 def load_topics(path: Path) -> list[dict[str, str]]:
     root = ET.parse(path).getroot()
     topics: list[dict[str, str]] = []
@@ -121,6 +137,7 @@ def run_evaluation(
     rankings: dict[str, list[str]] = {}
     run_lines: list[str] = []
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        connection.execute("BEGIN")
         docs = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
         fts = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
         corpus_meta = dict(connection.execute("SELECT key, value FROM pmc_corpus_meta"))
@@ -159,6 +176,8 @@ def run_evaluation(
                 run_lines.append(
                     f"{topic['number']} Q0 {pmcid} {rank} {-float(score):.12g} {RUN_NAME}"
                 )
+        logical_corpus_sha256 = _logical_corpus_sha256(connection)
+        connection.commit()
 
     metrics = eval_harness.evaluate_trec_run(rankings, qrels)
     crosscheck = eval_harness.crosscheck_with_ir_measures(rankings, qrels)
@@ -193,7 +212,11 @@ def run_evaluation(
         "inputs": {
             "topics": {"path": str(topics_path), "sha256": _sha256(topics_path)},
             "qrels": {"path": str(qrels_path), "sha256": _sha256(qrels_path)},
-            "database": {"path": str(database), "sha256": _sha256(database)},
+            "database": {
+                "path": str(database),
+                "logical_content_sha256": logical_corpus_sha256,
+                "hash_method": "ordered UTF-8 length-prefixed document fields; WAL-independent",
+            },
         },
         "runtime": {
             "python": sys.version,
@@ -218,7 +241,11 @@ def run_evaluation(
         "artifacts": {
             "topics": {"path": str(topics_path), "sha256": _sha256(topics_path)},
             "qrels": {"path": str(qrels_path), "sha256": _sha256(qrels_path)},
-            "database": {"path": str(database), "sha256": _sha256(database)},
+            "database": {
+                "path": str(database),
+                "logical_content_sha256": logical_corpus_sha256,
+                "hash_method": "ordered UTF-8 length-prefixed document fields; WAL-independent",
+            },
             "runfile": {"path": str(run_path), "sha256": _sha256(run_path)},
             "metrics": {"path": str(metrics_path), "sha256": _sha256(metrics_path)},
         },
