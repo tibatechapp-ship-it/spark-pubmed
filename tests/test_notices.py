@@ -82,9 +82,14 @@ class NoticeTests(unittest.TestCase):
         ingest_file(self._xml(article("1"), name="b.xml"), self.db)
         self.assertEqual(fetch_document(self.db, "1")["editorial"]["status"], "retracted")
 
-    def test_revising_notice_source_removes_obsolete_reverse_link(self) -> None:
-        ingest_file(self._xml(article("9", link("RetractionOf", "1"))), self.db)
-        ingest_file(self._xml(article("9"), name="b.xml"), self.db)
+    def test_deleting_notice_source_removes_obsolete_reverse_link(self) -> None:
+        ingest_file(self._xml(
+            article("1"), article("9", link("RetractionOf", "1")),
+        ), self.db)
+        deletion = self._xml(
+            "<DeleteCitation><PMID>9</PMID></DeleteCitation>", name="b.xml"
+        )
+        ingest_file(deletion, self.db)
         self.assertEqual(fetch_document(self.db, "1")["editorial"]["status"], "no_notice")
 
     def test_retraction_has_precedence_over_concern_and_correction(self) -> None:
