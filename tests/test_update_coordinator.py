@@ -663,6 +663,7 @@ class TestG066SourceBinding(CoordinatorTestBase):
             ["pubmed25n0001.xml.gz"],
         )
         self.assertFalse(self.store.staging_dir.exists())
+        self.assertTrue(self.store.quarantine_dir.exists())
 
     def test_truncated_xml_rolls_back_file_and_preserves_active_snapshot(self) -> None:
         baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
@@ -686,6 +687,7 @@ class TestG066SourceBinding(CoordinatorTestBase):
             ["pubmed25n0001.xml.gz"],
         )
         self.assertFalse(self.store.staging_dir.exists())
+        self.assertTrue(self.store.quarantine_dir.exists())
 
 
 if __name__ == "__main__":
