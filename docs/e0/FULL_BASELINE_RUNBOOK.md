@@ -29,13 +29,13 @@ extracted text, the eventual index, and temporary files. The downloader does
 not guess available disk capacity or start unless explicitly requested.
 
 ~~~sh
-python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc
+python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --preflight
 python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --download
 python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --verify-only
 ~~~
 
-The first command performs no bundle download. The second downloads the four
-official text archives, supports validated HTTP Range resumption, computes
+The first command performs a metadata-only preflight: it checks remote archive sizes and free space for the compressed downloads, but does not certify space for later indexing. The second downloads the four
+official text archives, supports HTTP Range resumption only when the origin supplies a stable ETag or Last-Modified validator, computes
 local SHA-256 digests, parses every NXML PMCID, and checks the combined PMCID
 set against the organizers' published inventory. The third repeats the local
 verification without downloading. The output manifest records archive sizes,
