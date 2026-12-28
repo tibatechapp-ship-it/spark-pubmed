@@ -60,7 +60,7 @@ def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
     while rows := cursor.fetchmany(1000):
         for (pmcid,) in rows:
             digest.update(str(pmcid).encode("ascii"))
-            digest.update(b"\\n")
+            digest.update(b"\n")
     return digest.hexdigest()
 
 
