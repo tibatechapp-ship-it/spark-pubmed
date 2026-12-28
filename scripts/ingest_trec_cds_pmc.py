@@ -263,8 +263,9 @@ def _load_official_pmcid_inventory(
 
 def _source_identity_sha256(manifest: dict[str, Any]) -> str:
     """Hash immutable corpus identity, excluding volatile transfer/verification fields."""
-    bundles = {item.get("file"): item for item in manifest.get("bundles", [])}
-    if set(bundles) != set(EXPECTED_BUNDLES):
+    bundle_entries = manifest.get("bundles", [])
+    bundles = {item.get("file"): item for item in bundle_entries}
+    if len(bundle_entries) != len(EXPECTED_BUNDLES) or set(bundles) != set(EXPECTED_BUNDLES):
         raise PmcIngestError("manifest does not contain exactly the four official bundles")
     stable_bundles = []
     for name in EXPECTED_BUNDLES:
@@ -302,8 +303,9 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         raise PmcIngestError("TREC PMC collection manifest is not verified")
     if manifest.get("official_document_count") != 733_138:
         raise PmcIngestError("unexpected official TREC CDS 2015 document count")
-    by_name = {item.get("file"): item for item in manifest.get("bundles", [])}
-    if set(by_name) != set(EXPECTED_BUNDLES):
+    bundle_entries = manifest.get("bundles", [])
+    by_name = {item.get("file"): item for item in bundle_entries}
+    if len(bundle_entries) != len(EXPECTED_BUNDLES) or set(by_name) != set(EXPECTED_BUNDLES):
         raise PmcIngestError("manifest does not contain exactly the four official bundles")
 
     if manifest.get("snapshot_date") != "2014-01-21":
