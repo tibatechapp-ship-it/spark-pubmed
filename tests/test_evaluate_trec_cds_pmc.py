@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import sqlite3
 import tarfile
 import tempfile
@@ -17,6 +19,7 @@ from scripts.evaluate_trec_cds_pmc import (
     run_evaluation,
 )
 from scripts.ingest_trec_cds_pmc import ingest_archive, initialize_database
+from tests.test_ingest_trec_cds_pmc import build_verified_collection
 
 
 class TestTrecPmcEvaluation(unittest.TestCase):
@@ -25,12 +28,12 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             connection.execute(
                 """CREATE TABLE pmc_docs (
                     pmcid TEXT, title TEXT, abstract TEXT, body TEXT,
-                    doc_sha256 TEXT, source_bundle TEXT
+                    doc_sha256 TEXT, embedded_pmcid TEXT, source_bundle TEXT
                 )"""
             )
             connection.execute(
-                "INSERT INTO pmc_docs VALUES (?, ?, ?, ?, ?, ?)",
-                ("12345", "Title", "Abstract", "Body", "doc-hash", "bundle-00"),
+                "INSERT INTO pmc_docs VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("12345", "Title", "Abstract", "Body", "doc-hash", "12345", "bundle-00"),
             )
             first = _logical_corpus_sha256(connection)
             self.assertEqual(first, _logical_corpus_sha256(connection))
@@ -48,6 +51,93 @@ class TestTrecPmcEvaluation(unittest.TestCase):
                 self.assertEqual(
                     load_topics(path), [{"number": "1", "summary": "clinical trial"}]
                 )
+
+    def test_topics_xml_with_entity_declarations_is_refused(self):
+        payload = (
+            b'<!DOCTYPE topics [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+            b"<topics><topic number=\"1\"><summary>&b;</summary></topic></topics>"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "topics.xml"
+            path.write_bytes(payload)
+            with (
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
+                self.assertRaisesRegex(TrecPmcEvalError, "invalid or unsafe official topics XML"),
+            ):
+                load_topics(path)
+
+    def test_rejects_non_ascii_topic_numbers_and_pmcids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            topics = root / "topics.xml"
+            topics.write_text(
+                '<topics><topic number="\u0661"><summary>clinical trial</summary></topic></topics>',
+                encoding="utf-8",
+            )
+            with (
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
+                self.assertRaisesRegex(TrecPmcEvalError, "invalid topic number"),
+            ):
+                load_topics(topics)
+            qrels = root / "qrels.txt"
+            qrels.write_text("1 0 \u0661 2\n", encoding="utf-8")
+            with self.assertRaisesRegex(TrecPmcEvalError, "numeric PMCID"):
+                load_qrels(qrels)
+
+    def test_and_or_arms_on_a_verified_collection_produce_frozen_artifacts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            imported = build_verified_collection(
+                root, texts={"12341": "Randomized treatment body evidence"}
+            )
+            database = root / "trec.sqlite3"
+            topics = root / "topics.xml"
+            topics.write_text(
+                "<topics><topic number=\"1\"><summary>treatment body</summary></topic></topics>",
+                encoding="utf-8",
+            )
+            qrels = root / "qrels.txt"
+            qrels.write_text("1 0 12341 2\n1 0 12342 0\n", encoding="utf-8")
+            rankings = {}
+            for mode in ("and", "or"):
+                with (
+                    patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
+                    patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 4),
+                    patch(
+                        "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
+                        return_value={"match": True, "measure": "ndcg@10"},
+                    ),
+                ):
+                    report = run_evaluation(
+                        database, topics, qrels, root / "out", limit=10, mode=mode
+                    )
+                freeze_path = root / "out" / f"freeze-{mode}.json"
+                freeze = json.loads(freeze_path.read_text())
+                out = root / "out"
+                lines = (out / f"run-{mode}.trec").read_text().splitlines()
+                rankings[mode] = [line.split()[2] for line in lines]
+                self.assertTrue(all(line.split()[5] == "sparkpmc" for line in lines))
+                ranks = [int(line.split()[3]) for line in lines]
+                self.assertEqual(ranks, list(range(1, len(lines) + 1)))
+                identity = imported["official_pmcid_set_sha256"]
+                self.assertEqual(report["official_pmcid_set_sha256"], identity)
+                self.assertEqual(freeze["official_pmcid_set_sha256"], identity)
+                identity_hash = imported["source_identity_sha256"]
+                self.assertEqual(freeze["source_identity_sha256"], identity_hash)
+                self.assertEqual(freeze["metrics"], report["metrics"])
+                runfile_hash = _sha256_of(out / f"run-{mode}.trec")
+                self.assertEqual(freeze["artifacts"]["runfile"]["sha256"], runfile_hash)
+                metrics_hash = _sha256_of(out / f"metrics-{mode}.json")
+                self.assertEqual(freeze["artifacts"]["metrics"]["sha256"], metrics_hash)
+                resources = report["resources"]
+                self.assertGreaterEqual(resources["search_seconds"], 0)
+                self.assertGreater(resources["peak_rss_bytes"], 0)
+                self.assertGreater(resources["storage"]["database_bytes"], 0)
+            # Strict AND returns only the document containing every term; OR also
+            # returns documents matching one term, ranked after the full match.
+            self.assertEqual(rankings["and"], ["12341"])
+            self.assertEqual(rankings["or"][0], "12341")
+            self.assertEqual(sorted(rankings["or"]), ["12340", "12341", "12342", "12343"])
 
     def test_qrels_keep_numeric_pmcid_document_keys(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -128,6 +218,14 @@ class TestTrecPmcEvaluation(unittest.TestCase):
                 self.assertRaisesRegex(TrecPmcEvalError, "document content changed"),
             ):
                 run_evaluation(database, topics, qrels, root / "out", limit=10, mode="or")
+
+
+def _sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def storage_wal(imported: dict) -> int:
+    return imported["storage"]["wal_bytes"]
 
 
 if __name__ == "__main__":

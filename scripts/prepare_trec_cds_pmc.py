@@ -13,20 +13,35 @@ import hashlib
 import json
 import re
 import shutil
+import sys
 import tarfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-
-from spark.xml_guard import guard
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-COLLECTION_URL = "https://trec-cds.org/pmcid.list.txt"
-BUNDLE_BASE = "https://ceb.nlm.nih.gov/~simpsonmatt/"
-BUNDLES = tuple(f"pmc-text-{index:02d}.tar.gz" for index in range(4))
-EXPECTED_UNIQUE_PMCIDS = 733_138
+from spark.xml_guard import guard
+
+# Sibling module holding the pinned collection identity shared by the three
+# TREC PMC tools; bootstrapped because the scripts run as plain files.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trec_cds_pmc_contract import (  # noqa: E402
+    BUNDLE_BASE,
+    BUNDLES,
+    COLLECTION_NAME,
+    COLLECTION_URL,
+    EXPECTED_ARTICLES,
+    EXPECTED_VALID_PMCIDS,
+    KNOWN_OFFICIAL_LIST_SHA256,
+    MANIFEST_SCHEMA,
+    SNAPSHOT_DATE,
+    TRUSTED_HOSTS,
+    is_numeric_pmcid,
+)
+
 USER_AGENT = "SPARK-TREC-CDS-corpus-preparer/1.0"
 MAX_NXML_BYTES = 128 * 1024 * 1024
 PMC_ID_RE = re.compile(r"^(?:PMC)?([0-9]+)$", re.IGNORECASE)
@@ -36,9 +51,36 @@ class CollectionError(RuntimeError):
     """Raised when the official snapshot cannot be acquired or verified."""
 
 
+class _TrustedRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects that leave HTTPS or the organizers' published hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urlsplit(newurl)
+        if (
+            target.scheme != "https"
+            or target.username is not None
+            or target.port not in (None, 443)
+            or (target.hostname or "").lower() not in TRUSTED_HOSTS
+        ):
+            raise CollectionError(f"refusing redirect to an untrusted origin: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_TrustedRedirect())
+
+
 def _request(url: str, *, method: str = "GET", headers: dict[str, str] | None = None):
+    target = urllib.parse.urlsplit(url)
+    host = (target.hostname or "").lower()
+    if (
+        target.scheme != "https"
+        or target.username is not None
+        or target.port not in (None, 443)
+        or host not in TRUSTED_HOSTS
+    ):
+        raise CollectionError(f"URL is outside the trusted official origins: {url}")
     request_headers = {"User-Agent": USER_AGENT, **(headers or {})}
-    return urllib.request.urlopen(
+    return _OPENER.open(
         urllib.request.Request(url, headers=request_headers, method=method),
         timeout=60,
     )
@@ -58,7 +100,7 @@ def _parse_official_pmcids(payload: bytes) -> set[str]:
             value = value[3:]
         if not value:
             continue
-        if not value.isdigit():
+        if not is_numeric_pmcid(value):
             raise CollectionError(f"invalid PMCID at official list line {line_number}: {raw!r}")
         if value in identifiers:
             raise CollectionError(f"duplicate PMCID in official list at line {line_number}: {value}")
@@ -81,6 +123,7 @@ def _remote_metadata(url: str) -> dict[str, Any]:
             raise CollectionError(f"origin did not provide Content-Length for {url}")
         return {
             "url": url,
+            "resolved_url": response.geturl(),
             "content_length": int(length),
             "etag": response.headers.get("ETag", ""),
             "last_modified": response.headers.get("Last-Modified", ""),
@@ -193,7 +236,7 @@ def _pmcid_from_nxml(stream, member_name: str) -> str:
     member = PurePosixPath(member_name)
     if member.is_absolute() or ".." in member.parts:
         raise CollectionError(f"unsafe archive member path: {member_name}")
-    if member.suffix.lower() != ".nxml" or not member.stem.isdigit():
+    if member.suffix.lower() != ".nxml" or not is_numeric_pmcid(member.stem):
         raise CollectionError(f"unexpected NXML filename in official bundle: {member_name}")
     try:
         with guard(stream) as safe_stream:
@@ -212,18 +255,22 @@ def _pmcid_from_nxml(stream, member_name: str) -> str:
         raise CollectionError(
             f"{member_name} must contain exactly one consistent PMCID; found {found!r}"
         )
-    identifier = found[0]
-    if identifier != member.stem:
-        raise CollectionError(
-            f"filename/PMCID mismatch in {member_name}: embedded {identifier}"
-        )
-    return identifier
+    # The organizers' archive is the document authority: the member is named
+    # after the PMCID the collection and qrels cite. The embedded identifier
+    # is checked for existence and uniqueness, but is NOT required to match
+    # the filename: the official bundles contain members whose article text
+    # carries another (also valid) PMCID (measured: 105 of 200,000 in
+    # pmc-text-00). Such members are counted and listed, never rejected.
+    return member.stem, found[0]
 
 
 def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
     identifiers: set[str] = set()
     nxml_count = 0
     duplicate_ids: set[str] = set()
+    mismatches: list[dict[str, str]] = []
+    embedded_seen: set[str] = set()
+    embedded_collisions: set[str] = set()
     try:
         with tarfile.open(path, mode="r:gz") as archive:
             for member in archive:
@@ -239,11 +286,18 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
                 if extracted is None:
                     raise CollectionError(f"cannot read archive member: {member.name}")
                 with extracted:
-                    identifier = _pmcid_from_nxml(extracted, member.name)
+                    identifier, embedded = _pmcid_from_nxml(extracted, member.name)
                 nxml_count += 1
                 if identifier in identifiers:
                     duplicate_ids.add(identifier)
                 identifiers.add(identifier)
+                if embedded != identifier:
+                    mismatches.append(
+                        {"member": member.name, "pmcid": identifier, "embedded_pmcid": embedded}
+                    )
+                if embedded in embedded_seen:
+                    embedded_collisions.add(embedded)
+                embedded_seen.add(embedded)
     except (tarfile.TarError, OSError) as exc:
         raise CollectionError(f"invalid or unreadable tar.gz bundle {path}: {exc}") from exc
 
@@ -258,6 +312,10 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
         "nxml_members": nxml_count,
         "unique_pmcids": len(identifiers),
         "duplicate_pmcids": sorted(duplicate_ids),
+        "document_key": "archive member filename PMCID; embedded PMCID is recorded, not matched",
+        "embedded_pmcid_mismatches": len(mismatches),
+        "embedded_pmcid_mismatch_members": mismatches,
+        "embedded_pmcid_collisions": len(embedded_collisions),
     }, identifiers)
 
 
@@ -283,9 +341,10 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
         except json.JSONDecodeError as exc:
             raise CollectionError("saved TREC PMC manifest is invalid JSON") from exc
         if (
-            manifest.get("schema") != "spark.trec-cds-pmc-snapshot/v1"
-            or manifest.get("snapshot_date") != "2014-01-21"
-            or manifest.get("official_document_count") != EXPECTED_UNIQUE_PMCIDS
+            manifest.get("schema") != MANIFEST_SCHEMA
+            or manifest.get("snapshot_date") != SNAPSHOT_DATE
+            or manifest.get("official_document_count") != EXPECTED_ARTICLES
+            or manifest.get("official_valid_pmcids") != EXPECTED_VALID_PMCIDS
             or manifest.get("verification") != "passed"
         ):
             raise CollectionError("saved TREC PMC manifest has an invalid collection identity")
@@ -297,10 +356,11 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
         with _request(COLLECTION_URL) as response:
             list_bytes = response.read(64 * 1024 * 1024 + 1)
         manifest = {
-            "schema": "spark.trec-cds-pmc-snapshot/v1",
-            "collection": "TREC CDS 2015 PMC Open Access Subset",
-            "snapshot_date": "2014-01-21",
-            "official_document_count": EXPECTED_UNIQUE_PMCIDS,
+            "schema": MANIFEST_SCHEMA,
+            "collection": COLLECTION_NAME,
+            "snapshot_date": SNAPSHOT_DATE,
+            "official_document_count": EXPECTED_ARTICLES,
+            "official_valid_pmcids": EXPECTED_VALID_PMCIDS,
             "official_pmcid_list_url": COLLECTION_URL,
             "official_pmcid_list_sha256": "",
             "bundles": [],
@@ -310,10 +370,17 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
     manifest["bundles"] = []
     manifest["verification"] = "incomplete"
     official_ids = _parse_official_pmcids(list_bytes)
-    if len(official_ids) != EXPECTED_UNIQUE_PMCIDS:
+    if len(official_ids) != EXPECTED_VALID_PMCIDS:
         raise CollectionError(
-            f"official PMCID list changed: expected {EXPECTED_UNIQUE_PMCIDS}, "
+            f"official valid-PMCID list changed: expected {EXPECTED_VALID_PMCIDS}, "
             f"received {len(official_ids)}; do not silently update the benchmark"
+        )
+    list_sha256 = hashlib.sha256(list_bytes).hexdigest()
+    if list_sha256 != KNOWN_OFFICIAL_LIST_SHA256:
+        raise CollectionError(
+            "official PMCID list content differs from the pinned inventory "
+            f"(sha256 {list_sha256} != {KNOWN_OFFICIAL_LIST_SHA256}); "
+            "re-verify the organizers' source before changing the pin"
         )
     if download:
         required_bytes = sum(
@@ -330,7 +397,7 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
             )
 
     # Retain the exact organizer list used for this verification after all checks pass.
-    manifest["official_pmcid_list_sha256"] = hashlib.sha256(list_bytes).hexdigest()
+    manifest["official_pmcid_list_sha256"] = list_sha256
 
     all_identifiers: set[str] = set()
     duplicate_across_bundles: set[str] = set()
@@ -351,12 +418,20 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
         all_identifiers.update(bundle_ids)
         manifest["bundles"].append({**transfer, **verified})
 
-    missing = official_ids - all_identifiers
+    # pmcid.list.txt is the organizers' list of *valid* PMCIDs (733,328);
+    # the four bundles hold the *articles* (733,138 per the organizers' page).
+    # Every archive document must be a valid PMCID and the article union must
+    # match the published article count exactly. Valid PMCIDs without an
+    # article are expected and are reported, not treated as an error.
     unexpected = all_identifiers - official_ids
-    if missing or unexpected:
+    if unexpected:
         raise CollectionError(
-            f"combined PMCID set mismatch: missing={len(missing)}, "
-            f"unexpected={len(unexpected)}"
+            f"archive documents outside the organizers' valid-PMCID list: {len(unexpected)}"
+        )
+    if len(all_identifiers) != EXPECTED_ARTICLES:
+        raise CollectionError(
+            f"combined article count mismatch: archives hold {len(all_identifiers)}, "
+            f"organizers published {EXPECTED_ARTICLES}; do not silently update the benchmark"
         )
     if duplicate_across_bundles:
         raise CollectionError(
@@ -368,6 +443,10 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
     list_temporary.replace(list_path)
     manifest["verification"] = "passed"
     manifest["unique_pmcids_verified"] = len(all_identifiers)
+    manifest["valid_pmcids_without_article"] = len(official_ids - all_identifiers)
+    manifest["embedded_pmcid_mismatch_members_total"] = sum(
+        item.get("embedded_pmcid_mismatches", 0) for item in manifest["bundles"]
+    )
     manifest["verified_at_utc_epoch"] = int(time.time())
     target = output / "trec-cds-2015-pmc-manifest.json"
     temporary = target.with_suffix(".json.tmp")
@@ -382,9 +461,10 @@ def preflight(output: Path) -> dict[str, Any]:
     bundles = [_remote_metadata(BUNDLE_BASE + name) for name in BUNDLES]
     total_bytes = sum(item["content_length"] for item in bundles)
     return {
-        "collection": "TREC CDS 2015 PMC text snapshot",
-        "snapshot_date": "2014-01-21",
-        "expected_unique_pmcids": EXPECTED_UNIQUE_PMCIDS,
+        "collection": COLLECTION_NAME,
+        "snapshot_date": SNAPSHOT_DATE,
+        "expected_articles": EXPECTED_ARTICLES,
+        "expected_valid_pmcids": EXPECTED_VALID_PMCIDS,
         "bundle_count": len(bundles),
         "compressed_bytes_total": total_bytes,
         "compressed_gib_total": round(total_bytes / (1024 ** 3), 2),

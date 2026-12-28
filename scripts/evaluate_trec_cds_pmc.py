@@ -6,21 +6,33 @@ import hashlib
 import json
 import platform
 import re
+import resource
 import sqlite3
 import sys
+import time
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from spark import eval_harness
 from spark.retrieval import build_fts_query, build_fts_query_relaxed
+from spark.xml_guard import guard
+
+# Sibling module holding the pinned collection identity shared by the three
+# TREC PMC tools; bootstrapped because the script runs as a plain file.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trec_cds_pmc_contract import (  # noqa: E402
+    EXPECTED_ARTICLES,
+    is_numeric_pmcid,
+)
 
 NIST = "https://trec.nist.gov/data/clinical/"
 TOPICS_URL = NIST + "topics-2015-A.xml"
 QRELS_URL = NIST + "qrels-treceval-2015.txt"
 EXPECTED_TOPICS = 30
-EXPECTED_DOCS = 733_138
+EXPECTED_DOCS = EXPECTED_ARTICLES  # organizers' article count; see trec_cds_pmc_contract
 RUN_NAME = "sparkpmc"
 TOKEN_RE = re.compile(r"\S+")
 
@@ -41,7 +53,7 @@ def _logical_corpus_sha256(connection: sqlite3.Connection) -> str:
     """Hash indexed document content independent of SQLite WAL/page layout."""
     digest = hashlib.sha256()
     cursor = connection.execute(
-        """SELECT pmcid, title, abstract, body, doc_sha256, source_bundle
+        """SELECT pmcid, title, abstract, body, doc_sha256, embedded_pmcid, source_bundle
            FROM pmc_docs ORDER BY pmcid"""
     )
     while rows := cursor.fetchmany(1000):
@@ -64,13 +76,35 @@ def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
     return digest.hexdigest()
 
 
+def _storage_footprint(database: Path) -> dict[str, Any]:
+    """On-disk size of the evaluated store; the FTS5 index lives inside the main file."""
+    sizes: dict[str, Any] = {
+        "database_bytes": database.stat().st_size if database.exists() else 0
+    }
+    for suffix, key in (("-wal", "wal_bytes"), ("-shm", "shm_bytes")):
+        sidecar = Path(str(database) + suffix)
+        sizes[key] = sidecar.stat().st_size if sidecar.exists() else 0
+    return sizes
+
+
+def _parse_topics_xml(path: Path) -> ET.Element:
+    """Parse the NIST topics file behind the same fail-closed entity guard as every other XML input."""
+    with path.open("rb") as stream, guard(stream) as safe_stream:
+        return ET.parse(safe_stream).getroot()
+
+
 def load_topics(path: Path) -> list[dict[str, str]]:
-    root = ET.parse(path).getroot()
+    try:
+        root = _parse_topics_xml(path)
+    except (ET.ParseError, ValueError) as exc:
+        raise TrecPmcEvalError(f"invalid or unsafe official topics XML {path}: {exc}") from exc
     topics: list[dict[str, str]] = []
     for node in root.iter():
         if node.tag.rsplit("}", 1)[-1] != "topic":
             continue
         number = (node.attrib.get("number") or "").strip()
+        if not is_numeric_pmcid(number):
+            raise TrecPmcEvalError(f"invalid topic number in official topics XML: {number!r}")
         summary = ""
         for child in node:
             if child.tag.rsplit("}", 1)[-1] == "summary":
@@ -91,16 +125,20 @@ def load_topics(path: Path) -> list[dict[str, str]]:
 
 def load_qrels(path: Path) -> dict[str, dict[str, int]]:
     qrels: dict[str, dict[str, int]] = {}
-    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise TrecPmcEvalError(f"qrels file is not valid UTF-8: {path}") from exc
+    for line_number, line in enumerate(lines, 1):
         fields = line.split()
         if not fields:
             continue
         if len(fields) != 4:
             raise TrecPmcEvalError(f"invalid qrels row at line {line_number}")
         topic_id, _iteration, pmcid, relevance = fields
-        if not topic_id.isdigit():
+        if not is_numeric_pmcid(topic_id):
             raise TrecPmcEvalError(f"invalid topic ID at line {line_number}: {topic_id}")
-        if not pmcid.isdigit():
+        if not is_numeric_pmcid(pmcid):
             raise TrecPmcEvalError(
                 f"qrels document ID must be numeric PMCID at line {line_number}: {pmcid}"
             )
@@ -144,10 +182,11 @@ def run_evaluation(
             f"topic/qrels mismatch: topics_without_qrels={sorted(topic_ids - set(qrels))}, "
             f"qrels_without_topics={sorted(set(qrels) - topic_ids)}"
         )
+    started = time.perf_counter()
     query_builder = build_fts_query_relaxed if mode == "or" else build_fts_query
     rankings: dict[str, list[str]] = {}
     run_lines: list[str] = []
-    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as connection:
         connection.execute("BEGIN")
         docs = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
         fts = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
@@ -179,6 +218,7 @@ def run_evaluation(
             raise TrecPmcEvalError(
                 "indexed document content changed after verified ingestion"
             )
+        gate_seconds = time.perf_counter() - started
         for topic in topics:
             query = topic["summary"]
             if len(TOKEN_RE.findall(query)) > 64:
@@ -201,7 +241,8 @@ def run_evaluation(
                     f"{topic['number']} Q0 {pmcid} {rank} {-float(score):.12g} {RUN_NAME}"
                 )
         connection.commit()
-
+        storage = _storage_footprint(database)
+    search_seconds = time.perf_counter() - started - gate_seconds
     metrics = eval_harness.evaluate_trec_run(rankings, qrels)
     crosscheck = eval_harness.crosscheck_with_ir_measures(rankings, qrels)
     if crosscheck is None:
@@ -227,6 +268,7 @@ def run_evaluation(
         "query_mode": mode,
         "ranking_depth": limit,
         "run_name": RUN_NAME,
+        "official_pmcid_set_sha256": corpus_meta["official_pmcid_set_sha256"],
         "topics": len(topics),
         "qrels_topics": len(qrels),
         "judgments": sum(len(items) for items in qrels.values()),
@@ -247,6 +289,12 @@ def run_evaluation(
             "platform": platform.platform(),
             "generated_at_utc": datetime.now(UTC).isoformat(),
         },
+        "resources": {
+            "gate_seconds": round(gate_seconds, 3),
+            "search_seconds": round(search_seconds, 3),
+            "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,
+            "storage": storage,
+        },
     }
     metrics_path = output_dir / f"metrics-{mode}.json"
     temporary = metrics_path.with_suffix(".json.tmp")
@@ -259,9 +307,17 @@ def run_evaluation(
         "document_key": report["document_key"],
         "snapshot_date": report["snapshot_date"],
         "source_manifest_sha256": report["source_manifest_sha256"],
+        "source_identity_sha256": report["source_identity_sha256"],
         "official_pmcid_list_sha256": report["official_pmcid_list_sha256"],
+        "official_pmcid_set_sha256": report["official_pmcid_set_sha256"],
+        "logical_content_sha256": logical_corpus_sha256,
+        "query_field": report["query_field"],
+        "run_name": RUN_NAME,
+        "topics": len(topics),
+        "judgments": report["judgments"],
         "query_mode": mode,
         "ranking_depth": limit,
+        "metrics": metrics,
         "artifacts": {
             "topics": {"path": str(topics_path), "sha256": _sha256(topics_path)},
             "qrels": {"path": str(qrels_path), "sha256": _sha256(qrels_path)},

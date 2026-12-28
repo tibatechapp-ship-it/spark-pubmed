@@ -3,6 +3,24 @@
 All notable changes to SPARK are documented here. The format follows
 Keep a Changelog; versioning follows SemVer.
 
+## Unreleased — 2026-12-29
+
+### Fixed
+- **TREC CDS 2015 PMC tools follow the organizers' real source.** The pinned
+  "733,138" was the article count, not the size of the organizers' valid-PMCID
+  list (733,328); both are now pinned separately in
+  `scripts/trec_cds_pmc_contract.py` and the list content is sha-256-pinned.
+  Archive members are keyed by their filename PMCID and an embedded PMCID
+  mismatch is recorded instead of rejected (105 of 200,000 in `pmc-text-00`),
+  so `--download` no longer refuses the official bundles. 17 members of that
+  bundle have no title, abstract or body and used to abort the import; they
+  are now indexed as empty documents and counted. Bundles are fetched
+  from `data.lhncbc.nlm.nih.gov` and redirects are limited to the two official
+  hosts; the evaluator's topics file goes through the XML entity guard; PMCID
+  gates accept ASCII digits only; importer/evaluator connections are closed
+  deterministically with a WAL checkpoint before hand-off; metrics and freeze
+  manifests record timing, peak RSS, storage and the full corpus identity.
+
 ## Unreleased — 2026-12-28
 
 E0 audit completion round: the store-lock migration hardening, the sign-off

@@ -10,18 +10,32 @@ import hashlib
 import io
 import json
 import re
+import resource
 import sqlite3
+import sys
 import tarfile
 import time
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from spark.xml_guard import guard
 
-PMC_ID_RE = re.compile(r"^(?:PMC)?([0-9]+)$", re.IGNORECASE)
+# Sibling module holding the pinned collection identity shared by the three
+# TREC PMC tools; bootstrapped because the script runs as a plain file.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from trec_cds_pmc_contract import (  # noqa: E402
+    BUNDLES as EXPECTED_BUNDLES,
+)
+from trec_cds_pmc_contract import (
+    EXPECTED_ARTICLES,
+    EXPECTED_VALID_PMCIDS,
+    is_numeric_pmcid,
+)
+
 MAX_NXML_BYTES = 128 * 1024 * 1024
-EXPECTED_BUNDLES = tuple(f"pmc-text-{index:02d}.tar.gz" for index in range(4))
+PMC_ID_RE = re.compile(r"^(?:PMC)?([0-9]+)$", re.IGNORECASE)
 
 
 class PmcIngestError(RuntimeError):
@@ -41,7 +55,7 @@ def parse_pmc_nxml(payload: bytes, *, member_name: str) -> dict[str, str]:
     path = Path(member_name)
     if path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".nxml":
         raise PmcIngestError(f"unsafe or unexpected NXML member path: {member_name}")
-    if not path.stem.isdigit():
+    if not is_numeric_pmcid(path.stem):
         raise PmcIngestError(f"NXML filename must be its numeric PMCID: {member_name}")
     try:
         with guard(io.BytesIO(payload)) as safe_stream:
@@ -61,11 +75,11 @@ def parse_pmc_nxml(payload: bytes, *, member_name: str) -> dict[str, str]:
             ids.add(match.group(1))
     if len(ids) != 1:
         raise PmcIngestError(f"{member_name} must contain exactly one PMCID; found {sorted(ids)}")
-    pmcid = next(iter(ids))
-    if pmcid != path.stem:
-        raise PmcIngestError(
-            f"filename/PMCID mismatch for {member_name}: embedded PMCID {pmcid}"
-        )
+    # Document key is the member filename PMCID (the verifier's rule). The
+    # official bundles contain members whose text carries another valid PMCID;
+    # that value is stored beside the document instead of rejecting it.
+    embedded_pmcid = next(iter(ids))
+    pmcid = path.stem
 
     title = _node_text(next(
         (node for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "article-title"),
@@ -81,9 +95,18 @@ def parse_pmc_nxml(payload: bytes, *, member_name: str) -> dict[str, str]:
     )
     abstract = _node_text(abstract_node)
     body = _node_text(body_node)
-    if not title and not abstract and not body:
-        raise PmcIngestError(f"NXML has no searchable text: {member_name}")
-    return {"pmcid": pmcid, "title": title, "abstract": abstract, "body": body}
+    # Members with no title, abstract or body exist in the official bundles
+    # (measured in pmc-text-00; see the runbook). They are still documents of
+    # the collection, so they are indexed with empty text and counted, never
+    # rejected: refusing them would abort a full import after tens of minutes
+    # and would make the corpus count impossible to reconcile.
+    return {
+        "pmcid": pmcid,
+        "embedded_pmcid": embedded_pmcid,
+        "title": title,
+        "abstract": abstract,
+        "body": body,
+    }
 
 
 def initialize_database(connection: sqlite3.Connection) -> None:
@@ -99,6 +122,7 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             abstract TEXT NOT NULL,
             body TEXT NOT NULL,
             doc_sha256 TEXT NOT NULL,
+            embedded_pmcid TEXT NOT NULL,
             source_bundle TEXT NOT NULL
         );
         CREATE VIRTUAL TABLE IF NOT EXISTS pmc_fts USING fts5(
@@ -144,6 +168,7 @@ def ingest_archive(connection: sqlite3.Connection, archive_path: Path) -> dict[s
         }
 
     count = 0
+    embedded_mismatches = 0
     connection.execute("BEGIN IMMEDIATE")
     try:
         with tarfile.open(archive_path, mode="r|gz") as archive:
@@ -164,15 +189,17 @@ def ingest_archive(connection: sqlite3.Connection, archive_path: Path) -> dict[s
                 record = parse_pmc_nxml(payload, member_name=member.name)
                 connection.execute(
                     """INSERT INTO pmc_docs(
-                           pmcid, title, abstract, body, doc_sha256, source_bundle
-                       ) VALUES (?, ?, ?, ?, ?, ?)""",
+                           pmcid, title, abstract, body, doc_sha256,
+                           embedded_pmcid, source_bundle
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (
                         record["pmcid"], record["title"], record["abstract"],
                         record["body"], hashlib.sha256(payload).hexdigest(),
-                        archive_path.name,
+                        record["embedded_pmcid"], archive_path.name,
                     ),
                 )
                 count += 1
+                embedded_mismatches += record["embedded_pmcid"] != record["pmcid"]
         connection.execute(
             """INSERT INTO pmc_ingest_state(bundle, sha256, nxml_count, committed_at_epoch)
                VALUES (?, ?, ?, ?)""",
@@ -202,7 +229,7 @@ def _logical_document_sha256(connection: sqlite3.Connection) -> str:
     """Fingerprint canonical indexed content, independent of SQLite page layout."""
     digest = hashlib.sha256()
     cursor = connection.execute(
-        """SELECT pmcid, title, abstract, body, doc_sha256, source_bundle
+        """SELECT pmcid, title, abstract, body, doc_sha256, embedded_pmcid, source_bundle
            FROM pmc_docs ORDER BY pmcid"""
     )
     while rows := cursor.fetchmany(1000):
@@ -226,9 +253,11 @@ def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
 
 
 def _load_official_pmcid_inventory(
-    archives_dir: Path, expected_sha256: str, *, expected_count: int = 733_138
+    archives_dir: Path, expected_sha256: str, *, expected_count: int | None = None
 ) -> set[str]:
     """Validate and load the exact organizer inventory used during acquisition."""
+    if expected_count is None:
+        expected_count = EXPECTED_VALID_PMCIDS
     inventory_path = archives_dir / "pmcid.list.txt"
     if not inventory_path.is_file():
         raise PmcIngestError(f"official PMCID inventory is missing: {inventory_path}")
@@ -247,7 +276,7 @@ def _load_official_pmcid_inventory(
             value = value[3:]
         if not value:
             continue
-        if not value.isdigit():
+        if not is_numeric_pmcid(value):
             raise PmcIngestError(
                 f"invalid official PMCID at inventory line {line_number}: {raw!r}"
             )
@@ -259,6 +288,30 @@ def _load_official_pmcid_inventory(
             f"official PMCID inventory count mismatch: {len(identifiers)} != {expected_count}"
         )
     return identifiers
+
+
+def _storage_footprint(database: Path, connection: sqlite3.Connection) -> dict[str, Any]:
+    """Measure on-disk files and, when dbstat is available, index vs. table bytes."""
+    sizes = {
+        "database_bytes": database.stat().st_size if database.exists() else 0,
+    }
+    for suffix, key in (("-wal", "wal_bytes"), ("-shm", "shm_bytes")):
+        sidecar = Path(str(database) + suffix)
+        sizes[key] = sidecar.stat().st_size if sidecar.exists() else 0
+    sizes["fts_index_bytes"] = None
+    sizes["document_table_bytes"] = None
+    try:
+        rows = connection.execute(
+            "SELECT name, SUM(pgsize) FROM dbstat GROUP BY name"
+        ).fetchall()
+    except sqlite3.Error:
+        sizes["dbstat"] = "unavailable in this SQLite build"
+        return sizes
+    # FTS5 shadow tables (pmc_fts_data/_idx/_docsize/_config) are the index.
+    sizes["fts_index_bytes"] = sum(size for name, size in rows if name.startswith("pmc_fts_"))
+    sizes["document_table_bytes"] = sum(size for name, size in rows if name == "pmc_docs")
+    sizes["dbstat"] = "available"
+    return sizes
 
 
 def _source_identity_sha256(manifest: dict[str, Any]) -> str:
@@ -296,13 +349,14 @@ def _source_identity_sha256(manifest: dict[str, Any]) -> str:
 
 
 def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database: Path) -> dict[str, Any]:
+    started = time.perf_counter()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema") != "spark.trec-cds-pmc-snapshot/v1":
         raise PmcIngestError("unsupported or missing TREC PMC manifest schema")
     if manifest.get("verification") != "passed":
         raise PmcIngestError("TREC PMC collection manifest is not verified")
-    if manifest.get("official_document_count") != 733_138:
-        raise PmcIngestError("unexpected official TREC CDS 2015 document count")
+    if manifest.get("official_document_count") != EXPECTED_ARTICLES:
+        raise PmcIngestError("unexpected official TREC CDS 2015 article count")
     bundle_entries = manifest.get("bundles", [])
     by_name = {item.get("file"): item for item in bundle_entries}
     if len(bundle_entries) != len(EXPECTED_BUNDLES) or set(by_name) != set(EXPECTED_BUNDLES):
@@ -323,7 +377,7 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         "official_pmcid_list_sha256": str(manifest["official_pmcid_list_sha256"]),
         "source_identity_sha256": source_identity_sha256,
     }
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection:
         initialize_database(connection)
         for key, value in metadata.items():
             previous = connection.execute(
@@ -367,24 +421,26 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
             results.append(result)
         total = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
         fts_total = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
-        if total != 733_138 or fts_total != total:
+        if total != EXPECTED_ARTICLES or fts_total != total:
             raise PmcIngestError(
-                f"corpus count gate failed: docs={total}, fts={fts_total}, expected=733138"
+                f"corpus count gate failed: docs={total}, fts={fts_total}, "
+                f"expected={EXPECTED_ARTICLES}"
             )
         indexed_ids = {
             row[0] for row in connection.execute("SELECT pmcid FROM pmc_docs")
         }
-        missing = official_ids - indexed_ids
+        # pmcid.list.txt lists the *valid* PMCIDs, not the articles: every
+        # indexed document must be in it; valid PMCIDs without an article
+        # (190 fewer articles than valid IDs) are reported, not an error.
         unexpected = indexed_ids - official_ids
-        if missing or unexpected:
+        if unexpected:
             raise PmcIngestError(
-                "indexed PMCID set differs from organizer inventory: "
-                f"missing={len(missing)}, unexpected={len(unexpected)}"
+                "indexed documents outside the organizers' valid-PMCID list: "
+                f"unexpected={len(unexpected)}"
             )
+        valid_without_article = len(official_ids - indexed_ids)
         logical_content_sha256 = _logical_document_sha256(connection)
-        pmcid_set_sha256 = hashlib.sha256(
-            ("\n".join(sorted(indexed_ids)) + "\n").encode("ascii")
-        ).hexdigest()
+        pmcid_set_sha256 = _pmcid_set_sha256(connection)
         for key, value in (
             ("logical_content_sha256", logical_content_sha256),
             ("official_pmcid_set_sha256", pmcid_set_sha256),
@@ -405,14 +461,34 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
             "INSERT INTO pmc_fts(pmc_fts, rank) VALUES ('integrity-check', 1)"
         )
         quick_check = connection.execute("PRAGMA quick_check").fetchone()[0]
+        embedded_mismatches_total = connection.execute(
+            "SELECT COUNT(*) FROM pmc_docs WHERE embedded_pmcid != pmcid"
+        ).fetchone()[0]
+        without_text_total = connection.execute(
+            "SELECT COUNT(*) FROM pmc_docs WHERE title='' AND abstract='' AND body=''"
+        ).fetchone()[0]
         if quick_check != "ok":
             raise PmcIngestError(f"SQLite quick_check failed: {quick_check}")
+    # Deterministic hand-off to the read-only evaluator: after the writing
+    # connection is closed, fold the WAL into the main file on a fresh
+    # connection (the gate cursors above still hold read locks on the old one)
+    # and measure the files. A busy checkpoint is reported, never hidden.
+    with closing(sqlite3.connect(database)) as connection:
+        checkpoint = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        storage = _storage_footprint(database, connection)
+    storage["wal_checkpoint_busy"] = int(checkpoint[0])
     return {
+        "timing_seconds": round(time.perf_counter() - started, 3),
+        "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,
+        "storage": storage,
         "database": str(database),
         "documents": total,
         "fts_documents": fts_total,
         "bundles": results,
         "status": "passed",
+        "valid_pmcids_without_article": valid_without_article,
+        "embedded_pmcid_mismatches": embedded_mismatches_total,
+        "documents_without_searchable_text": without_text_total,
         "source_manifest_sha256": manifest_sha256,
         "source_identity_sha256": source_identity_sha256,
         "official_pmcid_list_sha256": metadata["official_pmcid_list_sha256"],

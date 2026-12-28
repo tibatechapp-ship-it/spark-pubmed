@@ -3,20 +3,69 @@
 ## Dataset identity
 
 The official TREC CDS 2015 document collection is **not a PubMed annual baseline**.
-It is the PMC Open Access Subset snapshot captured on **2014-01-21**, containing
-733,138 full-text NXML articles. TREC submissions and qrels identify documents
-by numeric PMCID, not PMID.
+It is the PMC Open Access Subset snapshot captured on **2014-01-21**. The
+organizers published **733,138 full-text NXML articles** in the four text
+bundles. TREC submissions and qrels identify documents by numeric PMCID, not
+PMID.
 
-The organizers publish four text-only archives:
+Two different counts exist and must not be conflated (they are pinned once in
+`scripts/trec_cds_pmc_contract.py`):
 
-- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-00.tar.gz
-- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-01.tar.gz
-- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-02.tar.gz
-- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-03.tar.gz
+| Quantity | Value | Source |
+| --- | --- | --- |
+| Articles in the four bundles | 733,138 | organizers' page: "4 bundles containing all 733,138 articles" |
+| Lines in `pmcid.list.txt` ("a list of the valid PMCIDs") | 733,328 | fetched 2026-12-29, sha-256 `bf11d758…38c0` |
 
-The authoritative PMCID inventory is https://trec-cds.org/pmcid.list.txt.
-The archives contain text NXML only; the optional full-media collection is
-approximately 2 TB and is not needed for the track.
+`pmcid.list.txt` is a whitelist of valid PMCIDs, not an inventory of the
+archives: the tools require every archive document to be in it and the article
+union to equal 733,138 exactly, and they report the 190 valid PMCIDs without
+an article instead of failing on them. An earlier revision pinned 733,138 as
+the list size and therefore refused the live organizers' source.
+
+**Document key.** Each member is named `<PMCID>.nxml`; that filename PMCID is
+the document identity used by the collection and the qrels. The embedded
+`<article-id pub-id-type="pmc">` must exist and be unique but is **not**
+required to equal the filename: 105 of the 200,000 members in `pmc-text-00`
+(sha-256 `473ab56d…c9c9`) carry another valid PMCID, and 70 embedded values are
+shared by more than one member. These members are counted and listed in the
+manifest (`embedded_pmcid_mismatch_members`) and stored with their embedded
+value in `pmc_docs.embedded_pmcid`; they are never rejected or silently
+re-keyed.
+
+The organizers publish four text-only archives, served from
+`https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/` (the older
+`https://ceb.nlm.nih.gov/~simpsonmatt/` URLs answer `301` to it):
+
+- pmc-text-00.tar.gz — 1,958,971,361 bytes
+- pmc-text-01.tar.gz — 3,038,214,436 bytes
+- pmc-text-02.tar.gz — 3,133,121,435 bytes
+- pmc-text-03.tar.gz — 2,161,685,233 bytes
+
+The four compressed archives total 10,291,992,465 bytes (9.59 GiB); sizes and
+`Accept-Ranges: bytes` were read from the origin on 2026-12-29. The archives
+contain text NXML only; the optional full-media collection is approximately
+2 TB and is not needed for the track.
+
+### Verification limits (what is and is not authenticated)
+
+- **No official fingerprints exist.** The organizers publish no checksum,
+  signature or signed manifest for the archives, `pmcid.list.txt`, the topics
+  or the qrels. `trec-cds.org` serves the list over HTTPS only; NIST's ETag is
+  `W/"<size>-<mtime>-gzip"`, which is not a content hash.
+- **What the tools prove:** HTTPS transport from the two pinned hosts, content
+  equality with the pinned `pmcid.list.txt` (sha-256), archive integrity by
+  full decompression and parsing of every member, membership of every document
+  in the organizers' valid list, and later byte-for-byte consistency through
+  locally computed SHA-256 digests.
+- **What they cannot prove:** that the bytes are what NIST/NCBI originally
+    published. Every SHA-256 in the manifest and freeze files is computed at
+    acquisition time and only proves that later runs used the same bytes. An
+    archived copy kept by a third party would be needed to check the
+    digests recorded in this runbook against the origin.
+- **Topics and qrels** (`topics-2015-A.xml`, `qrels-treceval-2015.txt`) are
+  validated structurally only: 30 topics, 37,807 judgments over 30 topics,
+  labels 0/1/2, every judged PMCID present in `pmcid.list.txt`. Their sha-256
+  values are recorded in the freeze manifest, not authenticated.
 
 Sources:
 - https://trec-cds.org/2015.html
@@ -40,10 +89,17 @@ python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --verify
 
 The first command performs a metadata-only preflight: it checks remote archive sizes and free space for the compressed downloads, but does not certify space for later indexing. The second downloads the four
 official text archives, supports HTTP Range resumption only when the origin supplies a stable ETag or Last-Modified validator, computes
-local SHA-256 digests, parses every NXML PMCID, and checks the combined PMCID
-set against the organizers' published inventory. The third repeats the local
-verification without downloading. The output manifest records archive sizes,
-hashes, the PMCID inventory hash, and verification counts.
+local SHA-256 digests, parses every NXML PMCID, and checks the article union
+against the organizers' published count and valid-PMCID list. The third
+repeats the local verification without downloading. The output manifest
+records archive sizes, hashes, the valid-list hash, verification counts, the
+valid PMCIDs without an article, and the embedded-PMCID mismatch list.
+
+Transport is restricted to HTTPS on `trec-cds.org` and
+`data.lhncbc.nlm.nih.gov`; a redirect or request to any other host, scheme,
+port or with user information is refused rather than followed. A
+`pmcid.list.txt` whose count or sha-256 differs from the pin stops the run
+with an explicit message: the benchmark is never updated silently.
 
 A successful download and manifest are **not** an ingestion result. No data is
 written to a SPARK database by this script.
@@ -101,13 +157,27 @@ python scripts/evaluate_trec_cds_pmc.py \
 The importer verifies the archive hashes against the acquisition manifest,
 parses NXML with the XML entity guard, writes one transaction per bundle,
 records a content hash per document, and checks that both the document table
-and FTS5 index contain exactly 733,138 rows. Re-running an unchanged bundle is
-idempotent; a changed archive requires a new database.
+and FTS5 index contain exactly 733,138 rows, that every indexed PMCID is in
+the valid list, and that the FTS5 `integrity-check` and SQLite `quick_check`
+pass. Members without any title, abstract or body exist in the official
+bundles (17 of 200,000 in `pmc-text-00`; front matter and author lists only)
+and are indexed with empty text so the corpus count stays reconcilable; the
+import reports them as `documents_without_searchable_text`. In the same
+bundle 82,707 members have an abstract but no body. It then checkpoints the WAL on a closed-then-reopened connection and
+reports `timing_seconds`, `peak_rss_bytes` and `storage` (database, WAL, SHM
+sizes and, when the SQLite build has `dbstat`, FTS5-index versus
+document-table bytes). Re-running an unchanged bundle is idempotent; a changed
+archive requires a new database.
 
-The evaluator requires all 30 official topics and matching qrels, emits PMCID
-runfiles at the requested depth, checks the corpus count before searching,
-cross-checks nDCG@10 with `ir-measures`, and writes metrics plus a freeze
-manifest. These scripts create a research/evaluation store only; they do not
+The evaluator parses the topics file behind the same XML entity guard,
+requires all 30 official topics and matching qrels, emits PMCID runfiles at the
+requested depth, checks the corpus count and both content fingerprints
+against the ones recorded at ingestion before searching, cross-checks nDCG@10
+with `ir-measures`, and writes metrics plus a freeze manifest. Metrics carry a
+`resources` block (gate and search seconds, peak RSS, database/WAL bytes) and
+the freeze manifest binds topics, qrels, runfile and metrics by sha-256 to the
+corpus identity (`source_identity_sha256`, `official_pmcid_set_sha256`,
+`logical_content_sha256`). These scripts create a research/evaluation store only; they do not
 claim that the PMC adapter is integrated into the production SPARK API.
 - TREC CDS 2016 uses a different PMC snapshot (2016-03-28; about 1.25 million
   full-text articles). Do not reuse the 2015 archive for 2016.
