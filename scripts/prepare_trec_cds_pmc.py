@@ -299,6 +299,8 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
             "verification": "incomplete",
             "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
         }
+    manifest["bundles"] = []
+    manifest["verification"] = "incomplete"
     official_ids = _parse_official_pmcids(list_bytes)
     if len(official_ids) != EXPECTED_UNIQUE_PMCIDS:
         raise CollectionError(
