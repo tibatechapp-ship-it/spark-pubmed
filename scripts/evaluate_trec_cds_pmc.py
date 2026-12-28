@@ -110,6 +110,16 @@ def run_evaluation(
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
         docs = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
         fts = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
+        corpus_meta = dict(connection.execute("SELECT key, value FROM pmc_corpus_meta"))
+        if (
+            corpus_meta.get("snapshot_date") != "2014-01-21"
+            or corpus_meta.get("official_document_count") != str(EXPECTED_DOCS)
+            or not corpus_meta.get("source_manifest_sha256")
+            or not corpus_meta.get("official_pmcid_list_sha256")
+        ):
+            raise TrecPmcEvalError(
+                "database is missing the verified TREC CDS 2015 corpus identity"
+            )
         if docs != EXPECTED_DOCS or fts != docs:
             raise TrecPmcEvalError(
                 f"full-corpus gate failed: pmc_docs={docs}, pmc_fts={fts}, "
@@ -154,6 +164,9 @@ def run_evaluation(
         "evaluation": "TREC CDS 2015 Task A, official PMC 2014-01-21 snapshot",
         "corpus_documents": EXPECTED_DOCS,
         "document_key": "numeric PMCID; no PMCID-to-PMID remapping",
+        "snapshot_date": "2014-01-21",
+        "source_manifest_sha256": corpus_meta["source_manifest_sha256"],
+        "official_pmcid_list_sha256": corpus_meta["official_pmcid_list_sha256"],
         "query_field": "summary",
         "query_mode": mode,
         "ranking_depth": limit,
@@ -184,6 +197,9 @@ def run_evaluation(
         "evaluation": report["evaluation"],
         "corpus_documents": EXPECTED_DOCS,
         "document_key": report["document_key"],
+        "snapshot_date": report["snapshot_date"],
+        "source_manifest_sha256": report["source_manifest_sha256"],
+        "official_pmcid_list_sha256": report["official_pmcid_list_sha256"],
         "query_mode": mode,
         "ranking_depth": limit,
         "artifacts": {
