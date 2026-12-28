@@ -263,6 +263,20 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
         "verification": "incomplete",
         "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
     }
+    if download:
+        required_bytes = sum(
+            _remote_metadata(BUNDLE_BASE + name)["content_length"]
+            for name in BUNDLES
+            if not (output / name).is_file()
+        )
+        free_bytes = shutil.disk_usage(output).free
+        if free_bytes < required_bytes:
+            raise CollectionError(
+                f"insufficient free space for remaining compressed bundles: "
+                f"need {required_bytes} bytes, have {free_bytes}; run --preflight "
+                "and provide a larger volume"
+            )
+
     # Retain the exact organizer list used for this verification.
     list_path = output / "pmcid.list.txt"
     list_path.write_bytes(list_bytes)
