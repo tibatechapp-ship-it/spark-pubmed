@@ -1094,7 +1094,7 @@ class SegmentIndex:
             and _vocab_lookup(self._bundle.vocab_bytes, self._bundle.vocab_offsets,
                               self.manifest["stats"]["n_terms"],
                               phrase[0].encode("utf-8")) is not None})
-        if match_mode == "and":
+        if match_mode in ("and", "narrow"):
             if any(df == 0 for df, _ in phrase_data):
                 candidates: set[int] = set()
             else:
