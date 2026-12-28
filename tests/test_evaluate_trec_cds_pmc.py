@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import io
+import sqlite3
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.evaluate_trec_cds_pmc import (
+    TrecPmcEvalError,
+    load_qrels,
+    load_topics,
+    run_evaluation,
+)
+from scripts.ingest_trec_cds_pmc import ingest_archive, initialize_database
+
+
+class TestTrecPmcEvaluation(unittest.TestCase):
+    def test_loads_official_topic_summaries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "topics.xml"
+            path.write_text(
+                '<topics><topic number="1"><summary>clinical trial</summary></topic></topics>',
+                encoding="utf-8",
+            )
+            with patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1):
+                self.assertEqual(
+                    load_topics(path), [{"number": "1", "summary": "clinical trial"}]
+                )
+
+    def test_qrels_keep_numeric_pmcid_document_keys(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "qrels.txt"
+            path.write_text("1 0 12345 2\n", encoding="utf-8")
+            self.assertEqual(load_qrels(path), {"1": {"12345": 2}})
+
+    def test_rejects_non_numeric_qrels_document_ids(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "qrels.txt"
+            path.write_text("1 0 PMC12345 2\n", encoding="utf-8")
+            with self.assertRaisesRegex(TrecPmcEvalError, "numeric PMCID"):
+                load_qrels(path)
+
+    def test_full_corpus_gate_and_runfile_generation(self):
+        nxml = (
+            b'<article><front><article-meta>'
+            b'<article-id pub-id-type="pmc">12345</article-id>'
+            b'<title-group><article-title>Clinical trial evidence</article-title></title-group>'
+            b'<abstract><p>Clinical trial abstract</p></abstract>'
+            b'</article-meta></front><body><p>Randomized treatment evidence</p></body></article>'
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "pmc-text-00.tar.gz"
+            with tarfile.open(archive_path, "w:gz") as archive:
+                info = tarfile.TarInfo("12345.nxml")
+                info.size = len(nxml)
+                archive.addfile(info, io.BytesIO(nxml))
+            database = root / "pmc.sqlite3"
+            with sqlite3.connect(database) as connection:
+                initialize_database(connection)
+                ingest_archive(connection, archive_path)
+
+            topics = root / "topics.xml"
+            topics.write_text(
+                '<topics><topic number="1"><summary>clinical trial</summary></topic></topics>',
+                encoding="utf-8",
+            )
+            qrels = root / "qrels.txt"
+            qrels.write_text("1 0 12345 2\n", encoding="utf-8")
+            with (
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 1),
+            ):
+                report = run_evaluation(
+                    database, topics, qrels, root / "out", limit=10, mode="or"
+                )
+            self.assertEqual(report["corpus_documents"], 1)
+            self.assertEqual(report["document_key"], "numeric PMCID; no PMCID-to-PMID remapping")
+            self.assertTrue((root / "out" / "run-or.trec").is_file())
+            self.assertTrue((root / "out" / "metrics-or.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
