@@ -285,6 +285,17 @@ def _migrate_database(db_path: Path, *, vacuum: bool) -> dict[str, Any]:
     staging = db_path.with_name(f".{db_path.name}.v3-migrating.db")
     if staging.exists():
         staging.unlink()
+    # The staging copy is made with shutil.copy2, which copies only the main
+    # database file. If the target is in WAL mode with committed transactions
+    # still sitting in its ``-wal`` sidecar, a raw file copy would silently
+    # migrate an older snapshot of the data and the sidecar cleanup after the
+    # atomic replace would drop those committed writes. Under the caller's
+    # exclusive lock no writer is active, so a checkpoint truncates the WAL
+    # into the main file first and makes the copy complete. In rollback-journal
+    # mode this is a no-op; a busy checkpoint cannot occur because the lock is
+    # held, and any checkpoint failure still fails closed before staging.
+    with closing(sqlite3.connect(db_path)) as pre:
+        pre.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     shutil.copy2(db_path, staging)
 
     try:
