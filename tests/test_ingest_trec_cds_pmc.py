@@ -30,7 +30,7 @@ class TestPmcNxmlIngestion(unittest.TestCase):
     def test_official_inventory_is_hash_and_count_verified(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            payload = b"12345\\n67890\\n"
+            payload = b"12345\n67890\n"
             (root / "pmcid.list.txt").write_bytes(payload)
             digest = hashlib.sha256(payload).hexdigest()
             self.assertEqual(
@@ -42,7 +42,7 @@ class TestPmcNxmlIngestion(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             path = root / "pmcid.list.txt"
-            path.write_text("12345\\n12345\\n", encoding="utf-8")
+            path.write_text("12345\n12345\n", encoding="utf-8")
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             with self.assertRaisesRegex(PmcIngestError, "duplicate official PMCID"):
                 _load_official_pmcid_inventory(root, digest, expected_count=2)
