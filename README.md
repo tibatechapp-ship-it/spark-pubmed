@@ -16,7 +16,7 @@ SPARK is a Python-first research retrieval engine. It ingests source records, in
 | **SPARK PubMed** | Bounded metadata-only E-utilities search (esearch + esummary) | Implemented; no corpus download, no execution |
 | **SPARK Concepts** | Staged MeSH ingestion and exact-term expansion | Implemented; release-scale validation pending |
 | **SPARK Vector** | Dense-vector search | Optional FAISS adapter |
-| **SPARK Fusion** | Weighted Reciprocal Rank Fusion with per-channel rank/score trace | Implemented |
+| **SPARK Fusion** | Weighted Reciprocal Rank Fusion with per-channel rank/score trace (`spark.retrieval.reciprocal_rank_fusion` / `explain_fusion`) | Implemented as a library API; not yet wired into an end-to-end hybrid `search` path — channels remain individually invocable |
 | **SPARK Rerank** | Bounded Cross-Encoder reranking | Optional local adapter |
 | **SPARK Evidence** | SHA-256 integrity and exact abstract quote offsets | Implemented baseline |
 | **SPARK Capsule** | Experiment manifest covering source, model, config and code revision | Implemented; CI verification pending |
