@@ -12,7 +12,6 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import tarfile
 import time
 import urllib.error
@@ -183,7 +182,7 @@ def _pmcid_from_nxml(stream, member_name: str) -> str:
     return identifier
 
 
-def verify_bundle(path: Path, official_ids: set[str]) -> dict[str, Any]:
+def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
     identifiers: set[str] = set()
     nxml_count = 0
     duplicate_ids: set[str] = set()
@@ -210,21 +209,14 @@ def verify_bundle(path: Path, official_ids: set[str]) -> dict[str, Any]:
     except (tarfile.TarError, OSError) as exc:
         raise CollectionError(f"invalid or unreadable tar.gz bundle {path}: {exc}") from exc
 
-    missing = official_ids - identifiers
-    unexpected = identifiers - official_ids
-    if missing or unexpected:
-        raise CollectionError(
-            f"PMCID set mismatch in {path.name}: missing={len(missing)}, "
-            f"unexpected={len(unexpected)}"
-        )
-    return {
+    return ({
         "file": path.name,
         "archive_bytes": path.stat().st_size,
         "archive_sha256": _sha256_file(path),
         "nxml_members": nxml_count,
         "unique_pmcids": len(identifiers),
         "duplicate_pmcids": sorted(duplicate_ids),
-    }
+    }, identifiers)
 
 
 def _sha256_file(path: Path) -> str:
@@ -264,6 +256,8 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
     list_path.write_bytes(list_bytes)
     manifest["official_pmcid_list_sha256"] = hashlib.sha256(list_bytes).hexdigest()
 
+    all_identifiers: set[str] = set()
+    duplicate_across_bundles: set[str] = set()
     for filename in BUNDLES:
         path = output / filename
         if download and not verify_only:
@@ -276,11 +270,25 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
             }
         else:
             raise CollectionError(f"bundle missing; rerun with --download: {path}")
-        verified = verify_bundle(path, official_ids)
+        verified, bundle_ids = verify_bundle(path)
+        duplicate_across_bundles.update(all_identifiers & bundle_ids)
+        all_identifiers.update(bundle_ids)
         manifest["bundles"].append({**transfer, **verified})
 
+    missing = official_ids - all_identifiers
+    unexpected = all_identifiers - official_ids
+    if missing or unexpected:
+        raise CollectionError(
+            f"combined PMCID set mismatch: missing={len(missing)}, "
+            f"unexpected={len(unexpected)}"
+        )
+    if duplicate_across_bundles:
+        raise CollectionError(
+            f"duplicate PMCIDs across bundles: {len(duplicate_across_bundles)}"
+        )
+
     manifest["verification"] = "passed"
-    manifest["unique_pmcids_verified"] = EXPECTED_UNIQUE_PMCIDS
+    manifest["unique_pmcids_verified"] = len(all_identifiers)
     manifest["verified_at_utc_epoch"] = int(time.time())
     target = output / "trec-cds-2015-pmc-manifest.json"
     temporary = target.with_suffix(".json.tmp")
