@@ -13,6 +13,7 @@ from scripts.ingest_trec_cds_pmc import (
     ingest_archive,
     initialize_database,
     _load_official_pmcid_inventory,
+    _source_identity_sha256,
     parse_pmc_nxml,
 )
 
@@ -27,6 +28,32 @@ def nxml(pmcid: str = "12345") -> bytes:
 
 
 class TestPmcNxmlIngestion(unittest.TestCase):
+    def test_source_identity_ignores_volatile_manifest_fields(self):
+        manifest = {
+            "schema": "spark.trec-cds-pmc-snapshot/v1",
+            "collection": "TREC CDS 2015 PMC Open Access Subset",
+            "snapshot_date": "2014-01-21",
+            "official_document_count": 733138,
+            "official_pmcid_list_sha256": "a" * 64,
+            "verified_at_utc_epoch": 100,
+            "bundles": [
+                {
+                    "file": f"pmc-text-{index:02d}.tar.gz",
+                    "archive_sha256": str(index) * 64,
+                    "nxml_members": 183284,
+                    "unique_pmcids": 183284,
+                    "resumed": False,
+                }
+                for index in range(4)
+            ],
+        }
+        first = _source_identity_sha256(manifest)
+        manifest["verified_at_utc_epoch"] = 200
+        manifest["bundles"][0]["resumed"] = True
+        self.assertEqual(first, _source_identity_sha256(manifest))
+        manifest["bundles"][0]["archive_sha256"] = "f" * 64
+        self.assertNotEqual(first, _source_identity_sha256(manifest))
+
     def test_official_inventory_is_hash_and_count_verified(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
