@@ -91,7 +91,7 @@ def _applied_rows(database: Path) -> list[tuple[str, str]]:
     connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
     try:
         return connection.execute(
-            "SELECT filename, status FROM ingest_files WHERE status='applied'"
+            "SELECT filename, status FROM ingest_files WHERE status='applied' ORDER BY id"
         ).fetchall()
     except sqlite3.OperationalError:
         return []

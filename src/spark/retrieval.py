@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from spark.config import load_settings
+from spark.ingest import contains_arabic, normalize_arabic
 from spark.provenance import read_only_uri
 
 MAX_QUERY_CHARS = 4096
@@ -199,6 +200,29 @@ def search(
     connection = sqlite3.connect(read_only_uri(database), uri=True)
     connection.row_factory = sqlite3.Row
     try:
+        if not mesh_expand and contains_arabic(query):
+            has_ar = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='docs_fts_ar'"
+            ).fetchone()
+            if has_ar is not None:
+                norm_query = normalize_arabic(query)
+                if norm_query.strip():
+                    ar_expr = (
+                        build_fts_query_relaxed(norm_query)
+                        if match_mode == "or"
+                        else build_fts_query_narrow(norm_query)
+                        if match_mode == "narrow"
+                        else build_fts_query(norm_query)
+                    )
+                    ar_rows = connection.execute(
+                        """SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,
+                                  bm25(docs_fts_ar) AS score
+                        FROM docs_fts_ar JOIN docs AS d ON d.pmid=docs_fts_ar.pmid
+                        WHERE docs_fts_ar MATCH ? ORDER BY score, d.pmid LIMIT ?""",
+                        (ar_expr, limit),
+                    ).fetchall()
+                    if ar_rows:
+                        return [dict(row) for row in ar_rows]
         rows = connection.execute(
             """SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
             FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid

@@ -111,6 +111,13 @@ def validate_e0_corpus(
         if "pmid" not in doc_columns or "pmid" not in fts_columns:
             raise ValueError("docs and docs_fts must both expose a pmid column")
 
+        use_rowid = False
+        if "spark_meta" in tables:
+            flag = connection.execute(
+                "SELECT value FROM spark_meta WHERE key='fts_rowid_is_pmid'"
+            ).fetchone()
+            use_rowid = flag is not None and str(flag[0]) == "1"
+
         for start in range(0, len(all_pmids), 500):
             batch = all_pmids[start : start + 500]
             placeholders = ",".join("?" for _ in batch)
@@ -120,12 +127,26 @@ def validate_e0_corpus(
                     f"SELECT pmid FROM docs WHERE pmid IN ({placeholders})", batch
                 )
             )
-            present_fts.update(
-                row[0]
-                for row in connection.execute(
-                    f"SELECT pmid FROM docs_fts WHERE pmid IN ({placeholders})", batch
+            if use_rowid:
+                batch_set = set(batch)
+                rowids = [int(pmid) for pmid in batch if pmid.isdigit() and int(pmid) > 0]
+                if rowids:
+                    rowid_placeholders = ",".join("?" for _ in rowids)
+                    present_fts.update(
+                        str(row[0])
+                        for row in connection.execute(
+                            f"SELECT pmid FROM docs_fts WHERE rowid IN ({rowid_placeholders})",
+                            rowids,
+                        )
+                        if str(row[0]) in batch_set
+                    )
+            else:
+                present_fts.update(
+                    row[0]
+                    for row in connection.execute(
+                        f"SELECT pmid FROM docs_fts WHERE pmid IN ({placeholders})", batch
+                    )
                 )
-            )
     finally:
         connection.close()
 
