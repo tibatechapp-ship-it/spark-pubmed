@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import tarfile
 import tempfile
 import unittest
@@ -11,11 +13,56 @@ from scripts.prepare_trec_cds_pmc import (
     CollectionError,
     _pmcid_from_nxml,
     download_resumable,
+    prepare,
     verify_bundle,
 )
 
 
 class TestTrecCdsPmcPreparation(unittest.TestCase):
+    def test_verify_only_uses_saved_inventory_without_network(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            identifiers = ["12345", "12346", "12347", "12348"]
+            inventory = ("\\n".join(identifiers) + "\\n").encode()
+            (root / "pmcid.list.txt").write_bytes(inventory)
+            digest = hashlib.sha256(inventory).hexdigest()
+            for index, identifier in enumerate(identifiers):
+                payload = (
+                    f'<article><article-id pub-id-type="pmc">{identifier}</article-id></article>'
+                ).encode()
+                with tarfile.open(root / f"pmc-text-{index:02d}.tar.gz", "w:gz") as archive:
+                    info = tarfile.TarInfo(f"{identifier}.nxml")
+                    info.size = len(payload)
+                    archive.addfile(info, io.BytesIO(payload))
+            manifest = {
+                "schema": "spark.trec-cds-pmc-snapshot/v1",
+                "collection": "TREC CDS 2015 PMC Open Access Subset",
+                "snapshot_date": "2014-01-21",
+                "official_document_count": 4,
+                "official_pmcid_list_url": "https://trec-cds.org/pmcid.list.txt",
+                "official_pmcid_list_sha256": digest,
+                "bundles": [],
+                "verification": "passed",
+            }
+            (root / "trec-cds-2015-pmc-manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            with (
+                patch("scripts.prepare_trec_cds_pmc.EXPECTED_UNIQUE_PMCIDS", 4),
+                patch(
+                    "scripts.prepare_trec_cds_pmc.BUNDLES",
+                    tuple(f"pmc-text-{index:02d}.tar.gz" for index in range(4)),
+                ),
+                patch(
+                    "scripts.prepare_trec_cds_pmc._request",
+                    side_effect=AssertionError("verify-only must not access the network"),
+                ),
+            ):
+                result = prepare(root, download=False, verify_only=True)
+            self.assertEqual(result["verification"], "passed")
+            self.assertEqual(result["unique_pmcids_verified"], 4)
+            self.assertEqual(len(result["bundles"]), 4)
+
     def test_resume_rejects_partial_content_range_before_appending(self):
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "bundle.tar.gz"
