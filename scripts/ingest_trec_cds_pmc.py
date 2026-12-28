@@ -198,6 +198,40 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _load_official_pmcid_inventory(archives_dir: Path, expected_sha256: str) -> set[str]:
+    """Validate and load the exact organizer inventory used during acquisition."""
+    inventory_path = archives_dir / "pmcid.list.txt"
+    if not inventory_path.is_file():
+        raise PmcIngestError(f"official PMCID inventory is missing: {inventory_path}")
+    payload = inventory_path.read_bytes()
+    actual_sha256 = hashlib.sha256(payload).hexdigest()
+    if not expected_sha256 or actual_sha256 != expected_sha256:
+        raise PmcIngestError("official PMCID inventory SHA-256 does not match manifest")
+    identifiers: set[str] = set()
+    try:
+        lines = payload.decode("utf-8-sig").splitlines()
+    except UnicodeDecodeError as exc:
+        raise PmcIngestError("official PMCID inventory is not valid UTF-8") from exc
+    for line_number, raw in enumerate(lines, 1):
+        value = raw.strip()
+        if value.upper().startswith("PMC"):
+            value = value[3:]
+        if not value:
+            continue
+        if not value.isdigit():
+            raise PmcIngestError(
+                f"invalid official PMCID at inventory line {line_number}: {raw!r}"
+            )
+        if value in identifiers:
+            raise PmcIngestError(f"duplicate official PMCID in inventory: {value}")
+        identifiers.add(value)
+    if len(identifiers) != 733_138:
+        raise PmcIngestError(
+            f"official PMCID inventory count mismatch: {len(identifiers)} != 733138"
+        )
+    return identifiers
+
+
 def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database: Path) -> dict[str, Any]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema") != "spark.trec-cds-pmc-snapshot/v1":
@@ -210,6 +244,11 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
     if set(by_name) != set(EXPECTED_BUNDLES):
         raise PmcIngestError("manifest does not contain exactly the four official bundles")
 
+    if manifest.get("snapshot_date") != "2014-01-21":
+        raise PmcIngestError("unexpected TREC CDS 2015 snapshot date")
+    official_ids = _load_official_pmcid_inventory(
+        archives_dir, str(manifest.get("official_pmcid_list_sha256", ""))
+    )
     database.parent.mkdir(parents=True, exist_ok=True)
     manifest_sha256 = _sha256_file(manifest_path)
     metadata = {
@@ -242,12 +281,34 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
             expected_hash = by_name[name].get("archive_sha256")
             if not expected_hash or _sha256_file(path) != expected_hash:
                 raise PmcIngestError(f"archive SHA-256 does not match manifest: {name}")
-            results.append(ingest_archive(connection, path))
+            result = ingest_archive(connection, path)
+            expected_members = by_name[name].get("nxml_members")
+            expected_unique = by_name[name].get("unique_pmcids")
+            if (
+                expected_members is None
+                or expected_unique is None
+                or result["nxml_count"] != expected_members
+                or result["nxml_count"] != expected_unique
+            ):
+                raise PmcIngestError(
+                    f"archive document count does not match verified manifest: {name}"
+                )
+            results.append(result)
         total = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
         fts_total = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
         if total != 733_138 or fts_total != total:
             raise PmcIngestError(
                 f"corpus count gate failed: docs={total}, fts={fts_total}, expected=733138"
+            )
+        indexed_ids = {
+            row[0] for row in connection.execute("SELECT pmcid FROM pmc_docs")
+        }
+        missing = official_ids - indexed_ids
+        unexpected = indexed_ids - official_ids
+        if missing or unexpected:
+            raise PmcIngestError(
+                "indexed PMCID set differs from organizer inventory: "
+                f"missing={len(missing)}, unexpected={len(unexpected)}"
             )
         connection.execute(
             "INSERT INTO pmc_fts(pmc_fts, rank) VALUES ('integrity-check', 1)"
