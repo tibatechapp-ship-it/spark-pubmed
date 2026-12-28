@@ -10,10 +10,10 @@ from pathlib import Path
 
 from scripts.ingest_trec_cds_pmc import (
     PmcIngestError,
-    ingest_archive,
-    initialize_database,
     _load_official_pmcid_inventory,
     _source_identity_sha256,
+    ingest_archive,
+    initialize_database,
     parse_pmc_nxml,
 )
 
