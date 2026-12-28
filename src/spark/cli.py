@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 import xml.etree.ElementTree as ET
@@ -283,6 +284,22 @@ def build_parser() -> argparse.ArgumentParser:
     api.add_argument("--db", required=True, help="database or snapshot store path")
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8080)
+    api.add_argument(
+        "--allow-public-bind",
+        action="store_true",
+        help=(
+            "explicitly allow a non-loopback bind; requires a bearer token in the "
+            "environment variable named by --auth-token-env"
+        ),
+    )
+    api.add_argument(
+        "--auth-token-env",
+        default="SPARK_API_TOKEN",
+        help="environment variable holding the bearer token (never pass tokens as arguments)",
+    )
+    api.add_argument("--request-timeout", type=float, default=30.0)
+    api.add_argument("--max-concurrent-requests", type=int, default=16)
+    api.add_argument("--rate-limit-per-minute", type=int, default=600)
     migrate = commands.add_parser(
         "migrate-v3",
         help="safely migrate a v2 SPARK database to Schema v3",
@@ -490,7 +507,16 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             limit=args.limit,
         )
     if args.command == "serve":
-        serve_api(args.db, host=args.host, port=args.port)
+        serve_api(
+            args.db,
+            host=args.host,
+            port=args.port,
+            auth_token=os.environ.get(args.auth_token_env) or None,
+            allow_public_bind=args.allow_public_bind,
+            request_timeout=args.request_timeout,
+            max_concurrent_requests=args.max_concurrent_requests,
+            rate_limit_per_minute=args.rate_limit_per_minute,
+        )
         return None
     if args.command == "migrate-v3":
         return migrate_to_v3(args.db, vacuum=not args.no_vacuum)
