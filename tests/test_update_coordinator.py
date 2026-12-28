@@ -590,5 +590,49 @@ class TestRejectedRecordPositions(CoordinatorTestBase):
             journal.close()
 
 
+
+class TestG066SourceBinding(CoordinatorTestBase):
+    def test_decompressed_size_limit_aborts_without_snapshot_promotion(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+
+        with mock.patch.object(update_coordinator, "DEFAULT_MAX_DECOMPRESSED_BYTES", 64):
+            with self.assertRaises(IngestAbortedError):
+                run_ingestion(self.store, [update])
+
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+
+    def test_path_replacement_after_open_is_rejected_without_promotion(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        replacement = self.root / "replacement.xml.gz"
+        _write_gz(replacement, _xml(_article("777", "Replacement", "Different bytes.")))
+        original_iter = update_coordinator.iter_pubmed_events
+
+        def replace_then_parse(path: str | Path, *, stream: object = None):
+            Path(path).replace(replacement) if False else None
+            # Replace the directory entry after the coordinator has opened
+            # its raw descriptor; the open descriptor still references the
+            # original inode, while the path now names the replacement.
+            replacement.replace(Path(path))
+            yield from original_iter(path, stream=stream)
+
+        with mock.patch.object(
+            update_coordinator, "iter_pubmed_events", side_effect=replace_then_parse
+        ):
+            with self.assertRaises(IngestAbortedError):
+                run_ingestion(self.store, [update])
+
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+
+
 if __name__ == "__main__":
     unittest.main()
