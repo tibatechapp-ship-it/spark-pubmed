@@ -40,7 +40,7 @@ from spark.ingest import (
     rejection_of,
 )
 from spark.integrity import CheckResult, ValidationReport
-from spark.provenance import read_only_uri, record_source_event, sha256_file
+from spark.provenance import read_only_uri, record_source_event
 from spark.snapshot_manager import POINTER_NAME, SnapshotStore
 
 DECISION_APPLY = "apply"
@@ -272,9 +272,11 @@ def _apply_source_file(
                     f"({source.size_bytes}B, sha256 {source.sha256})"
                 )
         finally:
-            if capped is not None:
-                capped.close()
-            raw.close()
+            try:
+                if capped is not None:
+                    capped.close()
+            finally:
+                raw.close()
 
         for pmid in deletes:
             prior = connection.execute(
