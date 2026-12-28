@@ -33,8 +33,11 @@ from spark.ingest import (
     INVALID_PMID_REASON,
     _CappedStream,
     _HashingReader,
+    _book_record,
+    _book_rejection_of,
     _record,
     _stat_identity,
+    _sync_arabic_fts,
     fts_rowid,
     initialize_database,
     open_xml,
@@ -89,10 +92,14 @@ def _iter_pubmed_events(
                     )
             stack.append(element)
             continue
-        if element.tag == "PubmedArticle":
+        if element.tag in ("PubmedArticle", "PubmedBookArticle"):
             article_position += 1
-            rejection = rejection_of(element)
-            record = None if rejection else _record(element)
+            if element.tag == "PubmedArticle":
+                rejection = rejection_of(element)
+                record = None if rejection else _record(element)
+            else:
+                rejection = _book_rejection_of(element)
+                record = None if rejection else _book_record(element)
             if len(stack) > 1:
                 stack[-2].remove(element)
             element.clear()
@@ -256,11 +263,14 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
             digest,
         ),
     )
-    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),))
+    rowid = fts_rowid(record["pmid"])
+    mesh_text = " ".join(mesh)
+    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
     connection.execute(
         "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
-        (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
+        (rowid, record["pmid"], title, abstract, mesh_text),
     )
+    _sync_arabic_fts(connection, rowid, str(record["pmid"]), title, abstract, mesh_text)
 
 
 
@@ -419,6 +429,7 @@ def _apply_source_file(
             ).fetchone()
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
+            connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
@@ -577,6 +588,7 @@ def _run_staged(
     # transaction, and the last clean close checkpoints the journal back into
     # the main file and removes the sidecars, so every promoted generation is
     # a single self-sufficient database file.
+    connection.execute("PRAGMA foreign_keys=ON")
     connection.execute("PRAGMA journal_mode=WAL")
     docs_count_before = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     with connection:

@@ -94,6 +94,43 @@ def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
 
 _DOI_RE = re.compile(r"^10\.\d+/\S+$")
 _PMCID_DIGITS_RE = re.compile(r"^(?:PMC)?(\d+)$", re.IGNORECASE)
+_ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+_ARABIC_DIACRITICS_RE = re.compile(
+    r"[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED]"
+)
+_ARABIC_FOLD_TABLE = str.maketrans(
+    {
+        "أ": "ا",
+        "إ": "ا",
+        "آ": "ا",
+        "ٱ": "ا",
+        "ى": "ي",
+        "ة": "ه",
+        "ؤ": "و",
+        "ئ": "ي",
+    }
+)
+
+
+def contains_arabic(text: str) -> bool:
+    """Return True when ``text`` contains any Arabic-script character."""
+    return _ARABIC_RE.search(text) is not None
+
+
+def normalize_arabic(text: str) -> str:
+    """Normalize Arabic variants for indexing/search without altering stored text."""
+    return _ARABIC_DIACRITICS_RE.sub("", text).translate(_ARABIC_FOLD_TABLE)
+
+
+def _format_abstract_sections(nodes: list[ET.Element]) -> str:
+    parts: list[str] = []
+    for node in nodes:
+        body = _text(node)
+        if not body:
+            continue
+        label = (node.attrib.get("Label") or "").strip()
+        parts.append(f"{label}: {body}" if label else body)
+    return " ".join(parts)
 
 
 def _normalize_doi(value: str) -> str:
@@ -124,9 +161,7 @@ def _record(article: ET.Element) -> dict[str, object] | None:
         return None
 
     title = _text(citation.find("ArticleTitle"))
-    abstract = " ".join(
-        filter(None, (_text(x) for x in citation.findall("Abstract/AbstractText")))
-    )
+    abstract = _format_abstract_sections(citation.findall("Abstract/AbstractText"))
     ids: dict[str, str] = {}
     for item in article.findall(".//PubmedData/ArticleIdList/ArticleId"):
         kind = item.attrib.get("IdType", "").lower()
@@ -146,6 +181,64 @@ def _record(article: ET.Element) -> dict[str, object] | None:
         "pmcid": _normalize_pmcid(ids.get("pmc", "")),
         "mesh": mesh,
     }
+
+
+def _book_rejection_of(book: ET.Element) -> dict[str, str] | None:
+    doc = book.find("BookDocument")
+    if doc is None:
+        return {"pmid": "", "reason": "missing BookDocument"}
+    pmid = _text(doc.find("PMID"))
+    if not pmid or not pmid.isdigit() or int(pmid) <= 0:
+        return {"pmid": pmid, "reason": INVALID_PMID_REASON}
+    return None
+
+
+def _book_record(book: ET.Element) -> dict[str, object] | None:
+    doc = book.find("BookDocument")
+    if doc is None:
+        return None
+    pmid = _text(doc.find("PMID"))
+    if not pmid:
+        return None
+    title = _text(doc.find("ArticleTitle")) or _text(doc.find("Book/BookTitle"))
+    abstract = _format_abstract_sections(doc.findall("Abstract/AbstractText"))
+    ids: dict[str, str] = {}
+    for item in book.findall(".//PubmedBookData/ArticleIdList/ArticleId"):
+        kind = item.attrib.get("IdType", "").lower()
+        value = _text(item)
+        if kind and value:
+            ids[kind] = value
+    return {
+        "pmid": pmid,
+        "title": title,
+        "abstract": abstract,
+        "doi": _normalize_doi(ids.get("doi", "")),
+        "pmcid": _normalize_pmcid(ids.get("pmc", "")),
+        "mesh": [],
+    }
+
+
+def _sync_arabic_fts(
+    connection: sqlite3.Connection,
+    rowid: int,
+    pmid: str,
+    title: str,
+    abstract: str,
+    mesh_text: str,
+) -> None:
+    """Keep the sparse normalized Arabic shadow index in sync with docs."""
+    connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
+    if contains_arabic(title) or contains_arabic(abstract) or contains_arabic(mesh_text):
+        connection.execute(
+            "INSERT INTO docs_fts_ar(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+            (
+                rowid,
+                pmid,
+                normalize_arabic(title),
+                normalize_arabic(abstract),
+                normalize_arabic(mesh_text),
+            ),
+        )
 
 
 def iter_pubmed_stream(
@@ -173,10 +266,14 @@ def iter_pubmed_stream(
             if event == "start":
                 stack.append(element)
                 continue
-            if element.tag == "PubmedArticle":
+            if element.tag in ("PubmedArticle", "PubmedBookArticle"):
                 article_position += 1
-                rejection = rejection_of(element)
-                record = None if rejection else _record(element)
+                if element.tag == "PubmedArticle":
+                    rejection = rejection_of(element)
+                    record = None if rejection else _record(element)
+                else:
+                    rejection = _book_rejection_of(element)
+                    record = None if rejection else _book_record(element)
                 if len(stack) > 1:
                     stack[-2].remove(element)
                 element.clear()
@@ -287,6 +384,9 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             content_sha256 TEXT NOT NULL
         );
         CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+            pmid UNINDEXED, title, abstract, mesh
+        );
+        CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts_ar USING fts5(
             pmid UNINDEXED, title, abstract, mesh
         );
         CREATE TABLE IF NOT EXISTS deletion_ledger (
@@ -446,18 +546,15 @@ def ingest_file(
                         (record["pmid"], title, abstract, record["doi"], record["pmcid"],
                          json.dumps(mesh, ensure_ascii=False), digest),
                     )
-                    connection.execute(
-                        "DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),)
-                    )
+                    rowid = fts_rowid(record["pmid"])
+                    mesh_text = " ".join(mesh)
+                    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
                     connection.execute(
                         "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
-                        (
-                            fts_rowid(record["pmid"]),
-                            record["pmid"],
-                            title,
-                            abstract,
-                            " ".join(mesh),
-                        ),
+                        (rowid, record["pmid"], title, abstract, mesh_text),
+                    )
+                    _sync_arabic_fts(
+                        connection, rowid, str(record["pmid"]), title, abstract, mesh_text
                     )
                     connection.execute(
                         "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
@@ -514,6 +611,7 @@ def ingest_file(
                 ).fetchone()
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
                 connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
+                connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
                 connection.execute(
                     """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                     ON CONFLICT(pmid) DO UPDATE SET

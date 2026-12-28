@@ -75,9 +75,12 @@ def initialize_journal(connection: sqlite3.Connection) -> None:
             records_skipped_empty INTEGER NOT NULL DEFAULT 0,
             records_rejected INTEGER NOT NULL DEFAULT 0,
             started_at TEXT NOT NULL DEFAULT '',
-            finished_at TEXT NOT NULL DEFAULT ''
+            finished_at TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (run_id) REFERENCES ingest_runs(id)
         );
         CREATE INDEX IF NOT EXISTS ingest_files_sha ON ingest_files(sha256);
+        CREATE UNIQUE INDEX IF NOT EXISTS ingest_files_applied_once
+            ON ingest_files(sha256) WHERE status = 'applied';
         CREATE INDEX IF NOT EXISTS ingest_files_state
             ON ingest_files(kind, release, sequence, status);
         """
