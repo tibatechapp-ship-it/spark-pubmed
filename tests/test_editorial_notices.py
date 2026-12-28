@@ -230,7 +230,10 @@ class EditorialNoticeTests(unittest.TestCase):
         )
         store = SnapshotStore(self.root / "snapshots")
         run_ingestion(store, [baseline], verify_md5=False)
-        self.assertEqual(fetch_document(store.active_path(), "1")["editorial"]["status"], "retracted")
+        self.assertEqual(
+            fetch_document(store.active_path(), "1")["editorial"]["status"],
+            "retracted",
+        )
         update = self.root / "pubmed26in0001.xml"
         update.write_text(
             "<PubmedArticleSet><DeleteCitation><PMID>9</PMID></DeleteCitation>"
@@ -238,7 +241,10 @@ class EditorialNoticeTests(unittest.TestCase):
             encoding="utf-8",
         )
         run_ingestion(store, [update], verify_md5=False)
-        self.assertEqual(fetch_document(store.active_path(), "1")["editorial"]["status"], "no_notice")
+        self.assertEqual(
+            fetch_document(store.active_path(), "1")["editorial"]["status"],
+            "no_notice",
+        )
 
 
 if __name__ == "__main__":
