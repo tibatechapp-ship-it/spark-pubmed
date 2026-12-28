@@ -3,6 +3,24 @@
 All notable changes to SPARK are documented here. The format follows
 Keep a Changelog; versioning follows SemVer.
 
+## Unreleased
+
+### Security
+- Fail closed on internal DTD entity declarations (entity-expansion / billion-laughs) across
+  `ingest`, `update` and `mesh-ingest` via the new byte-preserving `spark.xml_guard`.
+- Read-only HTTP API: loopback-only binds unless explicitly opted in with a bearer token,
+  constant-time token comparison, per-client rate limits, bounded worker pool, socket timeouts
+  and a 4096-character query cap.
+
+### Added
+- `spark serve` flags: `--allow-public-bind`, `--auth-token-env`, `--request-timeout`,
+  `--max-concurrent-requests`, `--rate-limit-per-minute`.
+- `py.typed` marker so downstream type checkers consume SPARK's annotations.
+
+### Fixed
+- README quickstart now matches the coordinator-default `spark ingest` behaviour (`--db` is a
+  snapshot-store root; `--legacy` writes a plain database).
+
 ## Unreleased — 2026-12-28
 
 E0 audit completion round: the store-lock migration hardening, the sign-off

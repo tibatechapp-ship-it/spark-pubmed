@@ -45,8 +45,13 @@ python -m pip install -e '.[retrieval]'
 ### Core workflow
 
 ```bash
-spark ingest path/to/pubmed.xml.gz --db out/spark.db
-spark update path/to/pubmed25n0001.xml.gz --store out/store
+# Production feed (default): --db is a snapshot-store ROOT directory
+spark ingest path/to/pubmed26n0001.xml.gz --db out/store
+spark update path/to/pubmed26n0002.xml.gz --store out/store
+spark search "heart failure" --db out/store --limit 100
+
+# Ad-hoc single database: opt out of the coordinator with --legacy
+spark ingest path/to/pubmed.xml.gz --db out/spark.db --legacy
 spark mesh-ingest path/to/desc.xml --db out/spark.db --dictionary-version 2026a
 spark search "heart failure" --db out/spark.db --limit 100
 spark search "heart failure" --db out/spark.db --match-mode and  # frozen baseline reproduction
@@ -64,7 +69,7 @@ Default matching is the adopted E1 OR-relaxed policy (`docs/adr/ADR-0004-e1-or-d
 
 MeSH data must be staged from an official release with its matching DTD. `pubmed-search` retrieves metadata only through the NCBI E-utilities API; results are candidate records for later verification, never evidence, and no corpus download or content execution happens. Set `SPARK_PUBMED_API_KEY` to use your own NCBI API key for the published rate limits; HTTPS origin, timeout and response-size caps are enforced from the runtime settings. MCP search retrieves metadata only; it does not authorize downloading, installing or executing a server. `evaluate-trec` scores TREC runfiles with trec_eval-convention metrics and a freeze manifest; `validate-e0` enforces the E0 query-freeze criteria against the populated template; `baseline-manifest` records the official NLM baseline release identity (metadata and MD5 sidecar samples only — it never downloads corpus files). `validate-e0-judgments` enforces the judgment-side freeze criteria (two initial assessments, adjudication consistency, per-query relevant coverage). The frozen e0-v1 evaluation set lives in `docs/e0/`: `queries.csv` (50 eligible queries across 10 topic strata), `judgments.csv` (96 anchor records with two initial assessments and 12 adjudications), `candidate_pool.csv` and `freeze-manifest.json` (status: frozen pending independent sign-off; limitations disclosed in its change log).
 
-`spark update` is the full coordinator path that `spark ingest` deliberately bypasses: it plans one decision per file against the ingest journal, re-verifies every source SHA-256 fingerprint immediately before its bytes are applied, runs the validation gate and promotes an immutable snapshot generation under a cross-process lock. Use it for production feeds; keep `spark ingest` for ad-hoc single-file imports into a standalone database. `mesh-ingest` performs an atomic dictionary replacement — descriptors absent from the incoming release are removed — and `--dictionary-version` records the release identity while rejecting an older version than the stored one.
+`spark ingest` **defaults to the coordinator** (ADR-0002): `--db` is a snapshot-store root directory, and the run plans one decision per file against the ingest journal, re-verifies every source SHA-256 fingerprint immediately before its bytes are applied, runs the validation gate and promotes an immutable snapshot generation under a cross-process lock. `spark update` is the multi-file coordinator entry point for ordered production feeds. Pass `--legacy` to `spark ingest` to write a plain single SQLite database instead (no snapshots, journal or validation gate); that path is transitional and carries no ordering guarantees. `mesh-ingest` performs an atomic dictionary replacement — descriptors absent from the incoming release are removed — and `--dictionary-version` records the release identity while rejecting an older version than the stored one.
 
 ## Technical asset inventory
 
@@ -86,6 +91,19 @@ All SPARK-owned executable logic, orchestration, tests and adapters are Python. 
 - Load local model files only; do not enable remote custom code.
 - Treat MCP registry entries and tool descriptions as untrusted data.
 - Do not infer scientific claim support from ranking, matching text or citation identity.
+- Reject XML prologs that declare internal DTD entities (entity-expansion / billion-laughs defence)
+  before any byte reaches the parser; the public NLM external `DOCTYPE` remains accepted.
+- Keep the HTTP API on loopback unless a bearer token and an explicit public-bind opt-in are set.
+
+### Known platform constraints
+
+- Snapshot cross-process locking uses `fcntl.flock` (POSIX). On platforms without `fcntl` the lock
+  degrades to a warned no-op; single-writer operation must then be enforced externally. CI runs on
+  Linux only.
+- The XML prolog guard accepts ASCII-compatible (UTF-8) and BOM-marked UTF-16 prologs; other
+  encodings fail closed.
+- The decompression cap bounds gzip output, not parser-level amplification; the entity guard is
+  the control that bounds the latter.
 
 ## Evaluation status
 
@@ -102,6 +120,21 @@ spark capsule verify out/run.capsule.json --allow-outside-paths
 ```
 
 The verifier checks the capsule digest and every referenced file. A capsule is an integrity record, not a digital signature. See [SPARK Run Capsule](docs/SPARK_RUN_CAPSULE.md).
+
+## Local HTTP API
+
+```bash
+spark serve --db out/store                      # loopback only, no token required
+SPARK_API_TOKEN=... spark serve --db out/store  # bearer token enforced on /v1 and /ready
+SPARK_API_TOKEN=... spark serve --db out/store --host 0.0.0.0 --allow-public-bind
+```
+
+The server is read-only. Non-loopback binds are refused unless `--allow-public-bind` is passed
+**and** a token is present in the environment variable named by `--auth-token-env`
+(default `SPARK_API_TOKEN`); tokens are never accepted as command-line arguments. Requests are
+rate-limited per client (`--rate-limit-per-minute`, default 600), served by a bounded worker pool
+(`--max-concurrent-requests`, default 16) and subject to socket timeouts (`--request-timeout`,
+default 30s). `/health` stays unauthenticated for container probes.
 
 ## Docker
 
