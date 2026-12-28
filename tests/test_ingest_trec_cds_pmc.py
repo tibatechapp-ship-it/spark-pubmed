@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import sqlite3
 import tarfile
@@ -12,6 +13,7 @@ from scripts.ingest_trec_cds_pmc import (
     ingest_archive,
     initialize_database,
     parse_pmc_nxml,
+    _load_official_pmcid_inventory,
 )
 
 
@@ -25,6 +27,28 @@ def nxml(pmcid: str = "12345") -> bytes:
 
 
 class TestPmcNxmlIngestion(unittest.TestCase):
+    def test_official_inventory_is_hash_and_count_verified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            payload = b"12345\\n67890\\n"
+            (root / "pmcid.list.txt").write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            self.assertEqual(
+                _load_official_pmcid_inventory(root, digest, expected_count=2),
+                {"12345", "67890"},
+            )
+
+    def test_official_inventory_rejects_hash_mismatch_and_duplicates(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "pmcid.list.txt"
+            path.write_text("12345\\n12345\\n", encoding="utf-8")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(PmcIngestError, "duplicate official PMCID"):
+                _load_official_pmcid_inventory(root, digest, expected_count=2)
+            with self.assertRaisesRegex(PmcIngestError, "SHA-256"):
+                _load_official_pmcid_inventory(root, "0" * 64, expected_count=2)
+
     def test_parse_preserves_pmcid_and_full_text_fields(self):
         record = parse_pmc_nxml(nxml(), member_name="12345.nxml")
         self.assertEqual(record["pmcid"], "12345")
