@@ -77,39 +77,80 @@ class EditorialNoticeTests(unittest.TestCase):
 
     def test_notice_publication_types_work_without_a_pmid_relationship(self) -> None:
         self._xml(
-            article("101", publication_types="<PublicationType>Retraction Notice</PublicationType>"),
-            article("102", publication_types="<PublicationType>Expression of Concern</PublicationType>"),
-            article("103", publication_types="<PublicationType>Published Erratum</PublicationType>"),
+            article(
+                "101",
+                publication_types="<PublicationType>Retraction Notice</PublicationType>",
+            ),
+            article(
+                "102",
+                publication_types="<PublicationType>Expression of Concern</PublicationType>",
+            ),
+            article(
+                "103",
+                publication_types="<PublicationType>Published Erratum</PublicationType>",
+            ),
         )
         ingest_file(self.root / "pubmed26n0001.xml", self.database)
-        self.assertEqual(fetch_document(self.database, "101")["editorial"]["status"], "retraction_notice")
-        self.assertEqual(fetch_document(self.database, "102")["editorial"]["status"], "concern_notice")
-        self.assertEqual(fetch_document(self.database, "103")["editorial"]["status"], "correction_notice")
+        self.assertEqual(
+            fetch_document(self.database, "101")["editorial"]["status"],
+            "retraction_notice",
+        )
+        self.assertEqual(
+            fetch_document(self.database, "102")["editorial"]["status"],
+            "concern_notice",
+        )
+        self.assertEqual(
+            fetch_document(self.database, "103")["editorial"]["status"],
+            "correction_notice",
+        )
 
     def test_reverse_links_and_notice_record_statuses(self) -> None:
         self._xml(
-            article("901", relationship("RetractionOf", "1"),
-                    "<PublicationType>Retraction Notice</PublicationType>"),
-            article("902", relationship("ExpressionOfConcernFor", "2"),
-                    "<PublicationType>Expression of Concern</PublicationType>"),
-            article("903", relationship("ErratumFor", "3"),
-                    "<PublicationType>Published Erratum</PublicationType>"),
+            article(
+                "901",
+                relationship("RetractionOf", "1"),
+                "<PublicationType>Retraction Notice</PublicationType>",
+            ),
+            article(
+                "902",
+                relationship("ExpressionOfConcernFor", "2"),
+                "<PublicationType>Expression of Concern</PublicationType>",
+            ),
+            article(
+                "903",
+                relationship("ErratumFor", "3"),
+                "<PublicationType>Published Erratum</PublicationType>",
+            ),
             article("1"), article("2"), article("3"),
         )
         ingest_file(self.root / "pubmed26n0001.xml", self.database)
-        self.assertEqual(fetch_document(self.database, "1")["editorial"]["status"], "retracted")
+        self.assertEqual(
+            fetch_document(self.database, "1")["editorial"]["status"],
+            "retracted",
+        )
         self.assertEqual(fetch_document(self.database, "2")["editorial"]["status"], "concern")
         self.assertEqual(fetch_document(self.database, "3")["editorial"]["status"], "corrected")
-        self.assertEqual(fetch_document(self.database, "901")["editorial"]["status"], "retraction_notice")
-        self.assertEqual(fetch_document(self.database, "902")["editorial"]["status"], "concern_notice")
-        self.assertEqual(fetch_document(self.database, "903")["editorial"]["status"], "correction_notice")
+        self.assertEqual(
+            fetch_document(self.database, "901")["editorial"]["status"],
+            "retraction_notice",
+        )
+        self.assertEqual(
+            fetch_document(self.database, "902")["editorial"]["status"],
+            "concern_notice",
+        )
+        self.assertEqual(
+            fetch_document(self.database, "903")["editorial"]["status"],
+            "correction_notice",
+        )
 
     def test_relationship_without_pmid_is_preserved_and_classified_by_type(self) -> None:
-        self._xml(article(
-            "901",
-            relationship("RetractionOf"),
-            "<PublicationType>Retraction Notice</PublicationType>",
-        ))
+        self._xml(
+            article(
+                "901",
+                relationship("RetractionOf"),
+                "<PublicationType>Retraction Notice</PublicationType>",
+            )
+        )
         ingest_file(self.root / "pubmed26n0001.xml", self.database)
         editorial = fetch_document(self.database, "901")["editorial"]
         self.assertEqual(editorial["status"], "retraction_notice")
@@ -141,7 +182,10 @@ class EditorialNoticeTests(unittest.TestCase):
             encoding="utf-8",
         )
         ingest_file(deletion, self.database)
-        self.assertEqual(fetch_document(self.database, "1")["editorial"]["status"], "no_notice")
+        self.assertEqual(
+            fetch_document(self.database, "1")["editorial"]["status"],
+            "no_notice",
+        )
 
     def test_editorial_status_is_attached_to_search_and_evidence(self) -> None:
         self._xml(article("1", relationship("RetractionIn", "2")))
