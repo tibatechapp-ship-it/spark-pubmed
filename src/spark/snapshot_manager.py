@@ -30,7 +30,6 @@ except ImportError:  # pragma: no cover
 from spark.ingest_journal import utcnow_iso
 from spark.integrity import ValidationReport
 from spark.provenance import read_only_uri
-from spark.provenance import read_only_uri
 
 SNAPSHOT_FILENAME = "spark.sqlite3"
 POINTER_NAME = "current"
