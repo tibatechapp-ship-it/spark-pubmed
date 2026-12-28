@@ -329,8 +329,7 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
                 "and provide a larger volume"
             )
 
-    # Retain the exact organizer list used for this verification.
-    list_path.write_bytes(list_bytes)
+    # Retain the exact organizer list used for this verification after all checks pass.
     manifest["official_pmcid_list_sha256"] = hashlib.sha256(list_bytes).hexdigest()
 
     all_identifiers: set[str] = set()
@@ -364,6 +363,9 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
             f"duplicate PMCIDs across bundles: {len(duplicate_across_bundles)}"
         )
 
+    list_temporary = list_path.with_suffix(".txt.tmp")
+    list_temporary.write_bytes(list_bytes)
+    list_temporary.replace(list_path)
     manifest["verification"] = "passed"
     manifest["unique_pmcids_verified"] = len(all_identifiers)
     manifest["verified_at_utc_epoch"] = int(time.time())
