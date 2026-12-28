@@ -364,19 +364,43 @@ class SnapshotStore:
 
     # ------------------------------------------------------------------- lock
     @contextlib.contextmanager
-    def locked(self) -> Iterator[None]:
-        """Serialize coordinated runs on this store across processes."""
+    def locked(self, timeout: float | None = None) -> Iterator[None]:
+        """Serialize coordinated runs on this store across processes.
+
+        With ``timeout=None`` (the default) acquisition blocks until the lock
+        is free, matching the historical behaviour. With a positive ``timeout``
+        acquisition is bounded: a stuck holder surfaces as ``TimeoutError``
+        naming the lock path instead of blocking the caller forever (the same
+        fail-fast contract ``rollback`` applies to its own acquisition). On
+        platforms without ``fcntl`` this lock degrades to a warned no-op so
+        imports stay portable — but destructive whole-store operations that
+        depend on exclusion (``migrate_to_v3``) refuse to run on such
+        platforms instead of relying on this degraded mode.
+        """
         self.root.mkdir(parents=True, exist_ok=True)
         handle = self.lock_path.open("a+")
         try:
-            if fcntl is not None:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            else:
+            if fcntl is None:
                 warnings.warn(
                     "fcntl is unavailable; snapshot store lock is degraded to a no-op",
                     RuntimeWarning,
                     stacklevel=2,
                 )
+            elif timeout is None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            else:
+                deadline = time.monotonic() + max(timeout, 0.0)
+                while True:
+                    try:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(
+                                f"snapshot store lock not acquired within "
+                                f"{max(timeout, 0.0)}s: {self.lock_path}"
+                            ) from None
+                        time.sleep(0.02)
             yield
         finally:
             handle.close()
