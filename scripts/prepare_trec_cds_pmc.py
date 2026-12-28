@@ -95,6 +95,16 @@ def download_resumable(url: str, destination: Path) -> dict[str, Any]:
         )
 
     offset = part.stat().st_size if part.exists() else 0
+    if offset == expected:
+        digest = _sha256_file(part)
+        part.replace(destination)
+        return {
+            **metadata,
+            "bytes": expected,
+            "sha256": digest,
+            "resumed": True,
+            "already_present": False,
+        }
     headers: dict[str, str] = {}
     if (
         offset
@@ -103,8 +113,7 @@ def download_resumable(url: str, destination: Path) -> dict[str, Any]:
         and offset < expected
     ):
         headers["Range"] = f"bytes={offset}-"
-        if metadata["etag"]:
-            headers["If-Range"] = metadata["etag"]
+        headers["If-Range"] = metadata["etag"] or metadata["last_modified"]
     elif offset:
         part.unlink()
         offset = 0
@@ -206,10 +215,10 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
                     continue
                 if not member.isfile():
                     raise CollectionError(f"non-regular archive member rejected: {member.name}")
+                if member.size > MAX_NXML_BYTES:
+                    raise CollectionError(f"archive member exceeds safety limit: {member.name}")
                 if not member.name.lower().endswith(".nxml"):
                     continue
-                if member.size > MAX_NXML_BYTES:
-                    raise CollectionError(f"NXML exceeds safety limit: {member.name}")
                 extracted = archive.extractfile(member)
                 if extracted is None:
                     raise CollectionError(f"cannot read archive member: {member.name}")
