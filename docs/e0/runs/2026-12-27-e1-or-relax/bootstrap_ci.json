@@ -1,16 +1,17 @@
 {
-  "mrr_at_10": {
-    "point_estimate": 0.463468253968254,
-    "ci95_low": 0.35003968253968254,
-    "ci95_high": 0.5780793650793651,
-    "resamples": 10000,
-    "seed": 20261227
-  },
-  "pooled_recall_at_100": {
-    "point_estimate": 0.96,
-    "ci95_low": 0.9,
-    "ci95_high": 1.0,
-    "resamples": 10000,
-    "seed": 20261227
-  }
+    "mrr_at_10": {
+        "point_estimate": 0.5034682539682539,
+        "ci95_low": 0.3905793650793651,
+        "ci95_high": 0.6184126984126984,
+        "resamples": 10000,
+        "seed": 20261227,
+        "note": "Regenerated 2026-12-29 from the frozen per_query_comparison.json MRR@10 values (paired query bootstrap, seed 20261227). The previous artifact recorded a point estimate of 0.463468 that did not match any committed ranking artifact; the frozen rankings and per-query table give 0.503468 (verified by recomputing MRR@10 directly from rankings_e1_or.json and judgments_labels.json)."
+    },
+    "pooled_recall_at_100": {
+        "point_estimate": 1.0,
+        "ci95_low": 1.0,
+        "ci95_high": 1.0,
+        "resamples": 10000,
+        "seed": 20261227
+    }
 }

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 
 SCHEMA = (
@@ -239,3 +240,46 @@ def editorial_statuses(
 def editorial_status(connection: sqlite3.Connection, pmid: str) -> dict[str, Any]:
     """Return one record's editorial status; absent data remains unknown."""
     return editorial_statuses(connection, [pmid])[str(pmid)]
+
+
+def backfill_notices(
+    connection: sqlite3.Connection,
+    source_files: list[str | Path],
+) -> dict[str, int]:
+    """Re-extract editorial notices for already-indexed records from source XML.
+
+    Databases indexed before editorial-notice tracking existed have no
+    ``docs_notices``/``notice_targets`` rows, so every record resolves to
+    ``unknown`` — which must never be read as "healthy". Given the same
+    source files the records came from, this re-extracts relationship and
+    publication-type metadata and repopulates the notice tables without
+    touching ``docs`` content, FTS rows or content hashes.
+
+    Records whose PMID is not present in ``docs`` are skipped: backfill
+    describes the existing index, it never imports documents. The caller owns
+    the transaction (``spark notices-backfill`` commits once at the end), so a
+    failure mid-file rolls the whole backfill back instead of leaving a
+    partially repopulated state.
+    """
+    from spark.ingest import iter_pubmed_stream  # local import: avoids a cycle
+
+    stats = {"files": 0, "articles_seen": 0, "records_updated": 0, "records_skipped": 0}
+    for source in source_files:
+        stats["files"] += 1
+        for kind, payload in iter_pubmed_stream(source):
+            if kind != "article":
+                continue
+            pmid = str(payload["pmid"])
+            stats["articles_seen"] += 1
+            exists = connection.execute(
+                "SELECT 1 FROM docs WHERE pmid=?", (pmid,)
+            ).fetchone()
+            if exists is None:
+                stats["records_skipped"] += 1
+                continue
+            record_notices = payload.get("_meta", {}).get("notices")
+            if record_notices is None:
+                record_notices = []
+            store(connection, pmid, record_notices or [])
+            stats["records_updated"] += 1
+    return stats

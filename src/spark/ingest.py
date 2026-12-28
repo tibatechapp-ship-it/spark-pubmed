@@ -17,6 +17,7 @@ from spark import notices
 from spark.ingest_journal import utcnow_iso
 from spark.provenance import is_schema_v3, record_source_event
 from spark.source_manifest import parse_pubmed_filename
+from spark.xml_guard import guard as guard_xml_prolog
 
 # Real PubMed baseline files decompress to roughly 0.1-1.5 GB, so the default
 # cap leaves generous headroom while still failing closed on decompression
@@ -84,13 +85,19 @@ def _stat_identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
 
 
 def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
-    """Open ``path`` for streaming, optionally capping decompressed bytes."""
+    """Open ``path`` for streaming, optionally capping decompressed bytes.
+
+    The stream is wrapped in the entity-expansion prolog guard, so every
+    consumer of ``open_xml`` (PubMed ingest, MeSH ingest, the coordinator's
+    default path) fails closed on hostile or truncated prologs before any
+    parser sees them.
+    """
     stream = cast(
         BinaryIO, gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
     )
-    if max_decompressed_bytes is None:
-        return stream
-    return cast(BinaryIO, _CappedStream(stream, max_decompressed_bytes))
+    if max_decompressed_bytes is not None:
+        stream = cast(BinaryIO, _CappedStream(stream, max_decompressed_bytes))
+    return cast(BinaryIO, guard_xml_prolog(stream))
 
 
 _DOI_RE = re.compile(r"^10\.\d+/\S+$")
@@ -483,7 +490,9 @@ def iter_pubmed_stream(
             stack.pop()
 
     if stream is not None:
-        yield from _walk(stream)
+        # Caller-supplied streams must clear the same prolog guard as
+        # open_xml: no ingestion path may reach a parser unguarded.
+        yield from _walk(guard_xml_prolog(stream))
     else:
         with open_xml(source, max_decompressed_bytes) as opened:
             yield from _walk(opened)

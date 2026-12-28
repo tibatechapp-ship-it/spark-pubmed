@@ -20,7 +20,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import shutil
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -200,13 +199,17 @@ def migrate_to_v3(
                 raise ValueError(
                     f"snapshot store {store_root} has no active generation"
                 )
-            return _migrate_database(db_path, vacuum=vacuum)
+            return _migrate_database(
+                db_path, vacuum=vacuum, lock_timeout=lock_timeout
+            )
     path = Path(target)
     if not path.is_file():
         raise ValueError(f"database not found: {path}")
     lock_path = path.parent / f".{path.name}.v3-migrate.lock"
     with _exclusive_file_lock(lock_path, lock_timeout):
-        return _migrate_database(path, vacuum=vacuum)
+        return _migrate_database(
+            path, vacuum=vacuum, lock_timeout=lock_timeout
+        )
 
 
 def _get_or_create_source_blob(
@@ -256,7 +259,72 @@ def _table_type(connection: sqlite3.Connection, name: str) -> str | None:
     return str(row[0]) if row is not None else None
 
 
-def _migrate_database(db_path: Path, *, vacuum: bool) -> dict[str, Any]:
+def _checkpoint_into_main_file(
+    db_path: Path, timeout_seconds: float
+) -> None:
+    """Truncate-checkpoint the WAL into ``db_path`` or fail closed.
+
+    ``PRAGMA wal_checkpoint(TRUNCATE)`` returns ``(busy, log_frames,
+    checkpointed_frames)``. A non-zero ``busy`` value — or any mismatch
+    between the logged and checkpointed frame counts — means committed
+    transactions are still parked in the ``-wal`` sidecar (an active reader
+    transaction, for example), so the main file alone is not a complete
+    snapshot and a staging copy built from it would silently lose data.
+    This function refuses in that case instead of proceeding.
+
+    A bounded ``busy_timeout`` lets SQLite wait briefly for a transient
+    reader before failing with ``TimeoutError`` that names the database and
+    the frames still pending.
+    """
+    with closing(sqlite3.connect(db_path)) as pre:
+        pre.execute(
+            f"PRAGMA busy_timeout={int(max(timeout_seconds, 0.0) * 1000)}"
+        )
+        try:
+            busy, log_frames, checkpointed_frames = pre.execute(
+                "PRAGMA wal_checkpoint(TRUNCATE)"
+            ).fetchone()
+        except sqlite3.OperationalError as exc:
+            raise TimeoutError(
+                f"v3 migration could not checkpoint the WAL of {db_path} "
+                f"within {timeout_seconds}s: {exc}. An active reader or "
+                "writer holds the database; close it and retry."
+            ) from exc
+        finally:
+            pre.execute("PRAGMA busy_timeout=0")
+        if busy or (log_frames != checkpointed_frames):
+            raise TimeoutError(
+                "v3 migration refused to stage an incomplete snapshot of "
+                f"{db_path}: wal_checkpoint(TRUNCATE) left "
+                f"{log_frames - checkpointed_frames} of {log_frames} WAL "
+                "frames uncheckpointed, which means an active connection "
+                "holds committed transactions. Close readers and retry."
+            )
+
+
+def _stage_snapshot_copy(db_path: Path, staging: Path) -> None:
+    """Create a consistent staging snapshot via the SQLite backup API.
+
+    The backup API produces a fully consistent copy including WAL content
+    visible to the reading connection, unlike a raw ``shutil.copy2`` of the
+    main file. It also runs inside a read snapshot, so a racing writer
+    cannot yield a torn copy.
+    """
+    with closing(sqlite3.connect(db_path)) as source, closing(
+        sqlite3.connect(staging)
+    ) as target:
+        source.backup(target)
+    # The backup API writes a standalone rollback-journal database; any
+    # sidecar left over from a previous interrupted attempt must not survive.
+    for suffix in ("-wal", "-shm"):
+        sidecar = staging.with_name(staging.name + suffix)
+        if sidecar.exists():
+            sidecar.unlink()
+
+
+def _migrate_database(
+    db_path: Path, *, vacuum: bool, lock_timeout: float
+) -> dict[str, Any]:
     """Perform the staged v3 migration; the caller holds the exclusive lock."""
     bytes_before = db_path.stat().st_size
 
@@ -285,18 +353,13 @@ def _migrate_database(db_path: Path, *, vacuum: bool) -> dict[str, Any]:
     staging = db_path.with_name(f".{db_path.name}.v3-migrating.db")
     if staging.exists():
         staging.unlink()
-    # The staging copy is made with shutil.copy2, which copies only the main
-    # database file. If the target is in WAL mode with committed transactions
-    # still sitting in its ``-wal`` sidecar, a raw file copy would silently
-    # migrate an older snapshot of the data and the sidecar cleanup after the
-    # atomic replace would drop those committed writes. Under the caller's
-    # exclusive lock no writer is active, so a checkpoint truncates the WAL
-    # into the main file first and makes the copy complete. In rollback-journal
-    # mode this is a no-op; a busy checkpoint cannot occur because the lock is
-    # held, and any checkpoint failure still fails closed before staging.
-    with closing(sqlite3.connect(db_path)) as pre:
-        pre.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    shutil.copy2(db_path, staging)
+    # Committed transactions parked in a WAL sidecar must land in the main
+    # file before any copy is taken; a raw copy of the main file alone would
+    # silently migrate an older dataset. The checkpoint verifies its own
+    # result and refuses when an active connection keeps frames pending, so
+    # the migration never stages an incomplete snapshot (P0 hardening).
+    _checkpoint_into_main_file(db_path, timeout_seconds=lock_timeout)
+    _stage_snapshot_copy(db_path, staging)
 
     try:
         with closing(sqlite3.connect(staging)) as connection:
@@ -427,6 +490,20 @@ def _migrate_database(db_path: Path, *, vacuum: bool) -> dict[str, Any]:
         if failing:
             raise RuntimeError(f"v3 migration failed integrity gate: {', '.join(failing)}")
 
+        # The replace is atomic, but it must happen while the source has no
+        # data still parked in its WAL: the verified checkpoint guarantees
+        # every reader-visible transaction lives in the main file. Only the
+        # ``-wal`` sidecar can hold committed frames; a non-empty ``-shm``
+        # is a shared-memory index rebuilt on open and is not data. If a
+        # WAL with pending frames reappeared (an external writer raced the
+        # exclusive lock contract), refuse rather than dropping it.
+        pending_wal = Path(f"{db_path}-wal")
+        if pending_wal.exists() and pending_wal.stat().st_size > 0:
+            raise RuntimeError(
+                f"v3 migration refused to replace {db_path}: the "
+                f"{pending_wal.name} sidecar reappeared with "
+                f"{pending_wal.stat().st_size} bytes of pending data"
+            )
         os.replace(staging, db_path)
         for suffix in ("-wal", "-shm"):
             sidecar = Path(f"{db_path}{suffix}")

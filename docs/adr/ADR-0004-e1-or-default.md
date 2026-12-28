@@ -19,8 +19,17 @@ per-metric, per-judgment-policy regression reports:
 | Arm | MRR@10 [CI95] | Pooled Recall@100 [CI95] | Zero-result queries | Regression events |
 |---|---|---|---|---|
 | baseline AND | 0.04 | — | 39/50 | — |
-| E1 OR-relaxed (`e1-or-relax-r2`) | 0.463 [0.350, 0.578] | 0.96 [0.90, 1.00] | 0/50 | 1 |
+| E1 OR-relaxed (`e1-or-relax`) | 0.5035 [0.3906, 0.6184] | 1.00 [1.00, 1.00] | 0/50 | 1 |
 | E4 generic-narrow | 0.083 [0.020, 0.163] | 0.07 [0.02, 0.14] | 21/50 | 0 |
+
+Correction (2026-12-29): the E1 row previously cited 0.463 [0.350, 0.578] and
+0.96 [0.90, 1.00], which matched a stale `bootstrap_ci.json` whose point
+estimate corresponds to no committed ranking artifact. The figures above were
+regenerated from the frozen per-query artifacts (`per_query_comparison.json`,
+seed 20261227, 10,000 resamples) and verified by recomputing MRR@10 directly
+from `rankings_e1_or.json` against `judgments_labels.json`. The disclosed
+regression event is unchanged: e0q018, P@10 under `unjudged_excluded`,
+1.0 → 0.5.
 
 The single E1 regression event is e0q018 under the `unjudged_excluded` P@10
 policy (1.0 → 0.5); MRR@10 and pooled Recall@100 are U-invariant and show no

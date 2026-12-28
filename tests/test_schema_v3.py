@@ -7,6 +7,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from spark import (
@@ -279,3 +280,244 @@ class TestSchemaV3MigrationAndLifecycle(unittest.TestCase):
             # Migrated index stays fully searchable after the checkpoint fix.
             hits = retrieval.search(db, "WAL-only committed title")
             self.assertEqual([h["pmid"] for h in hits], ["2"])
+
+
+    def _assert_snapshot_healthy(self, db: Path) -> None:
+        """Assert every integrity check passes, ignoring journal_clean for
+        standalone ingest databases that legitimately have no journal tables
+        (same rule the migration gate itself applies)."""
+        failing = [
+            c.name
+            for c in integrity.validate_snapshot(db).checks
+            if not c.ok and c.name != "journal_clean"
+        ]
+        self.assertEqual(failing, [])
+
+    def _snapshot_counts(self, db: Path) -> dict[str, int]:
+        connection = sqlite3.connect(db)
+        try:
+            counts = {
+                "docs": connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0],
+                "rejected": connection.execute(
+                    "SELECT COUNT(*) FROM rejected_records"
+                ).fetchone()[0],
+            }
+        finally:
+            connection.close()
+        return counts
+
+    PINNED_UPDATE_XML = (
+        '<?xml version="1.0" encoding="utf-8"?><PubmedArticleSet>'
+        "<PubmedArticle><MedlineCitation><PMID>1</PMID><Article>"
+        "<Journal><Title>JAMA</Title>"
+        "<JournalIssue><PubDate><Year>2027</Year></PubDate></JournalIssue></Journal>"
+        "<ArticleTitle>WAL-committed revised title</ArticleTitle>"
+        "<Abstract><AbstractText>Committed inside the WAL while a reader "
+        "pins an older snapshot.</AbstractText></Abstract>"
+        "<Language>eng</Language></Article>"
+        "</MedlineCitation></PubmedArticle></PubmedArticleSet>"
+    )
+
+    def test_pinned_reader_blocks_wal_checkpoint_and_migration_refuses(self) -> None:
+        """A reader whose snapshot predates committed WAL frames pins the
+        WAL: the TRUNCATE checkpoint cannot move the frames, the migration
+        must refuse, and the original database must stay fully intact.
+
+        The WAL write goes through the real ingestion path so docs, FTS and
+        content hashes stay mutually consistent (any divergence must be
+        attributable to the checkpoint refusal, not to the test mutation).
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "spark.db"
+            xml = _write_gz(
+                Path(directory) / "baseline.xml.gz", _make_baseline_xml(5)
+            )
+            ingest.ingest_file(xml, db)
+            before_counts = self._snapshot_counts(db)
+
+            writer = sqlite3.connect(db)
+            writer.execute("PRAGMA journal_mode=WAL")
+            reader = sqlite3.connect(db)
+            # Reader opens its snapshot BEFORE the ingestion commits, so the
+            # committed frames sit outside its read mark.
+            reader.execute("BEGIN")
+            reader.execute("SELECT COUNT(*) FROM docs").fetchone()
+            update = _write_gz(
+                Path(directory) / "pinned_update.xml.gz", self.PINNED_UPDATE_XML
+            )
+            ingest.ingest_file(update, db)
+            wal = db.with_name(db.name + "-wal")
+            self.assertTrue(wal.exists() and wal.stat().st_size > 0)
+            try:
+                with self.assertRaises(TimeoutError):
+                    schema_v3.migrate_to_v3(db, lock_timeout=1.0)
+            finally:
+                reader.rollback()
+                reader.close()
+                writer.close()
+
+            # Refused migration leaves the original untouched and complete.
+            self.assertEqual(self._snapshot_counts(db), before_counts)
+            connection = sqlite3.connect(db)
+            try:
+                self.assertFalse(provenance.is_schema_v3(connection))
+                self.assertEqual(
+                    connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0],
+                    before_counts["docs"],
+                )
+            finally:
+                connection.close()
+
+            # Reader released: checkpoint completes and the committed WAL
+            # write survives the migration losslessly.
+            report = schema_v3.migrate_to_v3(db, lock_timeout=10.0)
+            self.assertTrue(report["ok"])
+            self.assertFalse(wal.exists())
+            self.assertEqual(self._snapshot_counts(db), before_counts)
+            self._assert_snapshot_healthy(db)
+            hits = retrieval.search(db, "WAL-committed revised title")
+            self.assertEqual([h["pmid"] for h in hits], ["1"])
+
+    def test_wal_sidecar_with_inconsistent_content_fails_integrity_gate(self) -> None:
+        """Committed WAL frames that break record content hashes must fail
+        the migration integrity gate before the original is replaced. The
+        original stays byte-intact and keeps its record counts; the residual
+        FTS/hash divergence is the simulated corruption itself, so snapshot
+        health is deliberately not asserted here."""
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "spark.db"
+            xml = _write_gz(
+                Path(directory) / "baseline.xml.gz", _make_baseline_xml(5)
+            )
+            ingest.ingest_file(xml, db)
+            before_counts = self._snapshot_counts(db)
+            writer = sqlite3.connect(db)
+            writer.execute("PRAGMA journal_mode=WAL")
+            # Break the content digest on purpose: title changed, hash not.
+            writer.execute(
+                "UPDATE docs SET title='untracked mutation' WHERE pmid=1"
+            )
+            writer.commit()
+            wal = db.with_name(db.name + "-wal")
+            self.assertTrue(wal.exists() and wal.stat().st_size > 0)
+            try:
+                with self.assertRaises(RuntimeError):
+                    schema_v3.migrate_to_v3(db, lock_timeout=5.0)
+            finally:
+                writer.close()
+            self.assertEqual(self._snapshot_counts(db), before_counts)
+            self.assertFalse(wal.exists())
+
+    def test_staging_copy_failure_leaves_original_intact(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "spark.db"
+            xml = _write_gz(
+                Path(directory) / "baseline.xml.gz", _make_baseline_xml(4)
+            )
+            ingest.ingest_file(xml, db)
+            before_counts = self._snapshot_counts(db)
+            staging = db.with_name(f".{db.name}.v3-migrating.db")
+
+            with unittest.mock.patch(
+                "spark.schema_v3._stage_snapshot_copy",
+                side_effect=OSError("simulated staging I/O failure"),
+            ):
+                with self.assertRaises(OSError):
+                    schema_v3.migrate_to_v3(db, lock_timeout=5.0)
+
+            self.assertFalse(staging.exists())
+            self.assertEqual(self._snapshot_counts(db), before_counts)
+            self._assert_snapshot_healthy(db)
+            connection = sqlite3.connect(db)
+            try:
+                self.assertFalse(
+                    provenance.is_schema_v3(connection),
+                    "original must still be pre-migration after staging failure",
+                )
+            finally:
+                connection.close()
+            self.assertNotEqual(db.read_bytes(), b"")
+
+    def test_replace_failure_leaves_original_intact_and_no_data_loss(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "spark.db"
+            xml = _write_gz(
+                Path(directory) / "baseline.xml.gz", _make_baseline_xml(4)
+            )
+            ingest.ingest_file(xml, db)
+            before_counts = self._snapshot_counts(db)
+            original_rows = None
+            connection = sqlite3.connect(db)
+            try:
+                original_rows = connection.execute(
+                    "SELECT pmid, title FROM docs ORDER BY pmid"
+                ).fetchall()
+            finally:
+                connection.close()
+            staging = db.with_name(f".{db.name}.v3-migrating.db")
+
+            def failing_replace(src, dst):  # type: ignore[no-untyped-def]
+                raise OSError("simulated atomic-replace failure")
+
+            with unittest.mock.patch(
+                "spark.schema_v3.os.replace", side_effect=failing_replace
+            ):
+                with self.assertRaises(OSError):
+                    schema_v3.migrate_to_v3(db, lock_timeout=5.0)
+
+            self.assertFalse(staging.exists())
+            self.assertEqual(self._snapshot_counts(db), before_counts)
+            connection = sqlite3.connect(db)
+            try:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT pmid, title FROM docs ORDER BY pmid"
+                    ).fetchall(),
+                    original_rows,
+                )
+            finally:
+                connection.close()
+
+            # Migrate again (with the real os.replace) to prove recovery.
+            report = schema_v3.migrate_to_v3(db, lock_timeout=5.0)
+            self.assertTrue(report["ok"])
+            self.assertEqual(self._snapshot_counts(db), before_counts)
+
+    def test_migration_preserves_record_and_history_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "spark.db"
+            xml = _write_gz(
+                Path(directory) / "baseline.xml.gz", _make_baseline_xml(30)
+            )
+            ingest.ingest_file(xml, db)
+            before = self._snapshot_counts(db)
+            before_history = sqlite3.connect(db).execute(
+                "SELECT COUNT(*) FROM record_source_history"
+            ).fetchone()[0]
+
+            report = schema_v3.migrate_to_v3(db, lock_timeout=5.0)
+            self.assertTrue(report["ok"])
+
+            after = self._snapshot_counts(db)
+            self.assertEqual(after["docs"], before["docs"])
+            self.assertEqual(after["rejected"], before["rejected"])
+            connection = sqlite3.connect(db)
+            try:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM record_source_history"
+                    ).fetchone()[0],
+                    before_history,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM record_source_events_v3"
+                    ).fetchone()[0],
+                    before_history,
+                )
+                self.assertTrue(
+                    connection.execute("PRAGMA integrity_check").fetchone()[0]
+                    == "ok"
+                )
+            finally:
+                connection.close()
