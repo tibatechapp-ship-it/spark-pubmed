@@ -73,6 +73,10 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             with (
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 1),
+                patch(
+                    "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
+                    return_value={"match": True, "measure": "ndcg@10"},
+                ),
             ):
                 report = run_evaluation(
                     database, topics, qrels, root / "out", limit=10, mode="or"
