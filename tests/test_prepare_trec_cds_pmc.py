@@ -37,6 +37,15 @@ class TestTrecCdsPmcPreparation(unittest.TestCase):
         with self.assertRaisesRegex(CollectionError, "unsafe archive member path"):
             _pmcid_from_nxml(io.BytesIO(payload), "../12345.nxml")
 
+    def test_rejects_entity_expansion_in_official_nxml(self):
+        payload = (
+            b'<!DOCTYPE article [<!ENTITY x "expanded">]>'
+            b'<article><article-id pub-id-type="pmc">12345</article-id>'
+            b'<body>&x;</body></article>'
+        )
+        with self.assertRaisesRegex(CollectionError, "entity declarations"):
+            _pmcid_from_nxml(io.BytesIO(payload), "12345.nxml")
+
     def test_verifies_one_bundle_without_comparing_it_to_whole_collection(self):
         payload = b'<article><article-id pub-id-type="pmc">12345</article-id></article>'
         with tempfile.TemporaryDirectory() as temporary:
