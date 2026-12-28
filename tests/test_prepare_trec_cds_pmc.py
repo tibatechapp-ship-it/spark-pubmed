@@ -24,7 +24,7 @@ class TestTrecCdsPmcPreparation(unittest.TestCase):
         with self.assertRaisesRegex(CollectionError, "duplicate PMCID"):
             _parse_official_pmcids(b"12345\nPMC12345\n")
         with self.assertRaisesRegex(CollectionError, "not valid UTF-8"):
-            _parse_official_pmcids(b"\\xff")
+            _parse_official_pmcids(b"\xff")
 
     def test_verify_only_uses_saved_inventory_without_network(self):
         with tempfile.TemporaryDirectory() as temporary:
