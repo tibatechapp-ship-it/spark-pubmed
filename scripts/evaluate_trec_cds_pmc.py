@@ -53,6 +53,17 @@ def _logical_corpus_sha256(connection: sqlite3.Connection) -> str:
     return digest.hexdigest()
 
 
+def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
+    """Fingerprint sorted numeric PMCIDs using the importer’s canonical encoding."""
+    digest = hashlib.sha256()
+    cursor = connection.execute("SELECT pmcid FROM pmc_docs ORDER BY pmcid")
+    while rows := cursor.fetchmany(1000):
+        for (pmcid,) in rows:
+            digest.update(str(pmcid).encode("ascii"))
+            digest.update(b"\\n")
+    return digest.hexdigest()
+
+
 def load_topics(path: Path) -> list[dict[str, str]]:
     root = ET.parse(path).getroot()
     topics: list[dict[str, str]] = []
@@ -146,6 +157,8 @@ def run_evaluation(
             or corpus_meta.get("official_document_count") != str(EXPECTED_DOCS)
             or not corpus_meta.get("source_manifest_sha256")
             or not corpus_meta.get("official_pmcid_list_sha256")
+            or not corpus_meta.get("official_pmcid_set_sha256")
+            or not corpus_meta.get("logical_content_sha256")
         ):
             raise TrecPmcEvalError(
                 "database is missing the verified TREC CDS 2015 corpus identity"
@@ -154,6 +167,16 @@ def run_evaluation(
             raise TrecPmcEvalError(
                 f"full-corpus gate failed: pmc_docs={docs}, pmc_fts={fts}, "
                 f"expected={EXPECTED_DOCS}"
+            )
+        pmcid_set_sha256 = _pmcid_set_sha256(connection)
+        if pmcid_set_sha256 != corpus_meta["official_pmcid_set_sha256"]:
+            raise TrecPmcEvalError(
+                "indexed PMCID set no longer matches the inventory fingerprint captured at ingestion"
+            )
+        logical_corpus_sha256 = _logical_corpus_sha256(connection)
+        if logical_corpus_sha256 != corpus_meta["logical_content_sha256"]:
+            raise TrecPmcEvalError(
+                "indexed document content changed after verified ingestion"
             )
         for topic in topics:
             query = topic["summary"]
@@ -176,7 +199,6 @@ def run_evaluation(
                 run_lines.append(
                     f"{topic['number']} Q0 {pmcid} {rank} {-float(score):.12g} {RUN_NAME}"
                 )
-        logical_corpus_sha256 = _logical_corpus_sha256(connection)
         connection.commit()
 
     metrics = eval_harness.evaluate_trec_run(rankings, qrels)
