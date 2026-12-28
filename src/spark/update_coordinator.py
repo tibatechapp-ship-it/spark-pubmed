@@ -52,6 +52,7 @@ from spark.ingest import (
 from spark.integrity import CheckResult, ValidationReport
 from spark.provenance import is_schema_v3, read_only_uri, record_source_event
 from spark.snapshot_manager import POINTER_NAME, SnapshotStore
+from spark.xml_guard import guard as guard_xml_prolog
 
 DECISION_APPLY = "apply"
 DECISION_SKIP_DUPLICATE = "skip_duplicate"
@@ -79,7 +80,9 @@ def iter_pubmed_events(
         with open_xml(Path(path), DEFAULT_MAX_DECOMPRESSED_BYTES) as opened:
             yield from _iter_pubmed_events(opened, stack)
     else:
-        yield from _iter_pubmed_events(stream, stack)
+        # Caller-supplied streams clear the same prolog guard as open_xml;
+        # no coordinator path may reach a parser unguarded.
+        yield from _iter_pubmed_events(guard_xml_prolog(stream), stack)
 
 
 def _iter_pubmed_events(
