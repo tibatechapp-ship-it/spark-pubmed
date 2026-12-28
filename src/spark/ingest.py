@@ -4,6 +4,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import os
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 from spark.ingest_journal import utcnow_iso
-from spark.provenance import record_source_event, sha256_file
+from spark.provenance import record_source_event
 from spark.source_manifest import parse_pubmed_filename
 
 # Real PubMed baseline files decompress to roughly 0.1-1.5 GB, so the default
@@ -47,6 +48,37 @@ class _CappedStream:
 
     def __exit__(self, *exc_info: object) -> None:
         self.close()
+
+
+class _HashingReader:
+    """Hash raw source bytes as they are consumed by the XML reader."""
+
+    def __init__(self, stream: BinaryIO) -> None:
+        self._stream = stream
+        self._digest = hashlib.sha256()
+        self.bytes_read = 0
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        self._digest.update(chunk)
+        self.bytes_read += len(chunk)
+        return chunk
+
+    def hexdigest(self) -> str:
+        return self._digest.hexdigest()
+
+    def close(self) -> None:
+        self._stream.close()
+
+
+def _stat_identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
 
 
 def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
@@ -102,6 +134,7 @@ def iter_pubmed_stream(
     path: str | Path,
     *,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
+    stream: BinaryIO | None = None,
 ) -> Iterator[tuple[str, Any]]:
     """Yield ``("article", record)`` and ``("delete", pmid)`` events.
 
@@ -116,8 +149,9 @@ def iter_pubmed_stream(
     source = Path(path)
     stack: list[ET.Element] = []
     article_position = 0
-    with open_xml(source, max_decompressed_bytes) as stream:
-        for event, element in ET.iterparse(stream, events=("start", "end")):
+    def _walk(xml_stream: BinaryIO) -> Iterator[tuple[str, Any]]:
+        nonlocal article_position
+        for event, element in ET.iterparse(xml_stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
                 continue
@@ -150,6 +184,12 @@ def iter_pubmed_stream(
                     yield "delete", pmid
                 continue
             stack.pop()
+
+    if stream is not None:
+        yield from _walk(stream)
+    else:
+        with open_xml(source, max_decompressed_bytes) as opened:
+            yield from _walk(opened)
 
 
 def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
@@ -304,8 +344,8 @@ def ingest_file(
         source_kind, source_release, source_sequence = parse_pubmed_filename(source.name)
     except ValueError:
         source_kind, source_release, source_sequence = "unknown", "", 0
-    source_sha256 = sha256_file(source)
-    source_size_bytes = source.stat().st_size
+    source_sha256 = ""
+    source_size_bytes = 0
     started_at = utcnow_iso()
     connection = sqlite3.connect(db)
     imported = skipped = parsed = deleted = skipped_deleted = 0
@@ -314,86 +354,148 @@ def ingest_file(
     try:
         initialize_database(connection)
         with connection:
-            for kind, payload in iter_pubmed_stream(
-                source, max_decompressed_bytes=max_decompressed_bytes
-            ):
-                if kind == "delete":
-                    pending_deletions.add(str(payload))
-                    continue
-                if kind == "reject":
-                    record_rejection(
-                        connection, source.name, int(payload["position"]),
-                        str(payload["pmid"]), str(payload["reason"]),
+            history_floor = int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(id), 0) FROM record_source_history"
+                ).fetchone()[0]
+            )
+            raw = source.open("rb")
+            active_stream: BinaryIO | None = None
+            try:
+                before_fd = os.fstat(raw.fileno())
+                before_path = source.stat()
+                if _stat_identity(before_fd) != _stat_identity(before_path):
+                    raise ValueError(f"source path changed while opening {source.name}")
+                hashing = _HashingReader(raw)
+                decoded: BinaryIO = cast(
+                    BinaryIO,
+                    gzip.GzipFile(fileobj=hashing, mode="rb")
+                    if source.suffix.lower() == ".gz"
+                    else hashing,
+                )
+                active_stream = (
+                    decoded
+                    if max_decompressed_bytes is None
+                    else cast(BinaryIO, _CappedStream(decoded, max_decompressed_bytes))
+                )
+                for kind, payload in iter_pubmed_stream(
+                    source,
+                    max_decompressed_bytes=max_decompressed_bytes,
+                    stream=active_stream,
+                ):
+                    if kind == "delete":
+                        pending_deletions.add(str(payload))
+                        continue
+                    if kind == "reject":
+                        record_rejection(
+                            connection, source.name, int(payload["position"]),
+                            str(payload["pmid"]), str(payload["reason"]),
+                        )
+                        if str(payload["reason"]) == INVALID_PMID_REASON:
+                            invalid += 1
+                        continue
+                    record = payload  # type: ignore[assignment]
+                    parsed += 1
+                    pmid = str(record["pmid"])
+                    if not allow_reinstate and connection.execute(
+                        "SELECT 1 FROM deletion_ledger WHERE pmid=?", (pmid,)
+                    ).fetchone():
+                        skipped_deleted += 1
+                        continue
+                    title = str(record["title"])
+                    abstract = str(record["abstract"])
+                    if not title and not abstract:
+                        skipped += 1
+                        record_rejection(
+                            connection, source.name,
+                            int(cast(int, record["_source_position"])),
+                            pmid, "empty title and abstract",
+                        )
+                        continue
+                    mesh = list(record["mesh"])
+                    payload = json.dumps(
+                        [record["pmid"], title, abstract, record["doi"], record["pmcid"], mesh],
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    ).encode()
+                    digest = hashlib.sha256(payload).hexdigest()
+                    connection.execute(
+                        """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(pmid) DO UPDATE SET
+                        title=excluded.title, abstract=excluded.abstract, doi=excluded.doi,
+                        pmcid=excluded.pmcid, mesh_json=excluded.mesh_json,
+                        content_sha256=excluded.content_sha256""",
+                        (record["pmid"], title, abstract, record["doi"], record["pmcid"],
+                         json.dumps(mesh, ensure_ascii=False), digest),
                     )
-                    if str(payload["reason"]) == INVALID_PMID_REASON:
-                        invalid += 1
-                    continue
-                record = payload  # type: ignore[assignment]
-                parsed += 1
-                pmid = str(record["pmid"])
-                if not allow_reinstate and connection.execute(
-                    "SELECT 1 FROM deletion_ledger WHERE pmid=?", (pmid,)
-                ).fetchone():
-                    skipped_deleted += 1
-                    continue
-                title = str(record["title"])
-                abstract = str(record["abstract"])
-                if not title and not abstract:
-                    skipped += 1
-                    record_rejection(
-                        connection, source.name,
-                        int(cast(int, record["_source_position"])),
-                        pmid, "empty title and abstract",
+                    connection.execute(
+                        "DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),)
                     )
-                    continue
-                mesh = list(record["mesh"])
-                payload = json.dumps(
-                    [record["pmid"], title, abstract, record["doi"], record["pmcid"], mesh],
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                ).encode()
-                digest = hashlib.sha256(payload).hexdigest()
-                connection.execute(
-                    """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(pmid) DO UPDATE SET
-                    title=excluded.title, abstract=excluded.abstract, doi=excluded.doi,
-                    pmcid=excluded.pmcid, mesh_json=excluded.mesh_json,
-                    content_sha256=excluded.content_sha256""",
-                    (record["pmid"], title, abstract, record["doi"], record["pmcid"],
-                     json.dumps(mesh, ensure_ascii=False), digest),
-                )
-                connection.execute(
-                    "DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),)
-                )
-                connection.execute(
-                    "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
-                    (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
-                )
-                connection.execute(
-                    "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
-                )
-                record_source_event(
-                    connection,
-                    pmid=str(record["pmid"]),
-                    action="upsert",
-                    content_sha256=digest,
-                    source_file=source.name,
-                    source_kind=source_kind,
-                    source_release=source_release,
-                    source_sequence=source_sequence,
-                    source_sha256=source_sha256,
-                    source_size_bytes=source_size_bytes,
-                    recorded_at_utc=started_at,
-                )
-                imported += 1
+                    connection.execute(
+                        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+                        (
+                            fts_rowid(record["pmid"]),
+                            record["pmid"],
+                            title,
+                            abstract,
+                            " ".join(mesh),
+                        ),
+                    )
+                    connection.execute(
+                        "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
+                    )
+                    record_source_event(
+                        connection,
+                        pmid=str(record["pmid"]),
+                        action="upsert",
+                        content_sha256=digest,
+                        source_file=source.name,
+                        source_kind=source_kind,
+                        source_release=source_release,
+                        source_sequence=source_sequence,
+                        source_sha256=source_sha256,
+                        source_size_bytes=source_size_bytes,
+                        recorded_at_utc=started_at,
+                    )
+                    imported += 1
+                # Drain to EOF so the gzip trailer/CRC and every trailing raw byte
+                # are hashed before committing the transaction.
+                while active_stream.read(1024 * 1024):
+                    pass
+                after_fd = os.fstat(raw.fileno())
+                after_path = source.stat()
+                if (
+                    _stat_identity(before_fd) != _stat_identity(after_fd)
+                    or _stat_identity(after_fd) != _stat_identity(after_path)
+                ):
+                    raise ValueError(f"source identity changed during parsing: {source.name}")
+                source_sha256 = hashing.hexdigest()
+                source_size_bytes = hashing.bytes_read
+            finally:
+                try:
+                    if active_stream is not None:
+                        active_stream.close()
+                finally:
+                    raw.close()
             # Deletions in one update file must win regardless of XML element order.
             # Apply them after all article events, and count each PMID once.
+            delete_position = 0
             for pmid in sorted(pending_deletions):
+                try:
+                    rowid = fts_rowid(pmid)
+                except ValueError:
+                    delete_position += 1
+                    invalid += 1
+                    record_rejection(
+                        connection, source.name, -delete_position,
+                        pmid, INVALID_PMID_REASON,
+                    )
+                    continue
                 prior = connection.execute(
                     "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
                 ).fetchone()
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-                connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
+                connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
                 connection.execute(
                     """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                     ON CONFLICT(pmid) DO UPDATE SET
@@ -432,6 +534,11 @@ def ingest_file(
                 raise ValueError(
                     f"all {parsed} parsed records in {source} lacked title and abstract"
                 )
+            connection.execute(
+                "UPDATE record_source_history "
+                "SET source_sha256=?, source_size_bytes=? WHERE id > ?",
+                (source_sha256, source_size_bytes, history_floor),
+            )
     finally:
         connection.close()
     return {

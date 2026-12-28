@@ -429,12 +429,25 @@ def _apply_source_file(
             finally:
                 raw.close()
 
+        invalid_delete_index = 0
         for pmid in deletes:
+            try:
+                rowid = fts_rowid(pmid)
+            except ValueError:
+                usable_events -= 1
+                invalid_delete_index += 1
+                counters["rejected"] += 1
+                counters["rejected_invalid"] += 1
+                record_rejection(
+                    connection, source.filename, -invalid_delete_index,
+                    pmid, INVALID_PMID_REASON,
+                )
+                continue
             prior = connection.execute(
                 "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
             ).fetchone()
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-            connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
+            connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
             connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
