@@ -198,6 +198,33 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _logical_document_sha256(connection: sqlite3.Connection) -> str:
+    """Fingerprint canonical indexed content, independent of SQLite page layout."""
+    digest = hashlib.sha256()
+    cursor = connection.execute(
+        """SELECT pmcid, title, abstract, body, doc_sha256, source_bundle
+           FROM pmc_docs ORDER BY pmcid"""
+    )
+    while rows := cursor.fetchmany(1000):
+        for row in rows:
+            for value in row:
+                payload = str(value).encode("utf-8")
+                digest.update(len(payload).to_bytes(8, "big"))
+                digest.update(payload)
+    return digest.hexdigest()
+
+
+def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
+    """Fingerprint the canonical sorted PMCID inventory stored in the index."""
+    digest = hashlib.sha256()
+    cursor = connection.execute("SELECT pmcid FROM pmc_docs ORDER BY pmcid")
+    while rows := cursor.fetchmany(1000):
+        for (pmcid,) in rows:
+            digest.update(str(pmcid).encode("ascii"))
+            digest.update(b"\\n")
+    return digest.hexdigest()
+
+
 def _load_official_pmcid_inventory(
     archives_dir: Path, expected_sha256: str, *, expected_count: int = 733_138
 ) -> set[str]:
@@ -312,6 +339,26 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
                 "indexed PMCID set differs from organizer inventory: "
                 f"missing={len(missing)}, unexpected={len(unexpected)}"
             )
+        logical_content_sha256 = _logical_document_sha256(connection)
+        pmcid_set_sha256 = hashlib.sha256(
+            ("\\n".join(sorted(indexed_ids)) + "\\n").encode("ascii")
+        ).hexdigest()
+        for key, value in (
+            ("logical_content_sha256", logical_content_sha256),
+            ("official_pmcid_set_sha256", pmcid_set_sha256),
+        ):
+            previous = connection.execute(
+                "SELECT value FROM pmc_corpus_meta WHERE key=?", (key,)
+            ).fetchone()
+            if previous and previous[0] != value:
+                raise PmcIngestError(
+                    f"database content fingerprint changed for {key}; use a new database"
+                )
+            connection.execute(
+                "INSERT OR IGNORE INTO pmc_corpus_meta(key, value) VALUES (?, ?)",
+                (key, value),
+            )
+        connection.commit()
         connection.execute(
             "INSERT INTO pmc_fts(pmc_fts, rank) VALUES ('integrity-check', 1)"
         )
@@ -326,6 +373,8 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         "status": "passed",
         "source_manifest_sha256": manifest_sha256,
         "official_pmcid_list_sha256": metadata["official_pmcid_list_sha256"],
+        "official_pmcid_set_sha256": pmcid_set_sha256,
+        "logical_content_sha256": logical_content_sha256,
     }
 
 
