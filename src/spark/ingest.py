@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO, cast
 
+from spark import notices
 from spark.ingest_journal import utcnow_iso
 from spark.provenance import is_schema_v3, record_source_event
 from spark.source_manifest import parse_pubmed_filename
@@ -324,6 +325,10 @@ def _upsert_docs_meta(
     meta: dict[str, Any] | None,
 ) -> None:
     """Persist additive bibliographic metadata without altering docs/content_sha256."""
+    if meta is None or "notices" not in meta:
+        notices.forget(connection, pmid)
+    else:
+        notices.store(connection, pmid, meta["notices"])
     if meta is None:
         return
     connection.execute(
@@ -439,6 +444,8 @@ def iter_pubmed_stream(
                     if not rejection:
                         record = _record(element)
                         meta = _extract_article_meta(element) if record is not None else None
+                        if meta is not None:
+                            meta["notices"] = notices.extract_notices(element)
                     else:
                         record = None
                 else:
@@ -547,6 +554,8 @@ def record_rejection(
 
 def initialize_database(connection: sqlite3.Connection) -> None:
     """Create the durable document, full-text and deletion-ledger schema."""
+    for statement in notices.SCHEMA:
+        connection.execute(statement)
     if is_schema_v3(connection):
         connection.executescript(
             """
@@ -827,6 +836,7 @@ def ingest_file(
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
                 connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
                 connection.execute("DELETE FROM docs_meta WHERE pmid=?", (pmid,))
+                notices.forget(connection, pmid)
                 connection.execute(
                     """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                     ON CONFLICT(pmid) DO UPDATE SET

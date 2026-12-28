@@ -6,6 +6,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+from spark.notices import editorial_status
+
 MAX_QUOTE_LENGTH = 10_000
 EVIDENCE_FIELDS = ("abstract", "title", "any")
 
@@ -229,6 +231,7 @@ def verify_evidence(
             "stored_content_sha256": stored_digest,
             "computed_content_sha256": computed_digest,
             "is_deleted": is_deleted,
+            "editorial": editorial_status(connection, str(stored_pmid)),
         }
     finally:
         connection.close()

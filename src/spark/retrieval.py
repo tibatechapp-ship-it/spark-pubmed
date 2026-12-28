@@ -10,6 +10,7 @@ from typing import Any
 
 from spark.config import load_settings
 from spark.ingest import contains_arabic, normalize_arabic
+from spark.notices import editorial_status, editorial_statuses
 from spark.provenance import read_only_uri
 
 MAX_QUERY_CHARS = 4096
@@ -165,6 +166,16 @@ def _build_meta_filters(
     return clauses, params
 
 
+def _with_status(
+    connection: sqlite3.Connection, rows: list[sqlite3.Row]
+) -> list[dict[str, object]]:
+    statuses = editorial_statuses(connection, [str(row["pmid"]) for row in rows])
+    return [
+        {**dict(row), "editorial_status": statuses[str(row["pmid"])]["status"]}
+        for row in rows
+    ]
+
+
 def search(
     database: str | Path,
     query: str,
@@ -277,7 +288,7 @@ def search(
                         (ar_expr, *filter_params, limit),
                     ).fetchall()
                     if ar_rows:
-                        return [dict(row) for row in ar_rows]
+                        return _with_status(connection, ar_rows)
         rows = connection.execute(
             f"""SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
             FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid{meta_join}
@@ -285,7 +296,7 @@ def search(
             ORDER BY score, d.pmid LIMIT ?""",
             (expression, *filter_params, limit),
         ).fetchall()
-        return [dict(row) for row in rows]
+        return _with_status(connection, rows)
     except sqlite3.OperationalError as exc:
         if "no such table" in str(exc):
             raise ValueError(
@@ -409,6 +420,7 @@ def fetch_document(database: str | Path, pmid: str) -> dict[str, Any] | None:
             "mesh": json.loads(row["mesh_json"]),
             "content_sha256": str(row["content_sha256"]),
         }
+        doc["editorial"] = editorial_status(connection, doc["pmid"])
         has_meta = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='docs_meta'"
         ).fetchone()

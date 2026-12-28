@@ -1,0 +1,218 @@
+"""PubMed editorial notices and their linked target records.
+
+The index distinguishes a verified absence of relevant notices from missing
+notice data. Relationships are stored independently of document arrival
+order, so a notice may precede the article it describes.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import xml.etree.ElementTree as ET
+from typing import Any
+
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS docs_notices (
+        pmid TEXT PRIMARY KEY,
+        notices_json TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS notice_targets (
+        target_pmid TEXT NOT NULL,
+        source_pmid TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('retracted', 'concern', 'corrected')),
+        notice_type TEXT NOT NULL,
+        PRIMARY KEY (target_pmid, source_pmid, notice_type)
+    )""",
+    "CREATE INDEX IF NOT EXISTS notice_targets_target ON notice_targets(target_pmid)",
+)
+
+_DIRECT_STATUS = {
+    "RetractionIn": "retracted",
+    "RetractedandRepublishedIn": "retracted",
+    "ExpressionOfConcernIn": "concern",
+    "ErratumIn": "corrected",
+    "CorrectedandRepublishedIn": "corrected",
+}
+_TARGET_STATUS = {
+    "RetractionOf": "retracted",
+    "RetractedandRepublishedFrom": "retracted",
+    "ExpressionOfConcernFor": "concern",
+    "ErratumFor": "corrected",
+    "CorrectedandRepublishedFrom": "corrected",
+}
+_NOTICE_RECORD_STATUS = {
+    "RetractionOf": "retraction_notice",
+    "RetractedandRepublishedFrom": "retraction_notice",
+    "ExpressionOfConcernFor": "concern_notice",
+    "ErratumFor": "correction_notice",
+    "CorrectedandRepublishedFrom": "correction_notice",
+}
+_KNOWN_TYPES = set(_DIRECT_STATUS) | set(_TARGET_STATUS)
+_PRIORITY = {"retracted": 0, "concern": 1, "corrected": 2}
+_UNKNOWN = {"status": "unknown", "notices": []}
+
+
+def _positive_pmid(value: str) -> str:
+    candidate = value.strip()
+    return candidate if candidate.isascii() and candidate.isdigit() and int(candidate) > 0 else ""
+
+
+def extract_notices(article: ET.Element) -> list[dict[str, str]]:
+    """Extract only PubMed relationship types relevant to editorial status."""
+    found: list[dict[str, str]] = []
+    nodes = article.findall("MedlineCitation/CommentsCorrectionsList/CommentsCorrections")
+    for node in nodes:
+        kind = (node.get("RefType") or "").strip()
+        if kind not in _KNOWN_TYPES:
+            continue
+        found.append({
+            "type": kind,
+            "pmid": _positive_pmid(node.findtext("PMID") or ""),
+            "source": " ".join((node.findtext("RefSource") or "").split())[:2048],
+        })
+    publication_types = article.findall(
+        "MedlineCitation/Article/PublicationTypeList/PublicationType"
+    )
+    if any((node.text or "").strip() == "Retracted Publication" for node in publication_types):
+        found.append({"type": "RetractedPublication", "pmid": "", "source": ""})
+    unique = {
+        (item["type"], item["pmid"], item["source"]): item
+        for item in found
+    }
+    return [unique[key] for key in sorted(unique)]
+
+
+def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
+    return connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+    ).fetchone() is not None
+
+
+def forget(connection: sqlite3.Connection, pmid: str) -> None:
+    """Remove notices authored by a deleted/replaced record, not notices about it."""
+    if _table_exists(connection, "docs_notices"):
+        connection.execute("DELETE FROM docs_notices WHERE pmid=?", (pmid,))
+    if _table_exists(connection, "notice_targets"):
+        connection.execute("DELETE FROM notice_targets WHERE source_pmid=?", (pmid,))
+
+
+def store(connection: sqlite3.Connection, pmid: str, notices: list[dict[str, str]]) -> None:
+    """Persist a record's notices and reverse links in the caller's transaction."""
+    for statement in SCHEMA:
+        connection.execute(statement)
+    forget(connection, pmid)
+    normalized: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for raw in notices:
+        if not isinstance(raw, dict):
+            continue
+        kind = str(raw.get("type") or "").strip()
+        if kind not in _KNOWN_TYPES and kind != "RetractedPublication":
+            continue
+        target = _positive_pmid(str(raw.get("pmid") or ""))
+        source = " ".join(str(raw.get("source") or "").split())[:2048]
+        item = {"type": kind, "pmid": target, "source": source}
+        key = (kind, target, source)
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(item)
+        status = _TARGET_STATUS.get(kind)
+        if status and target:
+            connection.execute(
+                """INSERT OR IGNORE INTO notice_targets
+                   (target_pmid, source_pmid, status, notice_type)
+                   VALUES (?, ?, ?, ?)""",
+                (target, pmid, status, kind),
+            )
+    normalized.sort(key=lambda item: (item["type"], item["pmid"], item["source"]))
+    connection.execute(
+        "INSERT INTO docs_notices(pmid, notices_json) VALUES (?, ?)",
+        (pmid, json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))),
+    )
+
+
+def editorial_statuses(
+    connection: sqlite3.Connection, pmids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Resolve editorial status for many PMIDs with bounded, batched SQL queries."""
+    unique_pmids = list(dict.fromkeys(str(pmid) for pmid in pmids))
+    results = {pmid: dict(_UNKNOWN) for pmid in unique_pmids}
+    if not unique_pmids:
+        return results
+    if not (_table_exists(connection, "docs_notices") and _table_exists(connection, "notice_targets")):
+        return results
+
+    stored: dict[str, list[dict[str, str]]] = {}
+    malformed: set[str] = set()
+    targets: dict[str, list[dict[str, str]]] = {}
+    for offset in range(0, len(unique_pmids), 400):
+        batch = unique_pmids[offset:offset + 400]
+        marks = ",".join("?" for _ in batch)
+        for pmid, raw_json in connection.execute(
+            f"SELECT pmid, notices_json FROM docs_notices WHERE pmid IN ({marks})",
+            batch,
+        ):
+            try:
+                decoded = json.loads(raw_json)
+                if not isinstance(decoded, list) or any(not isinstance(item, dict) for item in decoded):
+                    raise ValueError("invalid notice payload")
+                stored[str(pmid)] = [
+                    {
+                        "type": str(item.get("type") or ""),
+                        "pmid": str(item.get("pmid") or ""),
+                        "source": str(item.get("source") or ""),
+                    }
+                    for item in decoded
+                ]
+            except (TypeError, ValueError):
+                malformed.add(str(pmid))
+        for target_pmid, source_pmid, status, notice_type in connection.execute(
+            f"""SELECT target_pmid, source_pmid, status, notice_type
+                FROM notice_targets WHERE target_pmid IN ({marks})
+                ORDER BY target_pmid, source_pmid, notice_type""",
+            batch,
+        ):
+            targets.setdefault(str(target_pmid), []).append({
+                "type": str(notice_type),
+                "pmid": str(source_pmid),
+                "source": "",
+                "_status": str(status),
+            })
+
+    for pmid in unique_pmids:
+        own = stored.get(pmid, [])
+        linked = targets.get(pmid, [])
+        all_notices = own + [
+            {key: value for key, value in item.items() if key != "_status"}
+            for item in linked
+        ]
+        statuses = [
+            _DIRECT_STATUS[item["type"]]
+            for item in own
+            if item["type"] in _DIRECT_STATUS
+        ]
+        statuses.extend(str(item["_status"]) for item in linked)
+        if "RetractedPublication" in {item["type"] for item in own}:
+            statuses.append("retracted")
+        if statuses:
+            status = min(statuses, key=lambda value: _PRIORITY.get(value, 99))
+        else:
+            notice_statuses = [
+                _NOTICE_RECORD_STATUS[item["type"]]
+                for item in own
+                if item["type"] in _NOTICE_RECORD_STATUS
+            ]
+            if notice_statuses:
+                status = sorted(notice_statuses)[0]
+            elif pmid in stored and pmid not in malformed:
+                status = "no_notice"
+            else:
+                status = "unknown"
+        results[pmid] = {"status": status, "notices": all_notices}
+    return results
+
+
+def editorial_status(connection: sqlite3.Connection, pmid: str) -> dict[str, Any]:
+    """Return one record's editorial status; absent data remains unknown."""
+    return editorial_statuses(connection, [pmid])[str(pmid)]
