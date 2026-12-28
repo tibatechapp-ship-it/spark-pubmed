@@ -8,16 +8,30 @@ on-disk footprint substantially for large corpora:
 - ``record_source_history`` is normalized into ``source_blobs`` (one row per
   unique source identity) plus ``record_source_events_v3`` (integer FK), while
   exposing a ``record_source_history`` SQLite VIEW with all 11 legacy columns.
+
+The migration's exclusion contract requires POSIX advisory locks (``fcntl``).
+On a platform without ``fcntl`` the migration **refuses to run** with a
+``RuntimeError`` instead of silently staging and replacing a database another
+process may be writing; it does not fall back to the coordinator's degraded
+no-op lock mode.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
 import sqlite3
+import time
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+
+try:  # POSIX advisory locking; absence means the migration refuses to run.
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    fcntl = None  # type: ignore[assignment]
 
 from spark import integrity
 from spark.provenance import is_schema_v3
@@ -25,6 +39,11 @@ from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database
 
 SCHEMA_VERSION_V3 = "3"
+# Seconds migrate_to_v3 waits for the snapshot store (or standalone sibling)
+# lock before failing with TimeoutError (P1 hardening): the migration must
+# never stage, replace or delete WAL sidecars of a database another process
+# may be writing at the same time.
+MIGRATION_LOCK_TIMEOUT_SECONDS = 60.0
 
 _V3_PROVENANCE_DDL = """
 CREATE TABLE IF NOT EXISTS source_blobs (
@@ -99,17 +118,95 @@ CREATE VIRTUAL TABLE docs_fts USING fts5(
 """
 
 
-def _resolve_target_db(target: str | Path) -> Path:
+@contextlib.contextmanager
+def _exclusive_file_lock(lock_path: Path, timeout: float) -> Iterator[None]:
+    """Hold an exclusive advisory flock on ``lock_path`` with a bounded wait.
+
+    Used for standalone (non-store) databases that have no snapshot store
+    lock. The lock file itself is intentionally left in place after release:
+    unlinking it races with waiters that already opened the inode. Requires
+    ``fcntl``; callers must have passed :func:`_require_lock_support` first.
+    """
+    assert fcntl is not None, "callers must check _require_lock_support() first"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+")
+    try:
+        deadline = time.monotonic() + max(timeout, 0.0)
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"migration lock not acquired within {max(timeout, 0.0)}s: "
+                        f"{lock_path}"
+                    ) from None
+                time.sleep(0.02)
+        yield
+    finally:
+        handle.close()
+
+
+def _require_lock_support() -> None:
+    """Refuse the migration when no exclusive-lock primitive is available.
+
+    The whole resolve-stage-replace sequence is only safe under exclusion; a
+    platform without ``fcntl`` gets a clear ``RuntimeError`` instead of a
+    silently unprotected migration (PR review 2026-12-28).
+    """
+    if fcntl is None:  # pragma: no cover - only on platforms without fcntl
+        raise RuntimeError(
+            "migrate_to_v3 refuses to run without an exclusive advisory lock: "
+            "fcntl is unavailable on this platform, and an unprotected "
+            "migration could replace a database another process is writing"
+        )
+
+
+def migrate_to_v3(
+    target: str | Path,
+    *,
+    vacuum: bool = True,
+    lock_timeout: float = MIGRATION_LOCK_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Safely migrate a v2 SPARK database (or active snapshot) to Schema v3.
+
+    Works exclusively on a sibling staging copy, verifies 100% lossless
+    provenance view equivalence, FTS5 ``integrity-check`` and
+    ``integrity.validate_snapshot()``, and atomically replaces the target only
+    after every check passes. Re-running on an already-migrated v3 database is
+    a safe no-op returning ``already_v3=True``.
+
+    Concurrency contract (P1 hardening): the whole resolve-stage-replace
+    sequence runs under an exclusive lock. For a snapshot store target that is
+    the store ``ingest.lock`` shared with the coordinated writer and rollback;
+    the active generation is resolved *after* acquisition so a promotion can
+    never shift the target mid-flight. For a standalone database file a
+    sibling ``.<name>.v3-migrate.lock`` is used. Acquisition is bounded by
+    ``lock_timeout`` seconds; on timeout the active database is left untouched
+    and ``TimeoutError`` names the contended lock. Uncoordinated writers that
+    bypass the store lock are outside this exclusion contract, as they are for
+    every other coordinated operation. On platforms without ``fcntl`` the
+    migration refuses to run (``RuntimeError``) rather than proceeding
+    unprotected.
+    """
+    _require_lock_support()
     store_root = resolve_database(target)
-    if store_root is None:
-        path = Path(target)
-        if not path.is_file():
-            raise ValueError(f"database not found: {path}")
-        return path
-    active = SnapshotStore(store_root).active_path()
-    if active is None:
-        raise ValueError(f"snapshot store {store_root} has no active generation")
-    return active
+    if store_root is not None:
+        store = SnapshotStore(store_root)
+        with store.locked(timeout=lock_timeout):
+            db_path = store.active_path()
+            if db_path is None:
+                raise ValueError(
+                    f"snapshot store {store_root} has no active generation"
+                )
+            return _migrate_database(db_path, vacuum=vacuum)
+    path = Path(target)
+    if not path.is_file():
+        raise ValueError(f"database not found: {path}")
+    lock_path = path.parent / f".{path.name}.v3-migrate.lock"
+    with _exclusive_file_lock(lock_path, lock_timeout):
+        return _migrate_database(path, vacuum=vacuum)
 
 
 def _get_or_create_source_blob(
@@ -159,20 +256,8 @@ def _table_type(connection: sqlite3.Connection, name: str) -> str | None:
     return str(row[0]) if row is not None else None
 
 
-def migrate_to_v3(
-    target: str | Path,
-    *,
-    vacuum: bool = True,
-) -> dict[str, Any]:
-    """Safely migrate a v2 SPARK database (or active snapshot) to Schema v3.
-
-    Works exclusively on a sibling staging copy, verifies 100% lossless
-    provenance view equivalence, FTS5 ``integrity-check`` and
-    ``integrity.validate_snapshot()``, and atomically replaces the target only
-    after every check passes. Re-running on an already-migrated v3 database is
-    a safe no-op returning ``already_v3=True``.
-    """
-    db_path = _resolve_target_db(target)
+def _migrate_database(db_path: Path, *, vacuum: bool) -> dict[str, Any]:
+    """Perform the staged v3 migration; the caller holds the exclusive lock."""
     bytes_before = db_path.stat().st_size
 
     with closing(sqlite3.connect(db_path)) as probe:
