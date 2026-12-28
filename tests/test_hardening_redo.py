@@ -516,30 +516,35 @@ class TestBackupApiStaging(HardeningTestBase):
 class TestDigestBoundToParsedBytes(HardeningTestBase):
     """G-066: the journaled sha256 names the exact bytes the parser read."""
 
-    def test_file_swapped_after_verification_is_rejected(self) -> None:
+    def test_file_swapped_after_open_is_rejected(self) -> None:
         baseline = self._source(
             "pubmed25n0001.xml.gz",
             _xml(_article("111", "Honest record", "Usable abstract.")),
         )
-        poisoned = gzip.compress(
-            _xml(_article("666", "Poisoned record", "Swapped after verification."))
+        replacement = self.root / "replacement.xml.gz"
+        replacement.write_bytes(
+            gzip.compress(
+                _xml(_article("666", "Poisoned record", "Swapped after open."))
+            )
         )
+        original_iter = update_coordinator.iter_pubmed_events
 
-        def swap_inside_the_verify_window(source):
-            # simulates the TOCTOU window: identity "passed", then the file
-            # on disk is replaced before the parser opens it
-            Path(source.path).write_bytes(poisoned)
+        def swap_after_open(path, *, stream=None):
+            replacement.replace(Path(path))
+            yield from original_iter(path, stream=stream)
 
         with mock.patch.object(
-            update_coordinator, "_verify_source_identity", swap_inside_the_verify_window
+            update_coordinator, "iter_pubmed_events", side_effect=swap_after_open
         ):
             with self.assertRaises(IngestAbortedError) as context:
                 run_ingestion(self.store, [baseline])
-        self.assertIn("digest drift", str(context.exception))
-        # nothing was promoted and nothing landed in the snapshot
+        self.assertIn("source identity changed", str(context.exception))
         self.assertIsNone(self.store.active_generation())
-        self.assertEqual(self.store.quarantine_dir.exists() and
-                         any(self.store.quarantine_dir.iterdir()), True)
+        self.assertTrue(
+            self.store.quarantine_dir.exists()
+            and any(self.store.quarantine_dir.iterdir())
+        )
+
 
     def test_journaled_digest_names_parsed_bytes(self) -> None:
         baseline = self._source(

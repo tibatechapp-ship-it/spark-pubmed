@@ -210,8 +210,10 @@ class TestOrderedIngestion(CoordinatorTestBase):
         update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
         run_ingestion(self.store, [baseline])
 
-        def crashing_factory(path: Path):
-            for index, event in enumerate(iter_pubmed_events(path)):
+        original_iter = update_coordinator.iter_pubmed_events
+
+        def crashing_factory(path: Path, *, stream=None):
+            for index, event in enumerate(original_iter(path, stream=stream)):
                 if index >= 1:
                     raise RuntimeError("simulated crash mid-file")
                 yield event
@@ -588,6 +590,118 @@ class TestRejectedRecordPositions(CoordinatorTestBase):
             )
         finally:
             journal.close()
+
+
+
+class TestG066SourceBinding(CoordinatorTestBase):
+    def test_decompressed_size_limit_aborts_without_snapshot_promotion(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+
+        with mock.patch.object(update_coordinator, "DEFAULT_MAX_DECOMPRESSED_BYTES", 64):
+            with self.assertRaises(IngestAbortedError):
+                run_ingestion(self.store, [update])
+
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
+
+    def test_path_replacement_after_open_is_rejected_without_promotion(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        replacement = self.root / "replacement.xml.gz"
+        _write_gz(replacement, _xml(_article("777", "Replacement", "Different bytes.")))
+        original_iter = update_coordinator.iter_pubmed_events
+
+        def replace_then_parse(path: str | Path, *, stream: object = None):
+            # Replace the directory entry after the coordinator has opened
+            # its raw descriptor; the open descriptor still references the
+            # original inode, while the path now names the replacement.
+            replacement.replace(Path(path))
+            yield from original_iter(path, stream=stream)
+
+        with mock.patch.object(
+            update_coordinator, "iter_pubmed_events", side_effect=replace_then_parse
+        ):
+            with self.assertRaises(IngestAbortedError):
+                run_ingestion(self.store, [update])
+
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
+
+    def test_gzip_crc_failure_rolls_back_file_and_preserves_active_snapshot(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        prior_docs = _docs(self.store.active_path())
+        corrupt = self.root / "pubmed25in0001.xml.gz"
+        payload = bytearray(gzip.compress(UPDATE1_XML))
+        payload[-8] ^= 0x01  # corrupt the GZIP CRC32 trailer, not the XML payload
+        corrupt.write_bytes(payload)
+
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [corrupt])
+
+        self.assertIn("CRC", str(context.exception))
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertEqual(_docs(self.store.active_path()), prior_docs)
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertTrue(self.store.quarantine_dir.exists())
+
+    def test_truncated_xml_rolls_back_file_and_preserves_active_snapshot(self) -> None:
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        prior_generation = self.store.active_generation()
+        prior_docs = _docs(self.store.active_path())
+        truncated = self._source(
+            "pubmed25in0001.xml.gz",
+            _xml(
+                _article("444", "Incomplete XML", "This document is deliberately truncated.")
+            )[:-20],
+        )
+
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [truncated])
+
+        self.assertIn("no element found", str(context.exception))
+        self.assertNotIn("CRC", str(context.exception))
+        self.assertEqual(self.store.active_generation(), prior_generation)
+        self.assertEqual(_docs(self.store.active_path()), prior_docs)
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertTrue(self.store.quarantine_dir.exists())
+
+
+    def test_non_pubmed_xml_root_is_rejected_without_promotion(self) -> None:
+        baseline = self._source(
+            "pubmed25n0001.xml.gz",
+            b"<NotPubmed><PubmedArticle/></NotPubmed>",
+        )
+        with self.assertRaises(IngestAbortedError) as context:
+            run_ingestion(self.store, [baseline])
+        self.assertIn("expected PubmedArticleSet root", str(context.exception))
+        self.assertIsNone(self.store.active_generation())
+        self.assertFalse(self.store.staging_dir.exists())
 
 
 if __name__ == "__main__":
