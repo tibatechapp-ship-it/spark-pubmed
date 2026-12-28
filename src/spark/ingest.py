@@ -16,6 +16,7 @@ from typing import Any, BinaryIO, cast
 from spark.ingest_journal import utcnow_iso
 from spark.provenance import is_schema_v3, record_source_event
 from spark.source_manifest import parse_pubmed_filename
+from spark.xml_guard import guard as guard_xml_prolog
 
 # Real PubMed baseline files decompress to roughly 0.1-1.5 GB, so the default
 # cap leaves generous headroom while still failing closed on decompression
@@ -87,9 +88,10 @@ def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
     stream = cast(
         BinaryIO, gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
     )
-    if max_decompressed_bytes is None:
-        return stream
-    return cast(BinaryIO, _CappedStream(stream, max_decompressed_bytes))
+    if max_decompressed_bytes is not None:
+        stream = cast(BinaryIO, _CappedStream(stream, max_decompressed_bytes))
+    # Entity-expansion prologs must fail closed before the parser sees them.
+    return cast(BinaryIO, guard_xml_prolog(stream))
 
 
 _DOI_RE = re.compile(r"^10\.\d+/\S+$")
