@@ -53,6 +53,9 @@ class TestPmcNxmlIngestion(unittest.TestCase):
         self.assertEqual(first, _source_identity_sha256(manifest))
         manifest["bundles"][0]["archive_sha256"] = "f" * 64
         self.assertNotEqual(first, _source_identity_sha256(manifest))
+        manifest["bundles"].append(dict(manifest["bundles"][0]))
+        with self.assertRaisesRegex(PmcIngestError, "exactly the four official bundles"):
+            _source_identity_sha256(manifest)
 
     def test_official_inventory_is_hash_and_count_verified(self):
         with tempfile.TemporaryDirectory() as temporary:
