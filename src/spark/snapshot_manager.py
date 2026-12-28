@@ -17,6 +17,7 @@ import os
 import shutil
 import sqlite3
 import time
+import warnings
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import IO
@@ -133,7 +134,12 @@ class SnapshotStore:
     def quarantine(self, source: Path, sha256: str, reason: str) -> Path:
         """Park an unusable file outside the ingestion path with a reason note."""
         self.quarantine_dir.mkdir(parents=True, exist_ok=True)
-        target = self.quarantine_dir / f"{sha256[:12]}-{source.name}"
+        prefix = sha256[:12]
+        target = self.quarantine_dir / f"{prefix}-{source.name}"
+        attempt = 1
+        while target.exists() or target.with_name(target.name + ".rejected.txt").exists():
+            attempt += 1
+            target = self.quarantine_dir / f"{prefix}-{attempt}-{source.name}"
         shutil.copyfile(source, target)
         sidecar = target.with_name(target.name + ".rejected.txt")
         sidecar.write_text(f"{utcnow_iso()} {reason}\n", encoding="utf-8")
@@ -226,7 +232,7 @@ class SnapshotStore:
                 "snapshot database"
             )
         try:
-            connection = sqlite3.connect(database)
+            connection = sqlite3.connect(read_only_uri(database), uri=True)
             try:
                 messages = [
                     str(row[0]) for row in connection.execute("PRAGMA integrity_check")
@@ -347,7 +353,14 @@ class SnapshotStore:
                 raise RuntimeError(
                     f"generation cleanup refused to delete the active generation gen-{active}"
                 )
-            shutil.rmtree(stale, ignore_errors=True)
+            try:
+                shutil.rmtree(stale)
+            except OSError as exc:
+                warnings.warn(
+                    f"failed to remove stale snapshot generation {stale}: {exc}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
 
     # ------------------------------------------------------------------- lock
     @contextlib.contextmanager
@@ -358,6 +371,12 @@ class SnapshotStore:
         try:
             if fcntl is not None:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            else:
+                warnings.warn(
+                    "fcntl is unavailable; snapshot store lock is degraded to a no-op",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
             yield
         finally:
             handle.close()

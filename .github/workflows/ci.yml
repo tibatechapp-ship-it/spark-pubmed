@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main", "chore/**", "feat/**", "fix/**", "research/**"]
   pull_request:
-    branches: ["main", "chore/**", "feat/**", "research/**"]
+    branches: ["main", "chore/**", "feat/**", "fix/**", "audit/**", "research/**"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
@@ -91,7 +91,9 @@ jobs:
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Verify container CLI without network
-        run: docker run --rm --network none spark-retrieval:ci --help
+        run: |
+          docker run --rm --network none spark-retrieval:ci --help
+          docker run --rm --network none spark-retrieval:ci --version
 
   secret-scan:
     runs-on: ubuntu-latest

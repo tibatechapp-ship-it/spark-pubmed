@@ -117,11 +117,31 @@ def _probe_index_alignment(connection: sqlite3.Connection) -> tuple[bool, str]:
     docs = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     fts = connection.execute("SELECT COUNT(*) FROM docs_fts").fetchone()[0]
     orphans = connection.execute(
-        "SELECT COUNT(*) FROM docs_fts WHERE pmid NOT IN (SELECT pmid FROM docs)"
+        "SELECT COUNT(*) FROM docs_fts AS f "
+        "WHERE NOT EXISTS (SELECT 1 FROM docs AS d WHERE d.pmid = f.pmid)"
     ).fetchone()[0]
-    unindexed = connection.execute(
-        "SELECT COUNT(*) FROM docs WHERE pmid NOT IN (SELECT pmid FROM docs_fts)"
+    # Fast path: canonical SPARK databases store docs_fts.rowid == fts_rowid(pmid),
+    # so checking unindexed docs via rowid is O(N). Legacy fixtures with auto-rowids
+    # fall back to an O(N log N) merge check instead of an O(N^2) unindexed scan.
+    misaligned = connection.execute(
+        "SELECT EXISTS(SELECT 1 FROM docs_fts WHERE rowid != CAST(pmid AS INTEGER))"
     ).fetchone()[0]
+    if not misaligned:
+        unindexed = connection.execute(
+            "SELECT COUNT(*) FROM docs AS d "
+            "WHERE NOT EXISTS ("
+            "SELECT 1 FROM docs_fts AS f "
+            "WHERE f.rowid = CAST(d.pmid AS INTEGER) AND f.pmid = d.pmid)"
+        ).fetchone()[0]
+    else:
+        fts_pmids = {
+            str(row[0]) for row in connection.execute("SELECT pmid FROM docs_fts")
+        }
+        unindexed = sum(
+            1
+            for row in connection.execute("SELECT pmid FROM docs")
+            if str(row[0]) not in fts_pmids
+        )
     duplicate_fts = connection.execute(
         "SELECT COUNT(*) - COUNT(DISTINCT pmid) FROM docs_fts"
     ).fetchone()[0]
@@ -189,22 +209,79 @@ def _probe_fts_content_alignment(
     checked = mismatches = 0
     examples: list[str] = []
     if sample_size is None or sample_size >= total or total == 0:
-        cursor = connection.execute(
-            """SELECT d.pmid, d.title, d.abstract, d.mesh_json,
-                      f.title, f.abstract, f.mesh
-               FROM docs AS d
-               JOIN docs_fts AS f ON f.pmid = d.pmid"""
-        )
-        for pmid, title, abstract, mesh_json, fts_title, fts_abstract, fts_mesh in cursor:
-            checked += 1
-            fields = _fts_mismatch_fields(
-                str(title), str(abstract), str(mesh_json),
-                str(fts_title), str(fts_abstract), str(fts_mesh),
+        misaligned = connection.execute(
+            "SELECT EXISTS(SELECT 1 FROM docs_fts WHERE rowid != CAST(pmid AS INTEGER))"
+        ).fetchone()[0]
+        if not misaligned:
+            cursor = connection.execute(
+                """SELECT d.pmid, d.title, d.abstract, d.mesh_json,
+                          f.pmid, f.title, f.abstract, f.mesh
+                   FROM docs AS d
+                   LEFT JOIN docs_fts AS f ON f.rowid = CAST(d.pmid AS INTEGER)"""
             )
-            if fields:
-                mismatches += 1
-                if len(examples) < 5:
-                    examples.append(f"{pmid}: mismatched {','.join(fields)}")
+            for (
+                pmid,
+                title,
+                abstract,
+                mesh_json,
+                fts_pmid,
+                fts_title,
+                fts_abstract,
+                fts_mesh,
+            ) in cursor:
+                checked += 1
+                if fts_pmid is None or str(fts_pmid) != str(pmid):
+                    mismatches += 1
+                    if len(examples) < 5:
+                        reason = (
+                            "missing from docs_fts"
+                            if fts_pmid is None
+                            else "rowid/pmid mismatch"
+                        )
+                        examples.append(f"{pmid}: {reason}")
+                    continue
+                fields = _fts_mismatch_fields(
+                    str(title), str(abstract), str(mesh_json),
+                    str(fts_title), str(fts_abstract), str(fts_mesh),
+                )
+                if fields:
+                    mismatches += 1
+                    if len(examples) < 5:
+                        examples.append(f"{pmid}: mismatched {','.join(fields)}")
+        else:
+            # Streaming O(N log N) merge-join for legacy auto-rowid docs_fts tables.
+            docs_iter = iter(
+                connection.execute(
+                    "SELECT pmid, title, abstract, mesh_json FROM docs ORDER BY pmid"
+                )
+            )
+            fts_iter = iter(
+                connection.execute(
+                    "SELECT pmid, title, abstract, mesh FROM docs_fts ORDER BY pmid"
+                )
+            )
+            doc_row = next(docs_iter, None)
+            fts_row = next(fts_iter, None)
+            while doc_row is not None:
+                doc_pmid = str(doc_row[0])
+                while fts_row is not None and str(fts_row[0]) < doc_pmid:
+                    fts_row = next(fts_iter, None)
+                checked += 1
+                if fts_row is None or str(fts_row[0]) != doc_pmid:
+                    mismatches += 1
+                    if len(examples) < 5:
+                        examples.append(f"{doc_pmid}: missing from docs_fts")
+                else:
+                    fields = _fts_mismatch_fields(
+                        str(doc_row[1]), str(doc_row[2]), str(doc_row[3]),
+                        str(fts_row[1]), str(fts_row[2]), str(fts_row[3]),
+                    )
+                    if fields:
+                        mismatches += 1
+                        if len(examples) < 5:
+                            examples.append(f"{doc_pmid}: mismatched {','.join(fields)}")
+                    fts_row = next(fts_iter, None)
+                doc_row = next(docs_iter, None)
         detail = f"checked={checked}, content_mismatches={mismatches}"
     else:
         assert sample_size is not None

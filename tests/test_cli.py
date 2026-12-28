@@ -2,9 +2,20 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
+
+_SRC_PATH = str(Path(__file__).resolve().parent.parent / "src")
+
+
+def _cli_env() -> dict[str, str]:
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{_SRC_PATH}{os.pathsep}{existing}" if existing else _SRC_PATH
+    return env
 
 
 class TestCli(unittest.TestCase):
@@ -41,12 +52,12 @@ class TestCli(unittest.TestCase):
                 [sys.executable, "-m", "spark.cli", "capsule", "create",
                  "--input", "source.xml", "--output", "run.capsule.json",
                  "--config-json", '{"channel":"lexical"}'],
-                cwd=root, check=False, capture_output=True, text=True,
+                cwd=root, env=_cli_env(), check=False, capture_output=True, text=True,
             )
             self.assertEqual(created.returncode, 0, created.stderr)
             verified = subprocess.run(
                 [sys.executable, "-m", "spark.cli", "capsule", "verify", "run.capsule.json"],
-                cwd=root, check=False, capture_output=True, text=True,
+                cwd=root, env=_cli_env(), check=False, capture_output=True, text=True,
             )
             self.assertEqual(verified.returncode, 0, verified.stderr)
             self.assertTrue(json.loads(verified.stdout)["valid"])
@@ -190,21 +201,21 @@ class TestCli(unittest.TestCase):
             created = subprocess.run(
                 [sys.executable, "-m", "spark.cli", "capsule", "create",
                  "--input", "source.xml", "--output", "caps/run.capsule.json"],
-                cwd=root, check=False, capture_output=True, text=True,
+                cwd=root, env=_cli_env(), check=False, capture_output=True, text=True,
             )
             self.assertEqual(created.returncode, 0, created.stderr)
             # The sibling input escapes the manifest directory by default.
             escaped = subprocess.run(
                 [sys.executable, "-m", "spark.cli", "capsule", "verify",
                  "caps/run.capsule.json"],
-                cwd=root, check=False, capture_output=True, text=True,
+                cwd=root, env=_cli_env(), check=False, capture_output=True, text=True,
             )
             self.assertEqual(escaped.returncode, 1)
             self.assertFalse(json.loads(escaped.stdout)["valid"])
             unlocked = subprocess.run(
                 [sys.executable, "-m", "spark.cli", "capsule", "verify",
                  "caps/run.capsule.json", "--allow-outside-paths"],
-                cwd=root, check=False, capture_output=True, text=True,
+                cwd=root, env=_cli_env(), check=False, capture_output=True, text=True,
             )
             self.assertEqual(unlocked.returncode, 0, unlocked.stderr)
             self.assertTrue(json.loads(unlocked.stdout)["valid"])
