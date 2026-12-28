@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import gzip
 import hashlib
-import os
 import json
+import os
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
@@ -79,8 +79,11 @@ class _HashingReader:
 
 def _stat_identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
     return (
-        info.st_dev, info.st_ino, info.st_size,
-        info.st_mtime_ns, info.st_ctime_ns,
+        info.st_dev,
+        info.st_ino,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
     )
 
 
@@ -192,7 +195,11 @@ def _apply_source_file(
             if _stat_identity(before_fd) != _stat_identity(before_path):
                 raise ValueError(f"source path changed while opening {source.filename}")
             hashing = _HashingReader(raw)
-            decoded = gzip.GzipFile(fileobj=hashing, mode="rb") if path.suffix.lower() == ".gz" else hashing
+            decoded = (
+                gzip.GzipFile(fileobj=hashing, mode="rb")
+                if path.suffix.lower() == ".gz"
+                else hashing
+            )
             capped = _CappedStream(decoded, DEFAULT_MAX_DECOMPRESSED_BYTES)
             for event, payload in iter_pubmed_events(path, stream=capped):
                 if event == "upsert":
