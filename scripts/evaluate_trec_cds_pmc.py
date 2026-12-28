@@ -156,6 +156,7 @@ def run_evaluation(
             corpus_meta.get("snapshot_date") != "2014-01-21"
             or corpus_meta.get("official_document_count") != str(EXPECTED_DOCS)
             or not corpus_meta.get("source_manifest_sha256")
+            or not corpus_meta.get("source_identity_sha256")
             or not corpus_meta.get("official_pmcid_list_sha256")
             or not corpus_meta.get("official_pmcid_set_sha256")
             or not corpus_meta.get("logical_content_sha256")
@@ -220,6 +221,7 @@ def run_evaluation(
         "document_key": "numeric PMCID; no PMCID-to-PMID remapping",
         "snapshot_date": "2014-01-21",
         "source_manifest_sha256": corpus_meta["source_manifest_sha256"],
+        "source_identity_sha256": corpus_meta["source_identity_sha256"],
         "official_pmcid_list_sha256": corpus_meta["official_pmcid_list_sha256"],
         "query_field": "summary",
         "query_mode": mode,
