@@ -1,8 +1,9 @@
 """Experiment E1 contracts: OR-relaxed FTS5 matching stays safe and additive.
 
-The frozen baseline behaviour (strict AND via ``build_fts_query``) must remain
-byte-identical by default; the relaxed mode only adds an explicit, quoted OR
-expression behind the same fail-closed guards.
+ADR-0004 adopts the E1 OR-relaxed policy as the default match mode. The frozen
+baseline behaviour (strict AND via ``build_fts_query``) must remain available
+byte-identically through explicit ``match_mode="and"``; every mode keeps the
+same fail-closed quoting and size guards.
 """
 from __future__ import annotations
 
@@ -73,7 +74,9 @@ class TestRelaxedSearchBehaviour(unittest.TestCase):
     def test_or_mode_retrieves_partial_matches_and_returns_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = self._database(Path(directory))
-            and_results = search(database, "corticosteroids registry", limit=100)
+            and_results = search(
+                database, "corticosteroids registry", limit=100, match_mode="and"
+            )
             or_results = search(
                 database, "corticosteroids registry", limit=100, match_mode="or"
             )
@@ -89,19 +92,34 @@ class TestRelaxedSearchBehaviour(unittest.TestCase):
             )
             self.assertEqual(results[0]["pmid"], "101")
 
-    def test_default_match_mode_is_unchanged_baseline(self) -> None:
+    def test_default_match_mode_is_adopted_or_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = self._database(Path(directory))
-            query = "mortality hospitalised"
+            # discriminating query: strict AND returns nothing, OR returns both
+            query = "corticosteroids registry"
             self.assertEqual(
                 search(database, query, limit=100),
-                search(database, query, limit=100, match_mode="and"),
+                search(database, query, limit=100, match_mode="or"),
             )
-            # and-mode requires every token: both docs survive here, but the
-            # expression itself must be the strict conjunction
             self.assertEqual(
-                build_fts_query(query), '"mortality" "hospitalised"'
+                {row["pmid"] for row in search(database, query, limit=100)},
+                {"101", "202"},
             )
+            # the strict baseline expression itself stays byte-identical
+            self.assertEqual(
+                build_fts_query("mortality hospitalised"),
+                '"mortality" "hospitalised"',
+            )
+
+    def test_mesh_expand_resolves_default_to_strict_and(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = self._database(Path(directory))
+            # default + mesh_expand must resolve to 'and' and fail on the
+            # missing MeSH index, not on a mode-conflict error
+            with self.assertRaisesRegex(ValueError, "MeSH index not found"):
+                search(database, "mortality", limit=10, mesh_expand=True)
+            with self.assertRaisesRegex(ValueError, "mesh_expand"):
+                search(database, "mortality", limit=10, mesh_expand=True, match_mode="or")
 
     def test_unknown_match_mode_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

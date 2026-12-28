@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
@@ -91,6 +92,23 @@ def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
     return cast(BinaryIO, _CappedStream(stream, max_decompressed_bytes))
 
 
+_DOI_RE = re.compile(r"^10\.\d+/\S+$")
+_PMCID_DIGITS_RE = re.compile(r"^(?:PMC)?(\d+)$", re.IGNORECASE)
+
+
+def _normalize_doi(value: str) -> str:
+    candidate = value.strip()
+    return candidate if _DOI_RE.fullmatch(candidate) else ""
+
+
+def _normalize_pmcid(value: str) -> str:
+    candidate = value.strip()
+    match = _PMCID_DIGITS_RE.fullmatch(candidate)
+    if match is None:
+        return ""
+    return f"PMC{match.group(1)}"
+
+
 def _text(node: ET.Element | None) -> str:
     if node is None:
         return ""
@@ -124,8 +142,8 @@ def _record(article: ET.Element) -> dict[str, object] | None:
         "pmid": pmid,
         "title": title,
         "abstract": abstract,
-        "doi": ids.get("doi", ""),
-        "pmcid": ids.get("pmc", ""),
+        "doi": _normalize_doi(ids.get("doi", "")),
+        "pmcid": _normalize_pmcid(ids.get("pmc", "")),
         "mesh": mesh,
     }
 

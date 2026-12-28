@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
+ARG PYTHON_VERSION=3.15
+
 # Build dependencies are downloaded only in this stage.
-FROM python:3.15-slim AS builder
+FROM python:${PYTHON_VERSION}-slim AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
 WORKDIR /build
@@ -10,7 +12,7 @@ COPY src ./src
 RUN python -m pip wheel --wheel-dir /wheelhouse --no-deps .
 
 # Runtime contains only the built SPARK wheel. pip installs from the local wheelhouse, not a package index.
-FROM python:3.15-slim AS runtime
+FROM python:${PYTHON_VERSION}-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1

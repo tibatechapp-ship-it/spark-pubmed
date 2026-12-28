@@ -32,7 +32,9 @@ from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
     INVALID_PMID_REASON,
     _CappedStream,
+    _HashingReader,
     _record,
+    _stat_identity,
     fts_rowid,
     initialize_database,
     open_xml,
@@ -54,37 +56,6 @@ REJECT_DECISIONS = frozenset({DECISION_REJECT_STALE, DECISION_REJECT_GAP})
 
 class IngestAbortedError(RuntimeError):
     """Raised when a run cannot produce a complete, validated snapshot."""
-
-
-class _HashingReader:
-    """Hash raw source bytes as they are consumed by the XML reader."""
-
-    def __init__(self, stream: Any) -> None:
-        self._stream = stream
-        self._digest = hashlib.sha256()
-        self.bytes_read = 0
-
-    def read(self, size: int = -1) -> bytes:
-        chunk = self._stream.read(size)
-        self._digest.update(chunk)
-        self.bytes_read += len(chunk)
-        return chunk
-
-    def hexdigest(self) -> str:
-        return self._digest.hexdigest()
-
-    def close(self) -> None:
-        self._stream.close()
-
-
-def _stat_identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
-    return (
-        info.st_dev,
-        info.st_ino,
-        info.st_size,
-        info.st_mtime_ns,
-        info.st_ctime_ns,
-    )
 
 
 def iter_pubmed_events(
