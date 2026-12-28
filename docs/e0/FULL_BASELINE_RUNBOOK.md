@@ -51,9 +51,60 @@ written to a SPARK database by this script.
   PMCID-to-PMID mapping is useful for linking metadata, but it changes document
   identity and can collapse multiple PMCIDs onto one PMID.
 - The current SPARK `spark ingest` path parses PubMedArticle XML and indexes
-  title/abstract/MeSH fields. It does not parse PMC JATS/NXML full text or
-  preserve PMCID as the primary retrieval key. Therefore the verified snapshot
-  cannot yet be fed into that command as if it were PubMed XML.
+  title/abstract/MeSH fields. The evaluation adapter below is separate and
+  preserves PMCID as the primary key while indexing NXML title, abstract, and
+  body into a dedicated SQLite/FTS5 store. It does not alter the production
+  PubMed store or pretend PMCID is a PMID.
+
+## PMCID-native full-text indexing and evaluation
+
+Install the evaluation extra:
+
+~~~sh
+python -m pip install -e ".[eval]"
+~~~
+
+After acquisition and verification:
+
+~~~sh
+python scripts/ingest_trec_cds_pmc.py \
+  --manifest /data/trec-cds-2015-pmc/trec-cds-2015-pmc-manifest.json \
+  --archives-dir /data/trec-cds-2015-pmc \
+  --db /data/trec-cds-2015-pmc/trec-cds-2015.sqlite3
+~~~
+
+Obtain the official Task A topics and qrels from NIST:
+
+- https://trec.nist.gov/data/clinical/topics-2015-A.xml
+- https://trec.nist.gov/data/clinical/qrels-treceval-2015.txt
+
+Then run both strict-AND and relaxed-OR BM25 arms:
+
+~~~sh
+python scripts/evaluate_trec_cds_pmc.py \
+  --db /data/trec-cds-2015-pmc/trec-cds-2015.sqlite3 \
+  --topics /data/trec-cds-2015-pmc/topics-2015-A.xml \
+  --qrels /data/trec-cds-2015-pmc/qrels-treceval-2015.txt \
+  --output-dir /data/trec-cds-2015-pmc/results --mode and
+
+python scripts/evaluate_trec_cds_pmc.py \
+  --db /data/trec-cds-2015-pmc/trec-cds-2015.sqlite3 \
+  --topics /data/trec-cds-2015-pmc/topics-2015-A.xml \
+  --qrels /data/trec-cds-2015-pmc/qrels-treceval-2015.txt \
+  --output-dir /data/trec-cds-2015-pmc/results --mode or
+~~~
+
+The importer verifies the archive hashes against the acquisition manifest,
+parses NXML with the XML entity guard, writes one transaction per bundle,
+records a content hash per document, and checks that both the document table
+and FTS5 index contain exactly 733,138 rows. Re-running an unchanged bundle is
+idempotent; a changed archive requires a new database.
+
+The evaluator requires all 30 official topics and matching qrels, emits PMCID
+runfiles at the requested depth, checks the corpus count before searching,
+cross-checks nDCG@10 with `ir-measures`, and writes metrics plus a freeze
+manifest. These scripts create a research/evaluation store only; they do not
+claim that the PMC adapter is integrated into the production SPARK API.
 - TREC CDS 2016 uses a different PMC snapshot (2016-03-28; about 1.25 million
   full-text articles). Do not reuse the 2015 archive for 2016.
 - Results on the 45k-record PMID-mapped judged slice remain a condensed-pool
