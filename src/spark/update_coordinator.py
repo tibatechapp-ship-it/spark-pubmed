@@ -73,6 +73,9 @@ class _HashingReader:
     def hexdigest(self) -> str:
         return self._digest.hexdigest()
 
+    def close(self) -> None:
+        self._stream.close()
+
 
 def _stat_identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
     return (
