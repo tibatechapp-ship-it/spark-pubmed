@@ -23,19 +23,23 @@
   "files": {
     "queries": {
       "path": "docs/e0/queries.csv",
-      "sha256": "a4cde2fc568e323c4ece6b8bc78e0c2cf4e0b96508b6df07f5b0ff3af2ad7481"
+      "sha256": "a4cde2fc568e323c4ece6b8bc78e0c2cf4e0b96508b6df07f5b0ff3af2ad7481",
+      "size_bytes": 44614
     },
     "judgments": {
       "path": "docs/e0/judgments.csv",
-      "sha256": "a4943784e70105370aeac7c3df26790995f8363f15007d7aba80736d7d91d26c"
+      "sha256": "a4943784e70105370aeac7c3df26790995f8363f15007d7aba80736d7d91d26c",
+      "size_bytes": 63608
     },
     "criteria": {
       "path": "docs/E0_EVALUATION_PROTOCOL.md",
-      "sha256": "6947414c86d0c78ccc38fc70c2d0f97f258fdc198ff2ee779dcbc31a98d00979"
+      "sha256": "6947414c86d0c78ccc38fc70c2d0f97f258fdc198ff2ee779dcbc31a98d00979",
+      "size_bytes": 10639
     },
     "candidate_pool": {
       "path": "docs/e0/candidate_pool.csv",
-      "sha256": "a91d8cea2e2977a4f7ad78c7c4a88c82c626f2327164a8fd3e0fb92249b22daf"
+      "sha256": "a91d8cea2e2977a4f7ad78c7c4a88c82c626f2327164a8fd3e0fb92249b22daf",
+      "size_bytes": 9870
     }
   },
   "evaluation": {
@@ -95,6 +99,11 @@
       "at_utc": "2026-12-27T05:14:59Z",
       "version": "e0-v1",
       "entry": "Disclosed limitations: (1) single-operator run - author, both assessor passes and adjudication were performed by the same agent as separate documented passes, per protocol section 2.2 disclosure rule; independent human sign-off is pending. (2) Corpus identity records the official pubmed26 baseline release; per-file local SHA-256/MD5 verification happens at import time and the ingestion commit is recorded by the next manifest revision. (3) Pooled evaluation with engine outputs begins at the first measurement run; the anchor-only pool makes this freeze complete for query/judgment change control but not yet a measurement."
+    },
+    {
+      "at_utc": "2026-12-28T00:00:00Z",
+      "version": "e0-v1",
+      "entry": "Audit hardening round (2026-12-28): manifest-referenced file entries now record size_bytes, verified against the on-disk sizes by the manifest auditor; the auditor also confines referenced paths to the repository (absolute/.. , symlink escapes rejected) and fails closed when the ingestion commit cannot be verified against git. No corpus identity values were changed; the pending nulls remain pending as disclosed."
     }
   ]
 }

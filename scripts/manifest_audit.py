@@ -10,11 +10,17 @@ What is verified mechanically here:
 - structure: protocol/evaluation-set version and status present;
 - corpus identity: ``size_bytes`` a positive integer, ``ingestion_commit`` a
   git SHA (7-64 lowercase hex) that actually exists in the repository
-  history, checksum values lowercase hex digests (32 or 64 chars) that are
-  not the empty-file digest — placeholder strings such as ``"d41d..."`` are
-  rejected;
+  history — and when git cannot answer (no repository, no binary) the
+  commit is reported as unverifiable instead of silently accepted;
+  ``release_date`` an ISO 8601 date, ``retrieved_at_utc`` an ISO 8601
+  timestamp, ``source_url`` an http(s) URL; checksum values lowercase hex
+  digests (32 or 64 chars) that are not the empty-file digest —
+  placeholder strings such as ``"d41d..."`` are rejected;
 - frozen file integrity: every ``files[*].sha256`` is recomputed against the
-  file actually on disk;
+  file actually on disk, every ``files[*].size_bytes`` is compared with the
+  real on-disk size, and every referenced path is confined to the
+  repository (absolute paths, ``..`` traversal, and symlink components that
+  resolve outside the tree are rejected);
 - independent sign-off records: at least two, each with a hex protocol SHA,
   a whitelisted verdict of ``approve``, ``independence_declared: true``, and
   a referenced ``record_file`` that exists on disk with a matching
@@ -44,8 +50,10 @@ import json
 import re
 import subprocess
 import sys
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 FROZEN_STATUSES = {"frozen_pending_independent_signoff", "frozen"}
 
@@ -88,6 +96,54 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _is_iso_date(value: str) -> bool:
+    try:
+        date.fromisoformat(value.strip())
+        return True
+    except ValueError:
+        return False
+
+
+def _is_iso_datetime(value: str) -> bool:
+    text = value.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        datetime.fromisoformat(text)
+        return True
+    except ValueError:
+        return False
+
+
+def _confine_repo_path(
+    root: Path, rel: str, label: str, gaps: list[str]
+) -> Path | None:
+    """Resolve a manifest-referenced path, confining it to ``root``.
+
+    Callers must have pre-rejected empty values, absolute paths and ``..``
+    components. This function rejects any resolution that escapes ``root``
+    (including via a symlinked ancestor) and any symlink component along the
+    relative path, so a manifest entry can never make the auditor hash a
+    file outside the repository. Returns the resolved path or None after
+    recording gaps.
+    """
+    root_resolved = root.resolve()
+    candidate = root_resolved / rel
+    try:
+        resolved = candidate.resolve()
+        resolved.relative_to(root_resolved)
+    except (OSError, ValueError):
+        gaps.append(f"{label}: path resolves outside the repository root (got: {rel!r})")
+        return None
+    probe = root_resolved
+    for part in Path(rel).parts:
+        probe = probe / part
+        if probe.is_symlink():
+            gaps.append(f"{label}: path contains a symlink component (got: {rel!r})")
+            return None
+    return resolved
+
+
 def _is_filled(value: Any) -> bool:
     return value is not None and not (isinstance(value, str) and not value.strip())
 
@@ -107,10 +163,17 @@ def _audit_record_file(
     if not _is_filled(record_file):
         gaps.append(f"{label}.record_file is missing — the signed record is not linked")
         return
-    if not isinstance(record_file, str) or record_file.startswith("/") or ".." in record_file:
+    if (
+        not isinstance(record_file, str)
+        or record_file.startswith("/")
+        or "\\" in record_file
+        or ".." in Path(record_file).parts
+    ):
         gaps.append(f"{label}.record_file must be a repository-relative path")
         return
-    path = root / record_file
+    path = _confine_repo_path(root, record_file, label, gaps)
+    if path is None:
+        return
     if not path.is_file():
         gaps.append(f"{label}.record_file does not exist: {record_file}")
         return
@@ -159,6 +222,32 @@ def _audit_corpus(corpus: dict[str, Any], root: Path, gaps: list[str], checked: 
         checked[0] += 1
         if not _is_filled(corpus.get(field)):
             gaps.append(f"corpus.{field} is missing or empty")
+    release_date = corpus.get("release_date")
+    checked[0] += 1
+    if _is_filled(release_date) and (
+        not isinstance(release_date, str) or not _is_iso_date(release_date)
+    ):
+        gaps.append(
+            f"corpus.release_date must be an ISO 8601 date (YYYY-MM-DD, "
+            f"got: {release_date!r})"
+        )
+    retrieved_at = corpus.get("retrieved_at_utc")
+    checked[0] += 1
+    if _is_filled(retrieved_at) and (
+        not isinstance(retrieved_at, str) or not _is_iso_datetime(retrieved_at)
+    ):
+        gaps.append(
+            f"corpus.retrieved_at_utc must be an ISO 8601 UTC timestamp "
+            f"(got: {retrieved_at!r})"
+        )
+    source_url = corpus.get("source_url")
+    checked[0] += 1
+    if _is_filled(source_url):
+        parsed = urlparse(source_url) if isinstance(source_url, str) else None
+        if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
+            gaps.append(
+                f"corpus.source_url must be an http(s) URL (got: {source_url!r})"
+            )
     size_bytes = corpus.get("size_bytes")
     checked[0] += 1
     if size_bytes is None:
@@ -207,6 +296,12 @@ def _audit_corpus(corpus: dict[str, Any], root: Path, gaps: list[str], checked: 
             gaps.append(
                 f"corpus.ingestion_commit {commit} is not found in this "
                 "repository's history — it cannot be linked to the recorded run"
+            )
+        elif exists is None:
+            gaps.append(
+                f"corpus.ingestion_commit {commit} cannot be verified — no git "
+                "repository or git binary is available at the audit root "
+                "(uncertainty is reported, never accepted)"
             )
 
 
@@ -371,6 +466,93 @@ def _audit_gate(manifest: dict[str, Any], status: str, gaps: list[str], checked:
         )
 
 
+NUMERIC_COVERAGE_FIELDS = (
+    "pooled_records",
+    "records_with_two_initial_judgments",
+    "adjudicated_disagreements",
+    "queries_with_adjudicated_relevant_record",
+)
+
+
+def _audit_judgment_coverage(
+    coverage: dict[str, Any],
+    eligible: int | None,
+    gaps: list[str],
+    checked: list[int],
+) -> None:
+    """Mechanical consistency of the judgment-coverage accounting block."""
+    values: dict[str, int] = {}
+    for field in NUMERIC_COVERAGE_FIELDS:
+        checked[0] += 1
+        value = coverage.get(field)
+        if value is None:
+            gaps.append(
+                f"evaluation.judgment_coverage.{field} is missing — "
+                "coverage accounting is unverifiable"
+            )
+        elif isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            gaps.append(
+                f"evaluation.judgment_coverage.{field} must be a non-negative "
+                f"integer (got: {value!r})"
+            )
+        else:
+            values[field] = value
+    checked[0] += 1
+    if not _is_filled(coverage.get("pool_definition_at_freeze")):
+        gaps.append(
+            "evaluation.judgment_coverage.pool_definition_at_freeze is missing "
+            "or empty — the candidate-pool provenance is unrecorded"
+        )
+    labels = coverage.get("final_labels")
+    checked[0] += 1
+    label_values: dict[str, int] = {}
+    if not isinstance(labels, dict) or set(labels) != {"R", "N", "U"}:
+        gaps.append(
+            "evaluation.judgment_coverage.final_labels must record exactly the "
+            "R/N/U label counts"
+        )
+    else:
+        for key in sorted(labels):
+            value = labels[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                gaps.append(
+                    f"evaluation.judgment_coverage.final_labels.{key} must be a "
+                    f"non-negative integer (got: {value!r})"
+                )
+            else:
+                label_values[key] = value
+        if len(label_values) == 3 and "pooled_records" in values:
+            total = sum(label_values.values())
+            checked[0] += 1
+            if total != values["pooled_records"]:
+                gaps.append(
+                    f"evaluation.judgment_coverage: final_labels sum ({total}) "
+                    f"!= pooled_records ({values['pooled_records']}) — the "
+                    "judgment accounting does not close"
+                )
+    checked[0] += 1
+    if (
+        "adjudicated_disagreements" in values
+        and "records_with_two_initial_judgments" in values
+        and values["adjudicated_disagreements"]
+        > values["records_with_two_initial_judgments"]
+    ):
+        gaps.append(
+            "evaluation.judgment_coverage: adjudicated_disagreements exceeds "
+            "records_with_two_initial_judgments"
+        )
+    checked[0] += 1
+    if (
+        eligible is not None
+        and "queries_with_adjudicated_relevant_record" in values
+        and values["queries_with_adjudicated_relevant_record"] > eligible
+    ):
+        gaps.append(
+            "evaluation.judgment_coverage: queries_with_adjudicated_relevant_record "
+            "exceeds eligible_query_count"
+        )
+
+
 def audit(manifest_path: Path, root: Path) -> tuple[bool, list[str], int]:
     """Return ``(ok, gaps, checks_performed)``; never writes or mutates."""
     gaps: list[str] = []
@@ -410,10 +592,18 @@ def audit(manifest_path: Path, root: Path) -> tuple[bool, list[str], int]:
         if not isinstance(entry, dict) or not _is_filled(entry.get("path")):
             gaps.append(f"files.{name}.path is missing")
             continue
-        file_path = root / str(entry["path"])
+        rel = str(entry["path"])
+        if rel.startswith("/") or "\\" in rel or ".." in Path(rel).parts:
+            gaps.append(
+                f"files.{name}.path must be a repository-relative path (got: {rel!r})"
+            )
+            continue
+        file_path = _confine_repo_path(root, rel, f"files.{name}", gaps)
+        if file_path is None:
+            continue
         if not file_path.is_file():
             gaps.append(
-                f"files.{name}: referenced file does not exist: {entry['path']}"
+                f"files.{name}: referenced file does not exist: {rel}"
             )
             continue
         recorded = entry.get("sha256")
@@ -426,8 +616,26 @@ def audit(manifest_path: Path, root: Path) -> tuple[bool, list[str], int]:
         if actual != str(recorded).lower():
             gaps.append(
                 f"files.{name}: sha256 mismatch — manifest {recorded} "
-                f"!= actual {actual} ({entry['path']})"
+                f"!= actual {actual} ({rel})"
             )
+        size = entry.get("size_bytes")
+        checked[0] += 1
+        if size is None:
+            gaps.append(
+                f"files.{name}.size_bytes is missing — file size cannot be verified"
+            )
+        elif isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            gaps.append(
+                f"files.{name}.size_bytes must be a non-negative integer (got: {size!r})"
+            )
+        else:
+            actual_size = file_path.stat().st_size
+            checked[0] += 1
+            if actual_size != size:
+                gaps.append(
+                    f"files.{name}: size_bytes mismatch — manifest {size} "
+                    f"!= actual {actual_size} ({rel})"
+                )
 
     if frozen:
         _audit_signoff(manifest, root, status, gaps, checked)
@@ -440,10 +648,22 @@ def audit(manifest_path: Path, root: Path) -> tuple[bool, list[str], int]:
         evaluation = {}
     eligible = evaluation.get("eligible_query_count")
     target = evaluation.get("target_query_count")
+    counts_valid = True
+    for field, value in (
+        ("eligible_query_count", eligible),
+        ("target_query_count", target),
+    ):
+        checked[0] += 1
+        if value is None:
+            gaps.append(f"evaluation.{field} is missing — query accounting is unverifiable")
+            counts_valid = False
+        elif isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            gaps.append(
+                f"evaluation.{field} must be a non-negative integer (got: {value!r})"
+            )
+            counts_valid = False
     checked[0] += 1
-    if eligible is None or target is None:
-        gaps.append("evaluation.eligible_query_count / target_query_count are missing")
-    elif eligible != target:
+    if counts_valid and eligible != target:
         gaps.append(
             f"evaluation.eligible_query_count ({eligible}) != "
             f"target_query_count ({target})"
@@ -452,18 +672,24 @@ def audit(manifest_path: Path, root: Path) -> tuple[bool, list[str], int]:
     coverage = evaluation.get("judgment_coverage")
     if not isinstance(coverage, dict) or not coverage:
         gaps.append("evaluation.judgment_coverage is missing or empty")
+    else:
+        _audit_judgment_coverage(
+            coverage, eligible if counts_valid else None, gaps, checked
+        )
 
     return (not gaps), gaps, checked[0]
 
 
 GATE_SCOPE_NOTE = (
     "mechanically verified here: corpus identity formats, ingestion commit "
-    "existence in history, file hashes, sign-off/attestation record integrity, "
-    "gate evidence completeness. NOT mechanically verifiable here: assessor "
-    "qualifications, calibration batch, closed-test isolation, byte-for-byte "
-    "rebuild proof, and the truthfulness of recorded evidence — the human "
-    "records referenced by gate items remain the authority. Exit 0 is not, by "
-    "itself, proof that the E0 gate was passed."
+    "existence in history (git-unreachable commits fail closed), file hashes "
+    "and sizes, repository-path confinement, sign-off/attestation record "
+    "integrity, gate evidence completeness, judgment-coverage arithmetic. "
+    "NOT mechanically verifiable here: assessor qualifications, calibration "
+    "batch, closed-test isolation, byte-for-byte rebuild proof, and the "
+    "truthfulness of recorded evidence — the human records referenced by "
+    "gate items remain the authority. Exit 0 is not, by itself, proof that "
+    "the E0 gate was passed."
 )
 
 
