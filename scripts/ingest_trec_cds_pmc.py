@@ -115,6 +115,10 @@ def initialize_database(connection: sqlite3.Connection) -> None:
             nxml_count INTEGER NOT NULL,
             committed_at_epoch INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS pmc_corpus_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         """
     )
     connection.commit()
@@ -207,8 +211,29 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         raise PmcIngestError("manifest does not contain exactly the four official bundles")
 
     database.parent.mkdir(parents=True, exist_ok=True)
+    manifest_sha256 = _sha256_file(manifest_path)
+    metadata = {
+        "collection": str(manifest["collection"]),
+        "snapshot_date": str(manifest["snapshot_date"]),
+        "official_document_count": str(manifest["official_document_count"]),
+        "official_pmcid_list_sha256": str(manifest["official_pmcid_list_sha256"]),
+        "source_manifest_sha256": manifest_sha256,
+    }
     with sqlite3.connect(database) as connection:
         initialize_database(connection)
+        for key, value in metadata.items():
+            previous = connection.execute(
+                "SELECT value FROM pmc_corpus_meta WHERE key=?", (key,)
+            ).fetchone()
+            if previous and previous[0] != value:
+                raise PmcIngestError(
+                    f"database corpus identity differs for {key}; use a new database"
+                )
+            connection.execute(
+                "INSERT OR IGNORE INTO pmc_corpus_meta(key, value) VALUES (?, ?)",
+                (key, value),
+            )
+        connection.commit()
         results = []
         for name in EXPECTED_BUNDLES:
             path = archives_dir / name
