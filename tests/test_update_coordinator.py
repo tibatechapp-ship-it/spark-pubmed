@@ -607,6 +607,10 @@ class TestG066SourceBinding(CoordinatorTestBase):
         self.assertEqual(self.store.active_generation(), prior_generation)
         self.assertFalse(self.store.staging_dir.exists())
         self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
 
     def test_path_replacement_after_open_is_rejected_without_promotion(self) -> None:
         baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
@@ -633,7 +637,10 @@ class TestG066SourceBinding(CoordinatorTestBase):
         self.assertEqual(self.store.active_generation(), prior_generation)
         self.assertFalse(self.store.staging_dir.exists())
         self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
-
+        self.assertEqual(
+            [name for name, _ in _applied_rows(self.store.active_path())],
+            ["pubmed25n0001.xml.gz"],
+        )
 
     def test_gzip_crc_failure_rolls_back_file_and_preserves_active_snapshot(self) -> None:
         baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
@@ -664,7 +671,7 @@ class TestG066SourceBinding(CoordinatorTestBase):
         prior_docs = _docs(self.store.active_path())
         truncated = self._source(
             "pubmed25in0001.xml.gz",
-            _xml(_article("444", "Incomplete XML", "This document is deliberately truncated.") )[:-20],
+            _xml(_article("444", "Incomplete XML", "This document is deliberately truncated.")[:-20],
         )
 
         with self.assertRaises(IngestAbortedError) as context:
