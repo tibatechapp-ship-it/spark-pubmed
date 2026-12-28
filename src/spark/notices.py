@@ -54,7 +54,7 @@ _UNKNOWN = {"status": "unknown", "notices": []}
 
 def _positive_pmid(value: str) -> str:
     candidate = value.strip()
-    return candidate if candidate.isascii() and candidate.isdigit() and int(candidate) > 0 else ""
+    return candidate if candidate.isascii() and candidate.isdigit() and candidate[0] != "0" else ""
 
 
 def extract_notices(article: ET.Element) -> list[dict[str, str]]:
@@ -90,16 +90,16 @@ def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
 
 def forget(connection: sqlite3.Connection, pmid: str) -> None:
     """Remove notices authored by a deleted/replaced record, not notices about it."""
-    if _table_exists(connection, "docs_notices"):
-        connection.execute("DELETE FROM docs_notices WHERE pmid=?", (pmid,))
-    if _table_exists(connection, "notice_targets"):
-        connection.execute("DELETE FROM notice_targets WHERE source_pmid=?", (pmid,))
+    connection.execute("DELETE FROM docs_notices WHERE pmid=?", (pmid,))
+    connection.execute("DELETE FROM notice_targets WHERE source_pmid=?", (pmid,))
 
 
 def store(connection: sqlite3.Connection, pmid: str, notices: list[dict[str, str]]) -> None:
     """Persist a record's notices and reverse links in the caller's transaction."""
-    for statement in SCHEMA:
-        connection.execute(statement)
+    # initialize_database() creates these tables once per ingest transaction;
+    # do not repeat DDL for every record in large PubMed baseline files.
+    if not isinstance(notices, list):
+        notices = []
     forget(connection, pmid)
     normalized: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()
@@ -137,7 +137,7 @@ def editorial_statuses(
 ) -> dict[str, dict[str, Any]]:
     """Resolve editorial status for many PMIDs with bounded, batched SQL queries."""
     unique_pmids = list(dict.fromkeys(str(pmid) for pmid in pmids))
-    results = {pmid: dict(_UNKNOWN) for pmid in unique_pmids}
+    results = {pmid: {"status": "unknown", "notices": []} for pmid in unique_pmids}
     if not unique_pmids:
         return results
     if not (_table_exists(connection, "docs_notices") and _table_exists(connection, "notice_targets")):

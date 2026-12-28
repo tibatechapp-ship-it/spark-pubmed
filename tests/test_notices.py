@@ -87,6 +87,13 @@ class NoticeTests(unittest.TestCase):
         ingest_file(self._xml(article("9"), name="b.xml"), self.db)
         self.assertEqual(fetch_document(self.db, "1")["editorial"]["status"], "no_notice")
 
+    def test_retraction_has_precedence_over_concern_and_correction(self) -> None:
+        ingest_file(self._xml(
+            article("1", link("ErratumIn", "8") + link("ExpressionOfConcernIn", "9")
+                    + link("RetractionIn", "10")),
+        ), self.db)
+        self.assertEqual(fetch_document(self.db, "1")["editorial"]["status"], "retracted")
+
     def test_unknown_is_distinct_from_verified_no_notice(self) -> None:
         ingest_file(self._xml(article("1")), self.db)
         self.assertEqual(fetch_document(self.db, "1")["editorial"]["status"], "no_notice")
