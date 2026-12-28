@@ -1,71 +1,76 @@
-# FULL_BASELINE_RUNBOOK — مسار تشغيل CDS-2015 على baseline NLM الكامل (AC-2.2)
+# TREC CDS 2015 — Official PMC Snapshot
 
-> **الغرض:** الإجراء الكامل الموثق لتشغيل AC-2.2 على corpus CDS-2015 الرسمي الكامل (~28 مليون سجل)، خارج حدود بيئة الجلسة الحالية. هذا الدليل لا يُغني عن التنفيذ — لكنه يجعله قابلاً للتنفيذ مباشرة.
+## Dataset identity
 
-## لماذا لم يُنفَّذ في بيئة الجلسة (مُعلن بصدق)
+The official TREC CDS 2015 document collection is **not a PubMed annual baseline**.
+It is the PMC Open Access Subset snapshot captured on **2014-01-21**, containing
+733,138 full-text NXML articles. TREC submissions and qrels identify documents
+by numeric PMCID, not PMID.
 
-| القيد | القيمة المقاسة في بيئة التنفيذ |
-| --- | --- |
-| القرص المتاح | **7.3GB** فقط (مقاس) — baseline 2014 المضغوط وحده أعلى من ذلك بمراحل |
-| زمن الجلسة | ساعات محدودة مقابل تقدير استيراد يبدأ من عشرات الساعات (انظر المعادلة أدناه — بمعدل الاستيراد المقاس فعلياً) |
-| توفر الملفات التاريخية | **مُتحقَّق منه اليوم:** `https://ftp.ncbi.nlm.nih.gov/pubmed/baseline/pubmed24n0001.xml.gz` → **404**، بينما baseline السنة الحالية `pubmed26n0001.xml.gz` → **200**. NLM لا يحتفظ على FTP العام إلا بـ baseline السنة الجارية؛ baseline 2014 التاريخي (المرجع الرسمي لأحكام CDS-2015) يحتاج قناة أرشفة لدى NLM أو نسخة مؤسسية محفوظة |
+The organizers publish four text-only archives:
 
-**البديل المنفَّذ فعلياً في هذه الجلسة:** المجمع المحكوم الكامل (full-judged corpus) — **كل** PMID حُكِم عليه رسمياً (0/1/2) للمواضيع الخمسين موجود في الفهرس كسجل PubMed حقيقي (46,375 سجلاً، 37,789 + 24,720 حكماً محفوظاً، إسقاط 18 + 44 حكماً فقط لسجلات لم يجلبها efetch). هذا يجعل Recall@100 مقيساً مقابل **كل** الأحكام الرسمية دون أي أخذ عينات، مع بقاء فجوة واحدة صادقة: الغياب ~28 مليون سجل غير محكوم كمشتتات (يؤثر على صعوبة الترتيب والـ precision المطلق، لا على مقام الـ recall). راجع `docs/e0/results/e0-fulljudged-2026-12-26/README.md`.
+- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-00.tar.gz
+- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-01.tar.gz
+- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-02.tar.gz
+- https://ceb.nlm.nih.gov/~simpsonmatt/pmc-text-03.tar.gz
 
-## الإجراء الكامل (على آلة تتسع للـ baseline)
+The authoritative PMCID inventory is https://trec-cds.org/pmcid.list.txt.
+The archives contain text NXML only; the optional full-media collection is
+approximately 2 TB and is not needed for the track.
 
-### 0. المتطلبات
+Sources:
+- https://trec-cds.org/2015.html
+- https://trec.nist.gov/pubs/trec24/papers/Overview-CL.pdf
 
-- قرص ≥ 250GB (baseline مضغوط ~30-35GB تقديري + مساحة تحليل مؤقتة + المتجر النهائي)
-- Python 3.12+ وبيئة SPARK: `pip install -e ".[eval]"`
-- اتصال NLM FTP مع تنزيل مُدقَّق (md5)
+## Prepare and verify the exact collection
 
-### 1. تثبيت هوية الإصدار (بيانات وصفية فقط، من غير SPARK)
+Use a machine with sufficient storage for the four compressed archives, their
+extracted text, the eventual index, and temporary files. The downloader does
+not guess available disk capacity or start unless explicitly requested.
 
-```bash
-spark baseline-manifest --year 2014 --md5-sample 10 --output run/baseline2014.manifest.json
-```
+~~~sh
+python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc
+python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --download
+python scripts/prepare_trec_cds_pmc.py --output /data/trec-cds-2015-pmc --verify-only
+~~~
 
-> تنبيه موثق: إن كان baseline 2014 غير متاح على FTP العام (الحالة اليوم)، يجب توفيره من قناة أرشفة NLM أو نسخة مؤسسية **قبل** هذه الخطوة؛ الـ manifest سيفشل closed على أي اسم ملف غير متاح.
+The first command performs no bundle download. The second downloads the four
+official text archives, supports validated HTTP Range resumption, computes
+local SHA-256 digests, parses every NXML PMCID, and checks the combined PMCID
+set against the organizers' published inventory. The third repeats the local
+verification without downloading. The output manifest records archive sizes,
+hashes, the PMCID inventory hash, and verification counts.
 
-### 2. التنزيل المُدقَّق (خارج SPARK عمداً)
+A successful download and manifest are **not** an ingestion result. No data is
+written to a SPARK database by this script.
 
-- المجلد المرجعي: `pubmed/baseline/pubmed24nNNNN.xml.gz` + sidecars `.md5`
-- قاعدة التنفيذ: تنزيل → `md5sum -c` لكل ملف → فقط الملفات التي اجتازت الفحص تدخل الـ manifest — **SPARK نفسه لا ينزل corpus أبداً** (سياسة metadata-only سارية).
-- تحديثات المدة: ملفات `pubmed24inXXXX` (وأيام 2015 الأولى التي تغطيها الأحكام) من `pubmed/updatefiles/` بالطريقة نفسها.
+## Important evaluation boundary
 
-### 3. الاستيراد المرتب عبر المنسّق (نفس الكود المُختبر هنا)
+- Keep the TREC document key as PMCID throughout retrieval and runfile output.
+- Do not convert qrels to PMID for the official TREC collection. The existing
+  PMCID-to-PMID mapping is useful for linking metadata, but it changes document
+  identity and can collapse multiple PMCIDs onto one PMID.
+- The current SPARK `spark ingest` path parses PubMedArticle XML and indexes
+  title/abstract/MeSH fields. It does not parse PMC JATS/NXML full text or
+  preserve PMCID as the primary retrieval key. Therefore the verified snapshot
+  cannot yet be fed into that command as if it were PubMed XML.
+- TREC CDS 2016 uses a different PMC snapshot (2016-03-28; about 1.25 million
+  full-text articles). Do not reuse the 2015 archive for 2016.
+- Results on the 45k-record PMID-mapped judged slice remain a condensed-pool
+  experiment and must not be described as a full-collection TREC run.
 
-```bash
-for f in data/pubmed24n*.xml.gz data/pubmed24in*.xml.gz; do
-  spark ingest "$f" --db run/store --allow-reinstate   # الأوائل فقط؛ لا إحياء tombstones
-done
-```
+## Acceptance evidence
 
-- الترتيب إلزامي (n0001..nNNNN ثم updatefiles تسلسلياً) — المنسّق يرفض أي فجوة/تكرار/ملف قديم.
-- المعدل المرجعي: قِس على جهازك بمجموعة `scripts/build_scale_corpus.py` + `scripts/bench_fts5.py` (تجربة 1M) ثم اضرب — القياس المنفَّذ هنا موجود في `e0-build/benchmarks/fts5-scale.json` (جدول `build_seconds_per_run`).
-- البوابة تعمل بعد كل ملف (شاملة محاذاة FTS 1:1 وهاش مُبذَّر) — إن طالت فوق رغبتك، قسّم الملفات إلى store متعدد الجولات ولا تتخطَ البوابة أبداً.
+Before describing a result as a full TREC CDS 2015 evaluation, retain:
 
-### 4. التشغيل التقييمي الرسمي
+1. The verified `trec-cds-2015-pmc-manifest.json` and its four archive SHA-256s.
+2. The complete PMCID inventory hash and exact count reconciliation.
+3. An NXML-aware importer that stores and retrieves by PMCID without conflating
+   PMCID with PMID.
+4. A full-corpus document count reconciliation and missing/duplicate report.
+5. The official topic file, qrels, runfile, metrics, and exact command line.
+6. A reproducible run capsule linking the source manifest, importer revision,
+   index identity, and evaluation outputs.
 
-```bash
-spark evaluate-trec --db run/store \
-  --topics docs/e0/results/e0-fulljudged-2026-12-26/topics-cds2015-e0.xml \
-  --qrels qrels-treceval-2015.txt \
-  --limit 100 --query-fields summary --match-mode any \
-  --run-name spark-lexical-full-baseline \
-  --output-dir docs/e0/results/full-baseline-cds2015/
-```
-
-- `--match-mode any` هو وضع السرد الطويل (شاهد النتيجة الصفرية الموثقة لـ `all` في README العينة).
-- تحقق متقاطع `ir-measures` يُلحَق تلقائياً في `metrics.json` — شرط قبول AC-2.2 هو `match: true`.
-- كرر بنفس الأمر مع `qrels-treceval-2016.txt` و`topics-cds2016-e0.xml` لمجموعة 2016.
-
-### 5. الودْع المطلوب لاعتماد AC-2.2
-
-`runfile.trec` + `metrics.json` + `freeze_manifest.json` + نسخة qrels/topics المستخدمة + سطر الأوامر الكامل + هوية baseline (الـ manifest) — كلها في مجلد نتائج واحد مودَع في المستودع.
-
-## المتبقي بعد ذلك (بصدق)
-
-1. الحصول على baseline 2014 التاريخي نفسه (قناة أرشفة NLM) — العائق الوحيد غير التقني المتبقي.
-2. الأحكام اليدوية الإضافية فوق أحكام NIST الرسمية (لتغطية الاسترجاع الجديد) — عملية مراجعة بشرية بروتوكول E0.
+Until items 3–6 exist, the status is **official snapshot acquisition/verification
+only**, not full-corpus retrieval evaluation.
