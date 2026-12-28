@@ -143,6 +143,150 @@ def _iter_pubmed_events(
         stack.pop()
 
 
+@dataclass(frozen=True)
+class PlannedFile:
+    """One manifest file and the decision the coordinator made about it."""
+
+    source: source_manifest.SourceFile
+    decision: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class CoordinatorPlan:
+    """Mode, target baseline and per-file decisions for one run."""
+
+    mode: str
+    target_baseline_release: str | None
+    actions: tuple[PlannedFile, ...]
+
+    @property
+    def applications(self) -> tuple[PlannedFile, ...]:
+        return tuple(action for action in self.actions if action.decision == DECISION_APPLY)
+
+
+def plan_manifest(
+    manifest: source_manifest.SourceManifest,
+    journal_connection: sqlite3.Connection | None,
+) -> CoordinatorPlan:
+    """Decide the fate of every manifest file against the journal state.
+
+    ``journal_connection`` may be ``None`` (fresh store): no file is
+    considered applied yet. A new baseline release switches the run to a
+    fresh rebuild; everything from older releases is superseded.
+    """
+    baselines = [f for f in manifest.files if f.kind == source_manifest.BASELINE]
+    applied_baseline = ingest_journal.applied_baseline_release(journal_connection)
+    if baselines and (applied_baseline is None or baselines[-1].release > applied_baseline):
+        mode = "fresh"
+        target_release: str | None = baselines[-1].release
+    else:
+        mode, target_release = "incremental", applied_baseline
+
+    actions: list[PlannedFile] = []
+    expected: dict[tuple[str, str], int] = {}
+    seen_digests: set[str] = set()
+    for source in manifest.files:
+        decision, reason = _decide(
+            source, journal_connection, mode, target_release, expected, seen_digests,
+            manifest.update_starts,
+        )
+        actions.append(PlannedFile(source=source, decision=decision, reason=reason))
+    return CoordinatorPlan(
+        mode=mode, target_baseline_release=target_release, actions=tuple(actions)
+    )
+
+
+def _decide(
+    source: source_manifest.SourceFile,
+    journal_connection: sqlite3.Connection | None,
+    mode: str,
+    target_release: str | None,
+    expected: dict[tuple[str, str], int],
+    seen_digests: set[str],
+    update_starts: dict[str, int] | None = None,
+) -> tuple[str, str]:
+    if source.sha256 in seen_digests:
+        return DECISION_SKIP_DUPLICATE, "identical content already presented in this manifest"
+    seen_digests.add(source.sha256)
+    applied = ingest_journal.find_applied_sha(journal_connection, source.sha256)
+    if applied is not None:
+        return (
+            DECISION_SKIP_DUPLICATE,
+            f"content already applied as {applied['filename']} (sha256 match)",
+        )
+    if source.kind == source_manifest.BASELINE:
+        if mode == "fresh" and target_release is not None and source.release < target_release:
+            return DECISION_SUPERSEDED, f"superseded by baseline release {target_release}"
+    elif target_release is None:
+        return DECISION_REJECT_GAP, "no baseline release applied yet"
+    elif source.release < target_release:
+        return (
+            DECISION_SUPERSEDED,
+            f"release {source.release} superseded by baseline {target_release}",
+        )
+    elif source.release > target_release:
+        return DECISION_REJECT_GAP, f"baseline release {source.release} not applied yet"
+
+    key = (source.kind, source.release)
+    if key not in expected:
+        last = ingest_journal.last_applied_sequence(journal_connection, *key)
+        if last is None:
+            expected[key] = source_manifest.first_sequence(
+                source.kind, source.release, source.naming, update_starts
+            )
+        else:
+            expected[key] = last + 1
+    expected_sequence = expected[key]
+    if source.sequence < expected_sequence:
+        return (
+            DECISION_REJECT_STALE,
+            f"sequence {source.sequence} is older than applied {expected_sequence - 1}",
+        )
+    if source.sequence > expected_sequence:
+        return (
+            DECISION_REJECT_GAP,
+            f"missing {source.kind} release {source.release} sequence {expected_sequence}",
+        )
+    expected[key] = expected_sequence + 1
+    return DECISION_APPLY, "queued for ordered application"
+
+
+def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> None:
+    """Upsert one document; kept byte-identical to spark.ingest semantics."""
+    title, abstract = str(record["title"]), str(record["abstract"])
+    mesh = list(record["mesh"])
+    payload = json.dumps(
+        [record["pmid"], title, abstract, record["doi"], record["pmcid"], mesh],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    digest = hashlib.sha256(payload).hexdigest()
+    connection.execute(
+        """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(pmid) DO UPDATE SET
+        title=excluded.title, abstract=excluded.abstract, doi=excluded.doi,
+        pmcid=excluded.pmcid, mesh_json=excluded.mesh_json,
+        content_sha256=excluded.content_sha256""",
+        (
+            record["pmid"],
+            title,
+            abstract,
+            record["doi"],
+            record["pmcid"],
+            json.dumps(mesh, ensure_ascii=False),
+            digest,
+        ),
+    )
+    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(record["pmid"]),))
+    connection.execute(
+        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+        (fts_rowid(record["pmid"]), record["pmid"], title, abstract, " ".join(mesh)),
+    )
+
+
+
+
 def _verify_source_identity(source: source_manifest.SourceFile) -> None:
     """Re-derive the manifest identity from the bytes about to be applied.
 
