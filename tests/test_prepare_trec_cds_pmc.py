@@ -12,6 +12,7 @@ from pathlib import Path
 from scripts.prepare_trec_cds_pmc import (
     CollectionError,
     _pmcid_from_nxml,
+    _parse_official_pmcids,
     download_resumable,
     prepare,
     verify_bundle,
@@ -19,6 +20,12 @@ from scripts.prepare_trec_cds_pmc import (
 
 
 class TestTrecCdsPmcPreparation(unittest.TestCase):
+    def test_official_inventory_rejects_duplicate_and_invalid_encoding(self):
+        with self.assertRaisesRegex(CollectionError, "duplicate PMCID"):
+            _parse_official_pmcids(b"12345\nPMC12345\n")
+        with self.assertRaisesRegex(CollectionError, "not valid UTF-8"):
+            _parse_official_pmcids(b"\\xff")
+
     def test_verify_only_uses_saved_inventory_without_network(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
