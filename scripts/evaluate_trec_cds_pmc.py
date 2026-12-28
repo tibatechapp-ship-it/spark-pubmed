@@ -71,6 +71,8 @@ def load_qrels(path: Path) -> dict[str, dict[str, int]]:
         if len(fields) != 4:
             raise TrecPmcEvalError(f"invalid qrels row at line {line_number}")
         topic_id, _iteration, pmcid, relevance = fields
+        if not topic_id.isdigit():
+            raise TrecPmcEvalError(f"invalid topic ID at line {line_number}: {topic_id}")
         if not pmcid.isdigit():
             raise TrecPmcEvalError(
                 f"qrels document ID must be numeric PMCID at line {line_number}: {pmcid}"
@@ -96,6 +98,8 @@ def run_evaluation(
 ) -> dict[str, Any]:
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
+    if mode not in {"and", "or"}:
+        raise ValueError("mode must be 'and' or 'or'")
     topics = load_topics(topics_path)
     qrels = load_qrels(qrels_path)
     topic_ids = {topic["number"] for topic in topics}
