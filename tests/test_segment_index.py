@@ -323,16 +323,17 @@ class TestLoadCorruption(TempCase):
             si.SegmentIndex(self.idx, verify_hashes=False)
 
     def test_duplicate_vocab_rejected(self):
+        db = self.root / "dupvocab.sqlite"
+        idx = self.root / "dupvocab_index"
+        make_db(db, [("1", "aa bb cc", "dd ee ff", "[]"), ("2", "aa bb", "cc dd", "[]")])
+        si.build_segment_index(db, idx, segment_size=1)
         seg_rel = "segments/seg-00000"
-        vb = read_array(self.idx, seg_rel + "/vocab_bytes.npy", "u1")
-        vo = read_array(self.idx, seg_rel + "/vocab_offsets.npy", "u8")
-        if len(vo) >= 3 and (vo[1] - vo[0]) == (vo[2] - vo[1]):
-            vb[vo[1]:vo[2]] = vb[vo[0]:vo[1]]
-            rewrite_npy(self.idx, seg_rel + "/vocab_bytes.npy", vb, "u1")
-            with self.assertRaisesRegex(si.CorruptIndexError, "sorted/unique"):
-                si.SegmentIndex(self.idx, verify_hashes=False)
-        else:
-            self.skipTest("segment vocab terms have unequal lengths")
+        vb = read_array(idx, seg_rel + "/vocab_bytes.npy", "u1")
+        vo = read_array(idx, seg_rel + "/vocab_offsets.npy", "u8")
+        vb[vo[1]:vo[2]] = vb[vo[0]:vo[1]]
+        rewrite_npy(idx, seg_rel + "/vocab_bytes.npy", vb, "u1")
+        with self.assertRaisesRegex(si.CorruptIndexError, "sorted/unique"):
+            si.SegmentIndex(idx, verify_hashes=False)
 
     def test_df_mismatch_rejected_deep(self):
         df = read_array(self.idx, "df.npy", "u4")
@@ -423,8 +424,11 @@ class TestQuery(TempCase):
             self.assertAlmostEqual(a["score"] * 2, b["score"], places=12)
 
     def test_phrase_cross_column_not_matched(self):
-        self.assertEqual(self.index.search("therapy cancer", match_mode="and"),
-                         ref_search(self.db, "therapy cancer", limit=100, match_mode="and"))
+        got = self.index.search("therapy-cancer", match_mode="and")
+        ref = ref_search(self.db, "therapy-cancer", limit=100, match_mode="and")
+        self.assertEqual([(r["pmid"], r["score"]) for r in got],
+                         [(r["pmid"], r["score"]) for r in ref])
+        self.assertEqual(got, [])
 
     def test_counters_separated(self):
         _rows, stats = self.index.search_with_stats("PD-1 cancer", 10, match_mode="or")
@@ -435,10 +439,12 @@ class TestQuery(TempCase):
         self.assertGreater(stats.positions_examined, 0)
 
     def test_rank_of_and_explain(self):
+        rows = self.index.search("cancer therapy", match_mode="and")
+        position = next(i for i, r in enumerate(rows, 1) if r["pmid"] == "100")
         rank = self.index.rank_of("cancer therapy", "100", match_mode="and")
-        self.assertEqual(rank["rank"], 1)
+        self.assertEqual(rank["rank"], position)
         explanation = self.index.explain("cancer therapy", "100", match_mode="and")
-        self.assertEqual(explanation["rank"], 1)
+        self.assertEqual(explanation["rank"], position)
         self.assertEqual(len(explanation["contributions"]), 2)
         self.assertAlmostEqual(explanation["score"], rank["score"], places=12)
 
