@@ -138,6 +138,15 @@ def run_evaluation(
                 )
 
     metrics = eval_harness.evaluate_trec_run(rankings, qrels)
+    crosscheck = eval_harness.crosscheck_with_ir_measures(rankings, qrels)
+    if crosscheck is None:
+        raise TrecPmcEvalError(
+            "install the evaluation extra (pip install -e '.[eval]') for independent metric cross-check"
+        )
+    if not crosscheck["match"]:
+        raise TrecPmcEvalError(
+            f"SPARK and ir-measures nDCG cross-check disagreed: {crosscheck}"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
     run_path = output_dir / f"run-{mode}.trec"
     run_path.write_text("\n".join(run_lines) + "\n", encoding="utf-8")
@@ -153,6 +162,7 @@ def run_evaluation(
         "qrels_topics": len(qrels),
         "judgments": sum(len(items) for items in qrels.values()),
         "metrics": metrics,
+        "ir_measures_crosscheck": crosscheck,
         "runfile": run_path.name,
         "inputs": {
             "topics": {"path": str(topics_path), "sha256": _sha256(topics_path)},
@@ -169,6 +179,27 @@ def run_evaluation(
     temporary = metrics_path.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     temporary.replace(metrics_path)
+    freeze = {
+        "schema": "spark.trec-cds-run-freeze/v1",
+        "evaluation": report["evaluation"],
+        "corpus_documents": EXPECTED_DOCS,
+        "document_key": report["document_key"],
+        "query_mode": mode,
+        "ranking_depth": limit,
+        "artifacts": {
+            "topics": {"path": str(topics_path), "sha256": _sha256(topics_path)},
+            "qrels": {"path": str(qrels_path), "sha256": _sha256(qrels_path)},
+            "database": {"path": str(database), "sha256": _sha256(database)},
+            "runfile": {"path": str(run_path), "sha256": _sha256(run_path)},
+            "metrics": {"path": str(metrics_path), "sha256": _sha256(metrics_path)},
+        },
+        "metrics_crosscheck": crosscheck,
+    }
+    freeze_path = output_dir / f"freeze-{mode}.json"
+    freeze_tmp = freeze_path.with_suffix(".json.tmp")
+    freeze_tmp.write_text(json.dumps(freeze, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    freeze_tmp.replace(freeze_path)
+    report["freeze_manifest"] = freeze_path.name
     return report
 
 
