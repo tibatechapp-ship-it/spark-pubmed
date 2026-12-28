@@ -48,12 +48,20 @@ def _parse_official_pmcids(payload: bytes) -> set[str]:
     if len(payload) > 64 * 1024 * 1024:
         raise CollectionError("official PMCID list exceeded 64 MiB safety limit")
     identifiers: set[str] = set()
-    for raw in payload.decode("utf-8-sig").splitlines():
-        value = raw.strip().removeprefix("PMC")
+    try:
+        lines = payload.decode("utf-8-sig").splitlines()
+    except UnicodeDecodeError as exc:
+        raise CollectionError("official PMCID list is not valid UTF-8") from exc
+    for line_number, raw in enumerate(lines, 1):
+        value = raw.strip()
+        if value.upper().startswith("PMC"):
+            value = value[3:]
         if not value:
             continue
         if not value.isdigit():
-            raise CollectionError(f"invalid PMCID in official list: {raw!r}")
+            raise CollectionError(f"invalid PMCID at official list line {line_number}: {raw!r}")
+        if value in identifiers:
+            raise CollectionError(f"duplicate PMCID in official list at line {line_number}: {value}")
         identifiers.add(value)
     if not identifiers:
         raise CollectionError("official PMCID list was empty")
