@@ -87,6 +87,7 @@ class TestTrecPmcEvaluation(unittest.TestCase):
                         ("snapshot_date", "2014-01-21"),
                         ("official_document_count", "1"),
                         ("source_manifest_sha256", "manifest-hash"),
+                        ("source_identity_sha256", "identity-hash"),
                         ("official_pmcid_list_sha256", "pmcid-list-hash"),
                         ("official_pmcid_set_sha256", _pmcid_set_sha256(connection)),
                         ("logical_content_sha256", _logical_corpus_sha256(connection)),
