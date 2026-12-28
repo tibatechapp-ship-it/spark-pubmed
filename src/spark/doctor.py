@@ -11,7 +11,7 @@ from typing import Any
 from xml.parsers import expat
 
 from spark import __version__, ingest_journal, integrity
-from spark.provenance import read_only_uri
+from spark.provenance import is_schema_v3, read_only_uri
 from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database
 
@@ -122,7 +122,19 @@ def run_doctor(
             "deletion_ledger": _safe_count(connection, tables, "deletion_ledger"),
             "rejected_records": _safe_count(connection, tables, "rejected_records"),
             "mesh_terms": _safe_count(connection, tables, "mesh_terms"),
+            "source_blobs": _safe_count(connection, tables, "source_blobs"),
+            "record_source_events_v3": _safe_count(
+                connection, tables, "record_source_events_v3"
+            ),
         }
+        v3 = is_schema_v3(connection)
+        fts_sql_row = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE name='docs_fts'"
+        ).fetchone()
+        external_fts = (
+            fts_sql_row is not None
+            and "docs_fts_content" in str(fts_sql_row[0] or "")
+        )
         journal: dict[str, Any] | None = None
         if "ingest_runs" in tables and "ingest_files" in tables:
             dangling = ingest_journal.dangling_entries(connection)
@@ -164,6 +176,8 @@ def run_doctor(
         "is_snapshot_store": store_root is not None,
         "active_generation": active_generation,
         "size_bytes": db_path.stat().st_size,
+        "schema_version": "3" if v3 else "2",
+        "external_content_fts": external_fts,
         "spark_meta": meta,
         "counts": counts,
         "journal": journal,

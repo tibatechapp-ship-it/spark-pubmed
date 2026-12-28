@@ -37,6 +37,8 @@ from spark.ingest import (
     _book_rejection_of,
     _extract_article_meta,
     _extract_book_meta,
+    _fts_delete,
+    _fts_insert,
     _record,
     _stat_identity,
     _sync_arabic_fts,
@@ -48,7 +50,7 @@ from spark.ingest import (
     rejection_of,
 )
 from spark.integrity import CheckResult, ValidationReport
-from spark.provenance import read_only_uri, record_source_event
+from spark.provenance import is_schema_v3, read_only_uri, record_source_event
 from spark.snapshot_manager import POINTER_NAME, SnapshotStore
 
 DECISION_APPLY = "apply"
@@ -260,6 +262,11 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
         separators=(",", ":"),
     ).encode()
     digest = hashlib.sha256(payload).hexdigest()
+    v3_schema = is_schema_v3(connection)
+    rowid = fts_rowid(record["pmid"])
+    mesh_json = json.dumps(mesh, ensure_ascii=False)
+    mesh_text = " ".join(mesh)
+    _fts_delete(connection, rowid, v3=v3_schema)
     connection.execute(
         """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(pmid) DO UPDATE SET
@@ -272,16 +279,13 @@ def _upsert_record(connection: sqlite3.Connection, record: dict[str, Any]) -> No
             abstract,
             record["doi"],
             record["pmcid"],
-            json.dumps(mesh, ensure_ascii=False),
+            mesh_json,
             digest,
         ),
     )
-    rowid = fts_rowid(record["pmid"])
-    mesh_text = " ".join(mesh)
-    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
-    connection.execute(
-        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
-        (rowid, record["pmid"], title, abstract, mesh_text),
+    _fts_insert(
+        connection, rowid, str(record["pmid"]), title, abstract,
+        mesh_json, mesh_text, v3=v3_schema,
     )
     _sync_arabic_fts(connection, rowid, str(record["pmid"]), title, abstract, mesh_text)
     _upsert_docs_meta(connection, str(record["pmid"]), record.get("_meta"))
@@ -441,8 +445,8 @@ def _apply_source_file(
             prior = connection.execute(
                 "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
             ).fetchone()
+            _fts_delete(connection, rowid, v3=is_schema_v3(connection))
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-            connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
             connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
             connection.execute("DELETE FROM docs_meta WHERE pmid=?", (pmid,))
             connection.execute(

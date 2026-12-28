@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 from spark.ingest_journal import utcnow_iso
-from spark.provenance import record_source_event
+from spark.provenance import is_schema_v3, record_source_event
 from spark.source_manifest import parse_pubmed_filename
 
 # Real PubMed baseline files decompress to roughly 0.1-1.5 GB, so the default
@@ -346,6 +346,43 @@ def _upsert_docs_meta(
     )
 
 
+def _fts_delete(
+    connection: sqlite3.Connection, rowid: int, *, v3: bool
+) -> None:
+    """Delete an existing FTS5 row from either standalone (v2) or external-content (v3)."""
+    if v3:
+        old = connection.execute(
+            "SELECT rowid, pmid, title, abstract, mesh FROM docs_fts_content WHERE rowid=?",
+            (rowid,),
+        ).fetchone()
+        if old is not None:
+            connection.execute(
+                "INSERT INTO docs_fts(docs_fts, rowid, pmid, title, abstract, mesh) "
+                "VALUES('delete', ?, ?, ?, ?, ?)",
+                old,
+            )
+    else:
+        connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
+
+
+def _fts_insert(
+    connection: sqlite3.Connection,
+    rowid: int,
+    pmid: str,
+    title: str,
+    abstract: str,
+    mesh_json: str,
+    mesh_text: str,
+    *,
+    v3: bool,
+) -> None:
+    """Insert an FTS5 row using ``mesh_json`` in v3 (matches view) or ``mesh_text`` in v2."""
+    connection.execute(
+        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
+        (rowid, pmid, title, abstract, mesh_json if v3 else mesh_text),
+    )
+
+
 def _sync_arabic_fts(
     connection: sqlite3.Connection,
     rowid: int,
@@ -510,6 +547,27 @@ def record_rejection(
 
 def initialize_database(connection: sqlite3.Connection) -> None:
     """Create the durable document, full-text and deletion-ledger schema."""
+    if is_schema_v3(connection):
+        connection.executescript(
+            """
+            PRAGMA foreign_keys=ON;
+            CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts_ar USING fts5(
+                pmid UNINDEXED, title, abstract, mesh
+            );
+            CREATE TABLE IF NOT EXISTS docs_meta (
+                pmid TEXT PRIMARY KEY,
+                journal TEXT NOT NULL DEFAULT '',
+                pub_year INTEGER,
+                language TEXT NOT NULL DEFAULT '',
+                pub_types_json TEXT NOT NULL DEFAULT '[]',
+                authors_json TEXT NOT NULL DEFAULT '[]'
+            );
+            CREATE INDEX IF NOT EXISTS docs_meta_year ON docs_meta(pub_year);
+            CREATE INDEX IF NOT EXISTS docs_meta_language ON docs_meta(language);
+            CREATE INDEX IF NOT EXISTS docs_meta_journal ON docs_meta(journal);
+            """
+        )
+        return
     connection.executescript(
         """
         PRAGMA foreign_keys=ON;
@@ -622,9 +680,13 @@ def ingest_file(
     try:
         initialize_database(connection)
         with connection:
+            v3_schema = is_schema_v3(connection)
+            history_table = (
+                "record_source_events_v3" if v3_schema else "record_source_history"
+            )
             history_floor = int(
                 connection.execute(
-                    "SELECT COALESCE(MAX(id), 0) FROM record_source_history"
+                    f"SELECT COALESCE(MAX(id), 0) FROM {history_table}"
                 ).fetchone()[0]
             )
             raw = source.open("rb")
@@ -687,6 +749,10 @@ def ingest_file(
                         separators=(",", ":"),
                     ).encode()
                     digest = hashlib.sha256(payload).hexdigest()
+                    rowid = fts_rowid(record["pmid"])
+                    mesh_json = json.dumps(mesh, ensure_ascii=False)
+                    mesh_text = " ".join(mesh)
+                    _fts_delete(connection, rowid, v3=v3_schema)
                     connection.execute(
                         """INSERT INTO docs VALUES (?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(pmid) DO UPDATE SET
@@ -694,14 +760,11 @@ def ingest_file(
                         pmcid=excluded.pmcid, mesh_json=excluded.mesh_json,
                         content_sha256=excluded.content_sha256""",
                         (record["pmid"], title, abstract, record["doi"], record["pmcid"],
-                         json.dumps(mesh, ensure_ascii=False), digest),
+                         mesh_json, digest),
                     )
-                    rowid = fts_rowid(record["pmid"])
-                    mesh_text = " ".join(mesh)
-                    connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
-                    connection.execute(
-                        "INSERT INTO docs_fts(rowid,pmid,title,abstract,mesh) VALUES(?,?,?,?,?)",
-                        (rowid, record["pmid"], title, abstract, mesh_text),
+                    _fts_insert(
+                        connection, rowid, str(record["pmid"]), title, abstract,
+                        mesh_json, mesh_text, v3=v3_schema,
                     )
                     _sync_arabic_fts(
                         connection, rowid, str(record["pmid"]), title, abstract, mesh_text
@@ -760,8 +823,8 @@ def ingest_file(
                 prior = connection.execute(
                     "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
                 ).fetchone()
+                _fts_delete(connection, rowid, v3=v3_schema)
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
-                connection.execute("DELETE FROM docs_fts WHERE rowid=?", (rowid,))
                 connection.execute("DELETE FROM docs_fts_ar WHERE rowid=?", (rowid,))
                 connection.execute("DELETE FROM docs_meta WHERE pmid=?", (pmid,))
                 connection.execute(
@@ -802,11 +865,58 @@ def ingest_file(
                 raise ValueError(
                     f"all {parsed} parsed records in {source} lacked title and abstract"
                 )
-            connection.execute(
-                "UPDATE record_source_history "
-                "SET source_sha256=?, source_size_bytes=? WHERE id > ?",
-                (source_sha256, source_size_bytes, history_floor),
-            )
+            if v3_schema:
+                old_blob_ids = [
+                    int(r[0])
+                    for r in connection.execute(
+                        "SELECT DISTINCT source_id FROM record_source_events_v3 WHERE id > ?",
+                        (history_floor,),
+                    ).fetchall()
+                ]
+                for old_id in old_blob_ids:
+                    meta_row = connection.execute(
+                        "SELECT source_file, source_kind, source_release, source_sequence "
+                        "FROM source_blobs WHERE id=?",
+                        (old_id,),
+                    ).fetchone()
+                    if meta_row is None:
+                        continue
+                    s_file, s_kind, s_rel, s_seq = meta_row
+                    connection.execute(
+                        """INSERT OR IGNORE INTO source_blobs(
+                               source_sha256, source_file, source_kind,
+                               source_release, source_sequence, source_size_bytes)
+                           VALUES (?, ?, ?, ?, ?, ?)""",
+                        (source_sha256, s_file, s_kind, s_rel, s_seq, source_size_bytes),
+                    )
+                    new_blob = connection.execute(
+                        """SELECT id FROM source_blobs
+                           WHERE source_sha256=? AND source_file=? AND source_kind=?
+                             AND source_release=? AND source_sequence=? AND source_size_bytes=?""",
+                        (source_sha256, s_file, s_kind, s_rel, s_seq, source_size_bytes),
+                    ).fetchone()
+                    assert new_blob is not None
+                    new_id = int(new_blob[0])
+                    if new_id != old_id:
+                        connection.execute(
+                            "UPDATE record_source_events_v3 SET source_id=? "
+                            "WHERE id > ? AND source_id=?",
+                            (new_id, history_floor, old_id),
+                        )
+                        still_used = connection.execute(
+                            "SELECT 1 FROM record_source_events_v3 WHERE source_id=? LIMIT 1",
+                            (old_id,),
+                        ).fetchone()
+                        if still_used is None:
+                            connection.execute(
+                                "DELETE FROM source_blobs WHERE id=?", (old_id,)
+                            )
+            else:
+                connection.execute(
+                    "UPDATE record_source_history "
+                    "SET source_sha256=?, source_size_bytes=? WHERE id > ?",
+                    (source_sha256, source_size_bytes, history_floor),
+                )
     finally:
         connection.close()
     return {

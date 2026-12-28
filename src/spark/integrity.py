@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from spark.ingest import fts_rowid
+from spark.provenance import is_schema_v3
 
 HASH_SAMPLE_SIZE = 25
 
@@ -173,11 +174,13 @@ def _fts_mismatch_fields(
     fts_title: str,
     fts_abstract: str,
     fts_mesh: str,
+    *,
+    v3_schema: bool = False,
 ) -> list[str] | None:
     """Return the indexed fields that disagree with the document, or ``None``."""
     try:
         mesh = json.loads(mesh_json)
-        expected_mesh = " ".join(str(term) for term in mesh)
+        expected_mesh = mesh_json if v3_schema else " ".join(str(term) for term in mesh)
     except (TypeError, ValueError):
         return ["mesh_json"]
     fields: list[str] = []
@@ -205,6 +208,7 @@ def _probe_fts_content_alignment(
     """
     if sample_size is not None and sample_size < 1:
         raise ValueError("content_sample_size must be at least 1 when set")
+    v3_schema = is_schema_v3(connection)
     total = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     checked = mismatches = 0
     examples: list[str] = []
@@ -243,6 +247,7 @@ def _probe_fts_content_alignment(
                 fields = _fts_mismatch_fields(
                     str(title), str(abstract), str(mesh_json),
                     str(fts_title), str(fts_abstract), str(fts_mesh),
+                    v3_schema=v3_schema,
                 )
                 if fields:
                     mismatches += 1
@@ -275,6 +280,7 @@ def _probe_fts_content_alignment(
                     fields = _fts_mismatch_fields(
                         str(doc_row[1]), str(doc_row[2]), str(doc_row[3]),
                         str(fts_row[1]), str(fts_row[2]), str(fts_row[3]),
+                        v3_schema=v3_schema,
                     )
                     if fields:
                         mismatches += 1
@@ -306,6 +312,7 @@ def _probe_fts_content_alignment(
             fields = _fts_mismatch_fields(
                 str(title), str(abstract), str(mesh_json),
                 str(fts_row[0]), str(fts_row[1]), str(fts_row[2]),
+                v3_schema=v3_schema,
             )
             if fields:
                 mismatches += 1
