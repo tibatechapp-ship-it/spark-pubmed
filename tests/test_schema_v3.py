@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -217,3 +219,63 @@ class TestSchemaV3MigrationAndLifecycle(unittest.TestCase):
             self.assertFalse(
                 bad.with_name(f".{bad.name}.v3-migrating.db").exists()
             )
+
+    def test_migration_checkpoints_uncommitted_wal_before_staging(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "spark.db"
+            xml = _write_gz(
+                Path(directory) / "baseline.xml.gz",
+                _make_baseline_xml(6),
+            )
+            ingest.ingest_file(xml, db)
+            # Force WAL mode and keep a second connection open so the final
+            # close does NOT checkpoint the committed writes back into the
+            # main file: the WAL sidecar must still hold real data at the
+            # moment migrate_to_v3 starts.
+            reader = sqlite3.connect(db)
+            reader.execute("SELECT 1").fetchone()
+            writer = sqlite3.connect(db)
+            writer.execute("PRAGMA journal_mode=WAL")
+            # Mirror ingest.py's content digest so the integrity gate stays
+            # satisfied; only the WAL-vs-mainfile placement is under test.
+            title, abstract = (
+                "WAL-only committed title",
+                "WAL-only committed abstract",
+            )
+            mesh_json, doi, pmcid = (
+                writer.execute(
+                    "SELECT mesh_json, doi, pmcid FROM docs WHERE pmid=2"
+                ).fetchone()
+            )
+            digest = hashlib.sha256(
+                json.dumps(
+                    ["2", title, abstract, doi, pmcid, json.loads(mesh_json)],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode()
+            ).hexdigest()
+            writer.execute(
+                "UPDATE docs SET title=?, abstract=?, content_sha256=? WHERE pmid=2",
+                (title, abstract, digest),
+            )
+            writer.commit()
+            wal = db.with_name(db.name + "-wal")
+            self.assertTrue(wal.exists() and wal.stat().st_size > 0)
+
+            report = schema_v3.migrate_to_v3(db)
+            self.assertTrue(report["ok"])
+            self.assertFalse(wal.exists())
+
+            reader2 = sqlite3.connect(db)
+            try:
+                title = reader2.execute(
+                    "SELECT title FROM docs WHERE pmid=2"
+                ).fetchone()[0]
+            finally:
+                reader2.close()
+            reader.close()
+            writer.close()
+            self.assertEqual(title, "WAL-only committed title")
+            # Migrated index stays fully searchable after the checkpoint fix.
+            hits = retrieval.search(db, "WAL-only committed title")
+            self.assertEqual([h["pmid"] for h in hits], ["2"])
