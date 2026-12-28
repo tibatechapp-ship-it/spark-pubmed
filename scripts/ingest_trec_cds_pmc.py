@@ -261,6 +261,39 @@ def _load_official_pmcid_inventory(
     return identifiers
 
 
+def _source_identity_sha256(manifest: dict[str, Any]) -> str:
+    """Hash immutable corpus identity, excluding volatile transfer/verification fields."""
+    bundles = {item.get("file"): item for item in manifest.get("bundles", [])}
+    if set(bundles) != set(EXPECTED_BUNDLES):
+        raise PmcIngestError("manifest does not contain exactly the four official bundles")
+    stable_bundles = []
+    for name in EXPECTED_BUNDLES:
+        item = bundles[name]
+        archive_hash = item.get("archive_sha256")
+        if (
+            not isinstance(archive_hash, str)
+            or len(archive_hash) != 64
+            or any(char not in "0123456789abcdef" for char in archive_hash.lower())
+        ):
+            raise PmcIngestError(f"manifest has an invalid archive SHA-256: {name}")
+        stable_bundles.append({
+            "file": name,
+            "archive_sha256": archive_hash.lower(),
+            "nxml_members": item.get("nxml_members"),
+            "unique_pmcids": item.get("unique_pmcids"),
+        })
+    identity = {
+        "schema": manifest.get("schema"),
+        "collection": manifest.get("collection"),
+        "snapshot_date": manifest.get("snapshot_date"),
+        "official_document_count": manifest.get("official_document_count"),
+        "official_pmcid_list_sha256": manifest.get("official_pmcid_list_sha256"),
+        "bundles": stable_bundles,
+    }
+    payload = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database: Path) -> dict[str, Any]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema") != "spark.trec-cds-pmc-snapshot/v1":
@@ -280,12 +313,13 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
     )
     database.parent.mkdir(parents=True, exist_ok=True)
     manifest_sha256 = _sha256_file(manifest_path)
+    source_identity_sha256 = _source_identity_sha256(manifest)
     metadata = {
         "collection": str(manifest["collection"]),
         "snapshot_date": str(manifest["snapshot_date"]),
         "official_document_count": str(manifest["official_document_count"]),
         "official_pmcid_list_sha256": str(manifest["official_pmcid_list_sha256"]),
-        "source_manifest_sha256": manifest_sha256,
+        "source_identity_sha256": source_identity_sha256,
     }
     with sqlite3.connect(database) as connection:
         initialize_database(connection)
@@ -301,6 +335,12 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
                 "INSERT OR IGNORE INTO pmc_corpus_meta(key, value) VALUES (?, ?)",
                 (key, value),
             )
+        connection.execute(
+            """INSERT INTO pmc_corpus_meta(key, value)
+               VALUES ('source_manifest_sha256', ?)
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+            (manifest_sha256,),
+        )
         connection.commit()
         results = []
         for name in EXPECTED_BUNDLES:
@@ -372,6 +412,7 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         "bundles": results,
         "status": "passed",
         "source_manifest_sha256": manifest_sha256,
+        "source_identity_sha256": source_identity_sha256,
         "official_pmcid_list_sha256": metadata["official_pmcid_list_sha256"],
         "official_pmcid_set_sha256": pmcid_set_sha256,
         "logical_content_sha256": logical_content_sha256,
