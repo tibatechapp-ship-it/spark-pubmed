@@ -384,6 +384,36 @@ class TestSourceIdentityDrift(CoordinatorTestBase):
         self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
         self.assertFalse(self.store.staging_dir.exists())
 
+    def test_on_disk_tamper_between_planning_and_apply_is_refused(self) -> None:
+        """The file bytes are actually rewritten on disk after the source
+        manifest is planned but before they are applied; the immediate
+        re-verification must refuse and the active snapshot must survive."""
+        baseline = self._source("pubmed25n0001.xml.gz", BASELINE_XML)
+        run_ingestion(self.store, [baseline])
+        update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
+        tampered_bytes = gzip.compress(
+            _xml(_article("999", "Swapped after planning", "Tampered."))
+        )
+        original_build = update_coordinator.source_manifest.build_source_manifest
+
+        def tampering_build(*args, **kwargs):
+            manifest = original_build(*args, **kwargs)
+            update.write_bytes(tampered_bytes)
+            return manifest
+
+        with mock.patch.object(
+            update_coordinator.source_manifest,
+            "build_source_manifest",
+            tampering_build,
+        ):
+            with self.assertRaises(IngestAbortedError) as context:
+                run_ingestion(self.store, [update])
+        self.assertIn("quarantined", str(context.exception).lower())
+        self.assertEqual(self.store.active_generation(), "000001")
+        self.assertEqual(set(_docs(self.store.active_path())), {"111", "222"})
+        self.assertFalse(self.store.staging_dir.exists())
+        self.assertNotIn("999", _docs(self.store.active_path()))
+
     def test_verify_source_identity_rejects_size_and_sha_drift(self) -> None:
         update = self._source("pubmed25in0001.xml.gz", UPDATE1_XML)
         source = build_source_manifest([update]).files[0]
