@@ -9,12 +9,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.evaluate_trec_cds_pmc import (
+    _logical_corpus_sha256,
+    _pmcid_set_sha256,
     TrecPmcEvalError,
     load_qrels,
     load_topics,
     run_evaluation,
-    _logical_corpus_sha256,
-    _pmcid_set_sha256,
 )
 from scripts.ingest_trec_cds_pmc import ingest_archive, initialize_database
 
