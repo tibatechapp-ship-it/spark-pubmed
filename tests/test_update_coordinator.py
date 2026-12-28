@@ -616,7 +616,6 @@ class TestG066SourceBinding(CoordinatorTestBase):
         original_iter = update_coordinator.iter_pubmed_events
 
         def replace_then_parse(path: str | Path, *, stream: object = None):
-            Path(path).replace(replacement) if False else None
             # Replace the directory entry after the coordinator has opened
             # its raw descriptor; the open descriptor still references the
             # original inode, while the path now names the replacement.
