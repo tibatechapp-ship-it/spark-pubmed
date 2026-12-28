@@ -48,6 +48,7 @@ python -m pip install -e '.[retrieval]'
 spark ingest path/to/pubmed.xml.gz --db out/spark.db
 spark update path/to/pubmed25n0001.xml.gz --store out/store
 spark mesh-ingest path/to/desc.xml --db out/spark.db --dictionary-version 2026a
+spark notices-backfill source/pubmed26n0001.xml.gz --db out/spark.db  # re-extract editorial notices for pre-feature databases
 spark search "heart failure" --db out/spark.db --limit 100
 spark search "heart failure" --db out/spark.db --match-mode and  # frozen baseline reproduction
 spark search "Heart Diseases" --db out/spark.db --mesh-expand
