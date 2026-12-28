@@ -221,7 +221,7 @@ def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
     while rows := cursor.fetchmany(1000):
         for (pmcid,) in rows:
             digest.update(str(pmcid).encode("ascii"))
-            digest.update(b"\\n")
+            digest.update(b"\n")
     return digest.hexdigest()
 
 
@@ -341,7 +341,7 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
             )
         logical_content_sha256 = _logical_document_sha256(connection)
         pmcid_set_sha256 = hashlib.sha256(
-            ("\\n".join(sorted(indexed_ids)) + "\\n").encode("ascii")
+            ("\n".join(sorted(indexed_ids)) + "\n").encode("ascii")
         ).hexdigest()
         for key, value in (
             ("logical_content_sha256", logical_content_sha256),
