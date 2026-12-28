@@ -28,6 +28,7 @@ from typing import Any
 from spark import ingest_journal, integrity, source_manifest
 from spark.ingest import (
     DEFAULT_MAX_DECOMPRESSED_BYTES,
+    INVALID_PMID_REASON,
     _record,
     fts_rowid,
     initialize_database,
@@ -36,7 +37,8 @@ from spark.ingest import (
     rejection_of,
 )
 from spark.integrity import CheckResult, ValidationReport
-from spark.snapshot_manager import SnapshotStore
+from spark.provenance import read_only_uri, record_source_event, sha256_file
+from spark.snapshot_manager import POINTER_NAME, SnapshotStore
 
 DECISION_APPLY = "apply"
 DECISION_SKIP_DUPLICATE = "skip_duplicate"
@@ -78,6 +80,7 @@ def iter_pubmed_events(path: str | Path) -> Iterator[tuple[str, Any]]:
                     record["_source_position"] = article_position
                     yield "upsert", record
                 else:
+                    assert rejection is not None  # record is None only when rejected or unparsable
                     yield "reject", {**rejection, "position": article_position}
                 continue
             if element.tag == "DeleteCitation":
@@ -132,7 +135,8 @@ def plan_manifest(
     baselines = [f for f in manifest.files if f.kind == source_manifest.BASELINE]
     applied_baseline = ingest_journal.applied_baseline_release(journal_connection)
     if baselines and (applied_baseline is None or baselines[-1].release > applied_baseline):
-        mode, target_release = "fresh", baselines[-1].release
+        mode = "fresh"
+        target_release: str | None = baselines[-1].release
     else:
         mode, target_release = "incremental", applied_baseline
 
@@ -282,10 +286,21 @@ def _apply_source_file(
     re-checked against the bytes on disk before anything is written.
     """
     _verify_source_identity(source)
+    # TOCTOU guard (G-066): the journaled digest must name the exact bytes the
+    # parser reads. _verify_source_identity re-hashes inside the run lock; this
+    # second check immediately before parsing also catches a file swapped
+    # *during* that verification window, and the mismatch quarantines the file.
+    observed = sha256_file(Path(source.path))
+    if observed != source.sha256:
+        raise ValueError(
+            f"digest drift in {source.filename}: bytes changed between identity "
+            f"verification and parsing (manifest sha256 {source.sha256}, "
+            f"observed {observed})"
+        )
     started_at = ingest_journal.utcnow_iso()
     counters = {
         "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
-        "skipped_empty": 0, "rejected": 0,
+        "skipped_empty": 0, "rejected": 0, "rejected_invalid": 0,
     }
     deletes: list[str] = []
     usable_events = 0
@@ -320,22 +335,25 @@ def _apply_source_file(
                 content_sha256 = connection.execute(
                     "SELECT content_sha256 FROM docs WHERE pmid=?", (record["pmid"],)
                 ).fetchone()[0]
-                connection.execute(
-                    """INSERT INTO record_source_history(
-                           pmid, action, content_sha256, source_file, source_kind,
-                           source_release, source_sequence, source_sha256,
-                           source_size_bytes, recorded_at_utc)
-                       VALUES (?, 'upsert', ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        record["pmid"], content_sha256, source.filename, source.kind,
-                        source.release, source.sequence, source.sha256,
-                        source.size_bytes, started_at,
-                    ),
+                record_source_event(
+                    connection,
+                    pmid=str(record["pmid"]),
+                    action="upsert",
+                    content_sha256=str(content_sha256),
+                    source_file=source.filename,
+                    source_kind=source.kind,
+                    source_release=source.release,
+                    source_sequence=source.sequence,
+                    source_sha256=source.sha256,
+                    source_size_bytes=source.size_bytes,
+                    recorded_at_utc=started_at,
                 )
                 counters["upserted"] += 1
                 counters["revised" if exists else "new"] += 1
             elif event == "reject":
                 counters["rejected"] += 1
+                if str(payload["reason"]) == INVALID_PMID_REASON:
+                    counters["rejected_invalid"] += 1
                 record_rejection(
                     connection, source.filename, int(payload["position"]),
                     str(payload["pmid"]), str(payload["reason"]),
@@ -350,27 +368,33 @@ def _apply_source_file(
             removed = connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
             connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
             connection.execute(
-                """INSERT INTO record_source_history(
-                       pmid, action, content_sha256, source_file, source_kind,
-                       source_release, source_sequence, source_sha256,
-                       source_size_bytes, recorded_at_utc)
-                   VALUES (?, 'delete', ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    pmid, prior[0] if prior else "", source.filename, source.kind,
-                    source.release, source.sequence, source.sha256,
-                    source.size_bytes, started_at,
-                ),
-            )
-            connection.execute(
                 """INSERT INTO deletion_ledger VALUES (?, ?, ?)
                 ON CONFLICT(pmid) DO UPDATE SET
                 source_file=excluded.source_file,
                 deleted_at_utc=excluded.deleted_at_utc""",
                 (pmid, source.filename, started_at),
             )
+            record_source_event(
+                connection,
+                pmid=pmid,
+                action="delete",
+                content_sha256=str(prior[0]) if prior else "",
+                source_file=source.filename,
+                source_kind=source.kind,
+                source_release=source.release,
+                source_sequence=source.sequence,
+                source_sha256=source.sha256,
+                source_size_bytes=source.size_bytes,
+                recorded_at_utc=started_at,
+            )
             counters["deleted"] += 1 if removed.rowcount else 0
         if usable_events == 0:
-            raise ValueError(f"no usable PubMed records found in {source.filename}")
+            raise ValueError(
+                f"no usable PubMed records found in {source.filename} "
+                f"(rejected_invalid={counters['rejected_invalid']}, "
+                f"rejected={counters['rejected']}, "
+                f"skipped_empty={counters['skipped_empty']})"
+            )
         ingest_journal.record_file_applied(connection, run_id, source, counters, started_at)
     return counters
 
@@ -419,12 +443,31 @@ def _decisions_of(
     return tuple(decisions)
 
 
+def resolve_database(argument: str | Path) -> Path | None:
+    """Resolve a CLI ``--db`` argument to its snapshot store root, if it is one.
+
+    A directory holding the ``current`` pointer is a store root and resolves
+    to itself; a database file inside a store (a promoted generation or the
+    staging slot) resolves to the owning store root; anything else — notably
+    a plain legacy SQLite file — returns ``None``, telling callers to use the
+    path verbatim.
+    """
+    candidate = Path(argument)
+    if candidate.is_dir():
+        return candidate if (candidate / POINTER_NAME).is_file() else None
+    for parent in (candidate.parent, *candidate.parent.parents):
+        if (parent / POINTER_NAME).is_file() and (parent / "snapshots").is_dir():
+            return parent
+    return None
+
+
 def run_ingestion(
     store: SnapshotStore,
     files: Iterable[str | Path],
     update_starts: dict[str, int] | None = None,
     verify_md5: bool = True,
     allow_reinstate: bool = False,
+    content_sample_size: int | None = None,
 ) -> CoordinatorResult:
     """Plan, apply, validate and promote one coordinated ingestion run.
 
@@ -432,6 +475,8 @@ def run_ingestion(
     boundaries; ``verify_md5`` toggles the official NLM ``.md5`` sidecar
     cross-check; ``allow_reinstate`` permits upserting PMIDs recorded in
     ``deletion_ledger`` (same contract as ``spark.ingest.ingest_file``).
+    ``content_sample_size`` bounds the gate's full-content alignment probe to
+    a deterministic evenly-spaced sample (``None`` keeps the full scan).
     """
     manifest = source_manifest.build_source_manifest(
         files, update_starts=update_starts, verify_md5=verify_md5
@@ -440,7 +485,7 @@ def run_ingestion(
         active = store.active_path()
         probe = None
         if active is not None:
-            probe = sqlite3.connect(f"file:{active}?mode=ro", uri=True)
+            probe = sqlite3.connect(read_only_uri(active), uri=True)
         try:
             plan = plan_manifest(manifest, probe)
         finally:
@@ -455,14 +500,15 @@ def run_ingestion(
         if plan.mode == "fresh" and not plan.applications:
             raise IngestAbortedError("fresh rebuild produced no applicable files")
         if not plan.applications:
-            return _no_op_result(store, plan, decisions, manifest)
+            return _no_op_result(store, plan, decisions)
 
         store.prepare_staging(plan.mode)
         staging = store.staging_database()
         connection = sqlite3.connect(staging)
         try:
             return _run_staged(
-                store, connection, manifest, plan, decisions, allow_reinstate
+                store, connection, manifest, plan, decisions, allow_reinstate,
+                content_sample_size=content_sample_size,
             )
         finally:
             connection.close()
@@ -475,10 +521,16 @@ def _run_staged(
     plan: CoordinatorPlan,
     decisions: tuple[dict[str, str], ...],
     allow_reinstate: bool = False,
+    content_sample_size: int | None = None,
 ) -> CoordinatorResult:
     staging = store.staging_database()
     initialize_database(connection)
     ingest_journal.initialize_journal(connection)
+    # WAL profile (G-049): readers see committed state during an open write
+    # transaction, and the last clean close checkpoints the journal back into
+    # the main file and removes the sidecars, so every promoted generation is
+    # a single self-sufficient database file.
+    connection.execute("PRAGMA journal_mode=WAL")
     docs_count_before = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     with connection:
         run_id = ingest_journal.record_run_start(connection, plan.mode, docs_count_before)
@@ -502,7 +554,7 @@ def _run_staged(
 
     totals = {
         "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
-        "skipped_empty": 0, "rejected": 0,
+        "skipped_empty": 0, "rejected": 0, "rejected_invalid": 0,
     }
     for action in plan.applications:
         try:
@@ -532,15 +584,24 @@ def _run_staged(
     with connection:
         ingest_journal.record_run_finish(connection, run_id, ingest_journal.RUN_APPLIED)
     expected_docs = docs_count_before + totals["new"] - totals["deleted"]
-    report = integrity.validate_snapshot(staging, expected_docs=expected_docs)
+    # Close the writer before the gate: on a WAL database the last clean close
+    # checkpoints the journal back into the main file and removes the
+    # -wal/-shm sidecars, so the gate reads exactly the bytes the pointer will
+    # name and the promoted generation is a single self-sufficient file (G-049).
+    connection.close()
+    readback = sqlite3.connect(read_only_uri(staging), uri=True)
+    try:
+        docs_count = readback.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+    finally:
+        readback.close()
+    report = integrity.validate_snapshot(
+        staging, expected_docs=expected_docs, content_sample_size=content_sample_size
+    )
     if not report.ok:
-        with connection:
-            ingest_journal.record_run_finish(connection, run_id, ingest_journal.RUN_GATE_FAILED)
         store.discard_staging()
         failed = "; ".join(f"{c.name} ({c.detail})" for c in report.failures)
         raise IngestAbortedError(f"validation gate failed: {failed}")
     generation = store.promote(report)
-    docs_count = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     return CoordinatorResult(
         generation=generation,
         mode=plan.mode,
@@ -557,7 +618,6 @@ def _no_op_result(
     store: SnapshotStore,
     plan: CoordinatorPlan,
     decisions: tuple[dict[str, str], ...],
-    manifest: source_manifest.SourceManifest,
 ) -> CoordinatorResult:
     generation = store.active_generation() or ""
     active = store.active_path()
@@ -566,7 +626,7 @@ def _no_op_result(
         (CheckResult("no_op", True, "no files to apply; active snapshot untouched"),)
     )
     if active is not None:
-        connection = sqlite3.connect(f"file:{active}?mode=ro", uri=True)
+        connection = sqlite3.connect(read_only_uri(active), uri=True)
         try:
             docs_count = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
         finally:
@@ -576,14 +636,11 @@ def _no_op_result(
         mode=plan.mode,
         promoted=False,
         applied_files=(),
-        decisions=decisions + tuple(
-            {"filename": name, "decision": "skip_duplicate", "reason": reason}
-            for name, reason in manifest.duplicates
-        ),
+        decisions=decisions,
         docs_count=docs_count,
         records={
             "upserted": 0, "new": 0, "revised": 0, "deleted": 0,
-            "skipped_empty": 0, "rejected": 0,
+            "skipped_empty": 0, "rejected": 0, "rejected_invalid": 0,
         },
         validation=report,
     )

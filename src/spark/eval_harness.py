@@ -83,10 +83,11 @@ def load_cds_topics(path: str | Path) -> list[dict[str, str]]:
     topics: list[dict[str, str]] = []
     for element in root.iter("topic"):
         topic: dict[str, str] = {}
-        if element.get("type"):
-            topic["type"] = element.get("type")
-        if element.get("number"):
-            topic["number"] = element.get("number").strip()
+        kind, number = element.get("type"), element.get("number")
+        if kind:
+            topic["type"] = kind
+        if number:
+            topic["number"] = number.strip()
         for child in element:
             tag = child.tag.split("}")[-1]
             text = " ".join("".join(child.itertext()).split())

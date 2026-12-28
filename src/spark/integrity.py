@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import sqlite3
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from spark.ingest import fts_rowid
 
 HASH_SAMPLE_SIZE = 25
 
@@ -50,8 +53,18 @@ def validate_snapshot(
     database: str | Path,
     expected_docs: int | None = None,
     hash_sample_size: int = HASH_SAMPLE_SIZE,
+    content_sample_size: int | None = None,
+    seed: int = 0,
 ) -> ValidationReport:
-    """Run the full gate against ``database`` and return every check result."""
+    """Run the full gate against ``database`` and return every check result.
+
+    ``content_sample_size=None`` compares every document's indexed fields; a
+    positive value bounds that one probe to a deterministic evenly-spaced
+    sample (see :func:`_probe_fts_content_alignment`). ``seed`` controls the
+    reproducible record-hash sample: the same seed verifies the exact same
+    PMID set while a different seed rotates it (G-075). Every other probe is
+    unaffected.
+    """
     connection = sqlite3.connect(database)
     checks: list[CheckResult] = []
     try:
@@ -59,13 +72,16 @@ def validate_snapshot(
             ("sqlite_integrity", lambda: _probe_sqlite_integrity(connection)),
             ("journal_clean", lambda: _probe_journal_clean(connection)),
             ("index_alignment", lambda: _probe_index_alignment(connection)),
-            ("fts_content_alignment", lambda: _probe_fts_content_alignment(connection)),
+            (
+                "fts_content_alignment",
+                lambda: _probe_fts_content_alignment(connection, content_sample_size),
+            ),
             ("deletion_exclusivity", lambda: _probe_deletion_exclusivity(connection)),
             ("fts_structure", lambda: _probe_fts_structure(connection)),
             ("expected_docs", lambda: _probe_expected_docs(connection, expected_docs)),
             (
                 "record_hash_sample",
-                lambda: _probe_record_hashes(connection, hash_sample_size),
+                lambda: _probe_record_hashes(connection, hash_sample_size, seed),
             ),
         ]
         for name, probe in probes:
@@ -130,38 +146,98 @@ def _probe_fts_structure(connection: sqlite3.Connection) -> tuple[bool, str]:
         connection.execute("RELEASE fts_probe")
 
 
-def _probe_fts_content_alignment(connection: sqlite3.Connection) -> tuple[bool, str]:
-    """Compare every indexed field with its authoritative SQLite document."""
-    cursor = connection.execute(
-        """SELECT d.pmid, d.title, d.abstract, d.mesh_json,
-                  f.title, f.abstract, f.mesh
-           FROM docs AS d
-           JOIN docs_fts AS f ON f.pmid = d.pmid"""
-    )
+def _fts_mismatch_fields(
+    title: str,
+    abstract: str,
+    mesh_json: str,
+    fts_title: str,
+    fts_abstract: str,
+    fts_mesh: str,
+) -> list[str] | None:
+    """Return the indexed fields that disagree with the document, or ``None``."""
+    try:
+        mesh = json.loads(mesh_json)
+        expected_mesh = " ".join(str(term) for term in mesh)
+    except (TypeError, ValueError):
+        return ["mesh_json"]
+    fields: list[str] = []
+    if title != fts_title:
+        fields.append("title")
+    if abstract != fts_abstract:
+        fields.append("abstract")
+    if expected_mesh != fts_mesh:
+        fields.append("mesh")
+    return fields or None
+
+
+def _probe_fts_content_alignment(
+    connection: sqlite3.Connection, sample_size: int | None = None
+) -> tuple[bool, str]:
+    """Compare indexed fields with their authoritative SQLite documents.
+
+    ``sample_size=None`` (the default) keeps the full per-document comparison.
+    A positive value below the document total bounds the probe to a
+    deterministic evenly-spaced sample over ``ORDER BY pmid`` — useful near
+    full-corpus scale where the per-row join dominates gate time. Unsampled
+    rows are not verified, so the detail string states the exact coverage and
+    reports never over-claim. Record hashes stay sampled independently by
+    ``_probe_record_hashes``.
+    """
+    if sample_size is not None and sample_size < 1:
+        raise ValueError("content_sample_size must be at least 1 when set")
+    total = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
     checked = mismatches = 0
     examples: list[str] = []
-    for pmid, title, abstract, mesh_json, fts_title, fts_abstract, fts_mesh in cursor:
-        checked += 1
-        try:
-            mesh = json.loads(mesh_json)
-            expected_mesh = " ".join(str(term) for term in mesh)
-        except (TypeError, ValueError) as exc:
-            mismatches += 1
-            if len(examples) < 5:
-                examples.append(f"{pmid}: invalid mesh_json ({exc})")
-            continue
-        if (title, abstract, expected_mesh) != (fts_title, fts_abstract, fts_mesh):
-            mismatches += 1
-            if len(examples) < 5:
-                fields = []
-                if title != fts_title:
-                    fields.append("title")
-                if abstract != fts_abstract:
-                    fields.append("abstract")
-                if expected_mesh != fts_mesh:
-                    fields.append("mesh")
-                examples.append(f"{pmid}: mismatched {','.join(fields)}")
-    detail = f"checked={checked}, content_mismatches={mismatches}"
+    if sample_size is None or sample_size >= total or total == 0:
+        cursor = connection.execute(
+            """SELECT d.pmid, d.title, d.abstract, d.mesh_json,
+                      f.title, f.abstract, f.mesh
+               FROM docs AS d
+               JOIN docs_fts AS f ON f.pmid = d.pmid"""
+        )
+        for pmid, title, abstract, mesh_json, fts_title, fts_abstract, fts_mesh in cursor:
+            checked += 1
+            fields = _fts_mismatch_fields(
+                str(title), str(abstract), str(mesh_json),
+                str(fts_title), str(fts_abstract), str(fts_mesh),
+            )
+            if fields:
+                mismatches += 1
+                if len(examples) < 5:
+                    examples.append(f"{pmid}: mismatched {','.join(fields)}")
+        detail = f"checked={checked}, content_mismatches={mismatches}"
+    else:
+        assert sample_size is not None
+        step = total / sample_size
+        targets = {int(i * step) for i in range(sample_size)}
+        cursor = connection.execute(
+            "SELECT pmid, title, abstract, mesh_json FROM docs ORDER BY pmid"
+        )
+        for index, (pmid, title, abstract, mesh_json) in enumerate(cursor):
+            if index not in targets:
+                continue
+            fts_row = connection.execute(
+                "SELECT title, abstract, mesh FROM docs_fts WHERE rowid=?",
+                (fts_rowid(str(pmid)),),
+            ).fetchone()
+            checked += 1
+            if fts_row is None:
+                mismatches += 1
+                if len(examples) < 5:
+                    examples.append(f"{pmid}: missing from docs_fts")
+                continue
+            fields = _fts_mismatch_fields(
+                str(title), str(abstract), str(mesh_json),
+                str(fts_row[0]), str(fts_row[1]), str(fts_row[2]),
+            )
+            if fields:
+                mismatches += 1
+                if len(examples) < 5:
+                    examples.append(f"{pmid}: mismatched {','.join(fields)}")
+        detail = (
+            f"sampled={checked} of {total}, content_mismatches={mismatches} "
+            "(unsampled rows not verified)"
+        )
     if examples:
         detail += "; examples=" + "; ".join(examples)
     return mismatches == 0, detail
@@ -198,19 +274,26 @@ def _probe_expected_docs(
 
 
 def _probe_record_hashes(
-    connection: sqlite3.Connection, hash_sample_size: int
+    connection: sqlite3.Connection, hash_sample_size: int, seed: int = 0
 ) -> tuple[bool, str]:
     if hash_sample_size < 1:
         raise ValueError("hash_sample_size must be at least 1")
-    # Random sample: a deterministic ORDER BY pmid probe would re-verify the
-    # same oldest PMIDs on every run and stay blind to drift elsewhere.
-    rows = connection.execute(
-        """SELECT pmid, title, abstract, doi, pmcid, mesh_json, content_sha256
-        FROM docs ORDER BY RANDOM() LIMIT ?""",
-        (hash_sample_size,),
-    ).fetchall()
-    if not rows:
+    total = connection.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
+    if total == 0:
         return True, "no documents to sample"
+    # Seeded sample (G-075): a deterministic RNG over PMID order reproduces the
+    # exact same verified set for the same seed — gate reports stay auditable
+    # and comparable — while a different seed rotates the sampled PMIDs, so
+    # drift anywhere in the corpus eventually falls inside a sample instead of
+    # a fixed ORDER BY prefix being re-verified forever.
+    pmids = [str(row[0]) for row in connection.execute("SELECT pmid FROM docs ORDER BY pmid")]
+    sample = sorted(random.Random(seed).sample(pmids, min(hash_sample_size, len(pmids))))
+    placeholders = ",".join("?" for _ in sample)
+    rows = connection.execute(
+        f"""SELECT pmid, title, abstract, doi, pmcid, mesh_json, content_sha256
+        FROM docs WHERE pmid IN ({placeholders})""",
+        sample,
+    ).fetchall()
     for pmid, title, abstract, doi, pmcid, mesh_json, stored in rows:
         mesh = json.loads(mesh_json)
         payload = json.dumps(
@@ -220,4 +303,6 @@ def _probe_record_hashes(
         ).encode()
         if hashlib.sha256(payload).hexdigest() != stored:
             return False, f"record {pmid} content hash does not match stored digest"
-    return True, f"verified {len(rows)} record hashes"
+    return True, (
+        f"verified {len(rows)} of {total} record hashes seed={seed}: " + ",".join(sample)
+    )

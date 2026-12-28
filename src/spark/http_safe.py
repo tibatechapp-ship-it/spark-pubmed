@@ -57,7 +57,7 @@ def _validated_addresses(hostname: str, port: int, *, allow_private: bool):
         raise UnsafeRedirectError(f"no addresses resolved for {hostname!r}")
     addresses = []
     for family, socktype, proto, _canonname, sockaddr in infos:
-        address = ipaddress.ip_address(sockaddr[0].split("%", 1)[0])
+        address = ipaddress.ip_address(str(sockaddr[0]).split("%", 1)[0])
         mapped = address.ipv4_mapped if isinstance(address, ipaddress.IPv6Address) else None
         effective = mapped if mapped is not None else address
         if not allow_private and not effective.is_global:
@@ -102,7 +102,9 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raw.settimeout(self.timeout)
             raw.connect(sockaddr)
             # Use the original DNS hostname for SNI and certificate validation.
-            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+            self.sock = self._context.wrap_socket(  # type: ignore[attr-defined]
+                raw, server_hostname=self.host
+            )
         except BaseException:
             raw.close()
             raise
@@ -155,6 +157,7 @@ def _request_pinned(
     )
     last_error = None
     for address in addresses:
+        connection: http.client.HTTPConnection
         if scheme == "https":
             connection = _PinnedHTTPSConnection(parsed.hostname or "", port, address, timeout)
         else:

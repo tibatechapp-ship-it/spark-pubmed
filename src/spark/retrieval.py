@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import math
 import sqlite3
+from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 from spark.config import load_settings
+from spark.provenance import read_only_uri
 
 MAX_QUERY_CHARS = 4096
 MAX_QUERY_TOKENS = 64
@@ -164,7 +167,7 @@ def search(
 
         if not Path(database).is_file():
             raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
-        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        with closing(sqlite3.connect(read_only_uri(database), uri=True)) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_terms'"
             ).fetchone()
@@ -185,7 +188,7 @@ def search(
         )
     # Read paths never create or mutate the index: a wrong path fails closed
     # on a read-only connection instead of materializing an empty database.
-    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection = sqlite3.connect(read_only_uri(database), uri=True)
     connection.row_factory = sqlite3.Row
     try:
         rows = connection.execute(
@@ -267,7 +270,7 @@ def explain_fusion(
     ):
         raise ValueError("weights must be finite and non-negative")
 
-    trace: dict[str, dict[str, object]] = {}
+    trace: dict[str, dict[str, Any]] = {}
     for channel, ranking in channels.items():
         seen: set[str] = set()
         weight = effective_weights[channel]

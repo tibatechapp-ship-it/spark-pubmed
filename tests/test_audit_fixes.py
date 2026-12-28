@@ -79,6 +79,7 @@ class TestDeleteCitationHandling(unittest.TestCase):
                     "imported": 0,
                     "skipped_empty": 0,
                     "skipped_deleted": 0,
+                    "rejected_invalid": 0,
                     "deleted": 1,
                 },
             )

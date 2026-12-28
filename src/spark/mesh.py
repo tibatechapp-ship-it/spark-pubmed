@@ -8,8 +8,10 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from spark.ingest import DEFAULT_MAX_DECOMPRESSED_BYTES, open_xml
+from spark.provenance import read_only_uri
 
 
 def _value(node: ET.Element | None) -> str:
@@ -20,7 +22,7 @@ def iter_descriptors(
     path: str | Path,
     *,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
-) -> Iterator[dict[str, object]]:
+) -> Iterator[dict[str, Any]]:
     """Stream descriptor records from an NLM MeSH XML snapshot."""
     source = Path(path)
     stack: list[ET.Element] = []
@@ -150,7 +152,13 @@ def ingest_mesh(
                     terms += 1
             if records == 0:
                 raise ValueError(f"No MeSH DescriptorRecord entries found in {source}")
-            if dictionary_version is not None:
+            if dictionary_version is None:
+                # The old label no longer describes the replaced content.
+                if stored is not None:
+                    raise ValueError(
+                        f"MeSH index is versioned ({stored}); pass a dictionary version"
+                    )
+            else:
                 connection.execute(
                     """INSERT INTO mesh_meta(key, value) VALUES ('dictionary_version', ?)
                     ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
@@ -183,7 +191,7 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
         raise ValueError("query must not be empty")
     if not Path(database).is_file():
         raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
-    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection = sqlite3.connect(read_only_uri(database), uri=True)
     try:
         exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_terms'"

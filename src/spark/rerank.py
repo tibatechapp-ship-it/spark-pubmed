@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 # CrossEncoder construction reloads the model on every call; the cache keeps
 # batch reranking affordable. Keyed by (resolved path, device).
-_MODEL_CACHE: dict[tuple[str, str], object] = {}
+_MODEL_CACHE: dict[tuple[str, str], Any] = {}
 
 
 def clear_reranker_cache() -> None:
@@ -21,7 +22,7 @@ def rerank(
     *,
     top_k: int = 20,
     batch_size: int = 16,
-) -> list[dict[str, float | int | str]]:
+) -> list[dict[str, Any]]:
     """Rerank a bounded candidate set using a locally staged model.
 
     Model instances are cached per (path, device) so repeated calls reuse the
@@ -59,7 +60,7 @@ def rerank(
         batch_size=batch_size,
         show_progress_bar=False,
     )
-    ranked = sorted(
+    ranked: list[dict[str, Any]] = sorted(
         (
             {"index": index, "text": text, "score": float(scores[index])}
             for index, text in enumerate(passages)

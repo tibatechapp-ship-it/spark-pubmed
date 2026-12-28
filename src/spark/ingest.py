@@ -9,7 +9,11 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO, cast
+
+from spark.ingest_journal import utcnow_iso
+from spark.provenance import record_source_event, sha256_file
+from spark.source_manifest import parse_pubmed_filename
 
 # Real PubMed baseline files decompress to roughly 0.1-1.5 GB, so the default
 # cap leaves generous headroom while still failing closed on decompression
@@ -47,12 +51,12 @@ class _CappedStream:
 
 def open_xml(path: Path, max_decompressed_bytes: int | None) -> BinaryIO:
     """Open ``path`` for streaming, optionally capping decompressed bytes."""
-    stream: BinaryIO = (
-        gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
+    stream = cast(
+        BinaryIO, gzip.open(path, "rb") if path.suffix.lower() == ".gz" else path.open("rb")
     )
     if max_decompressed_bytes is None:
         return stream
-    return _CappedStream(stream, max_decompressed_bytes)
+    return cast(BinaryIO, _CappedStream(stream, max_decompressed_bytes))
 
 
 def _text(node: ET.Element | None) -> str:
@@ -98,21 +102,27 @@ def iter_pubmed_stream(
     path: str | Path,
     *,
     max_decompressed_bytes: int | None = DEFAULT_MAX_DECOMPRESSED_BYTES,
-) -> Iterator[tuple[str, object]]:
+) -> Iterator[tuple[str, Any]]:
     """Yield ``("article", record)`` and ``("delete", pmid)`` events.
 
     Memory stays bounded to one PubMed element, and ``DeleteCitation`` blocks
     are surfaced explicitly so callers can remove withdrawn citations instead
-    of silently keeping them searchable.
+    of silently keeping them searchable. Rejected articles carry ``position``,
+    the 1-based position of the ``PubmedArticle`` element in the file, and
+    indexed records carry ``_source_position`` with the same meaning — both
+    match the update coordinator's stream, keeping ``rejected_records``
+    semantics identical across ingestion paths.
     """
     source = Path(path)
     stack: list[ET.Element] = []
+    article_position = 0
     with open_xml(source, max_decompressed_bytes) as stream:
         for event, element in ET.iterparse(stream, events=("start", "end")):
             if event == "start":
                 stack.append(element)
                 continue
             if element.tag == "PubmedArticle":
+                article_position += 1
                 rejection = rejection_of(element)
                 record = None if rejection else _record(element)
                 if len(stack) > 1:
@@ -120,9 +130,11 @@ def iter_pubmed_stream(
                 element.clear()
                 stack.pop()
                 if record is not None:
+                    record["_source_position"] = article_position
                     yield "article", record
                 else:
-                    yield "reject", rejection
+                    assert rejection is not None  # record is None only when rejected
+                    yield "reject", {**rejection, "position": article_position}
                 continue
             if element.tag == "DeleteCitation":
                 pmids = [
@@ -144,7 +156,9 @@ def iter_pubmed_records(path: str | Path) -> Iterator[dict[str, object]]:
     """Yield normalized article records with memory bounded to one article."""
     for kind, payload in iter_pubmed_stream(path):
         if kind == "article":
-            yield payload  # type: ignore[misc]
+            record = dict(payload)
+            record.pop("_source_position", None)  # internal stream metadata
+            yield record
 
 
 def fts_rowid(pmid: object) -> int:
@@ -183,8 +197,11 @@ def rejection_of(article: ET.Element) -> dict[str, str] | None:
     try:
         fts_rowid(pmid)
     except ValueError:
-        return {"pmid": pmid, "reason": "missing or invalid PMID"}
+        return {"pmid": pmid, "reason": INVALID_PMID_REASON}
     return None
+
+
+INVALID_PMID_REASON = "missing or invalid PMID"
 
 
 def record_rejection(
@@ -271,16 +288,29 @@ def ingest_file(
     tombstone in ``deletion_ledger``. Empty inputs are rejected, and so is a
     file that parses records but contains no usable title, abstract or
     deletion, so a corrupted feed cannot be mistaken for a successful import.
+
+    Every applied upsert and delete is recorded in ``record_source_history``
+    through the shared provenance writer, so evidence collected through this
+    legacy path matches the coordinated update path. The NLM file name decides
+    the recorded kind/release/sequence (unrecognized names still ingest, with
+    ``kind='unknown'``); the sha256 and size always come from the bytes on disk.
     """
     source = Path(path)
     if not source.is_file():
         raise FileNotFoundError(source)
     db = Path(database)
     db.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        source_kind, source_release, source_sequence = parse_pubmed_filename(source.name)
+    except ValueError:
+        source_kind, source_release, source_sequence = "unknown", "", 0
+    source_sha256 = sha256_file(source)
+    source_size_bytes = source.stat().st_size
+    started_at = utcnow_iso()
     connection = sqlite3.connect(db)
     imported = skipped = parsed = deleted = skipped_deleted = 0
+    invalid = 0
     pending_deletions: set[str] = set()
-    rejected = 0
     try:
         initialize_database(connection)
         with connection:
@@ -291,8 +321,12 @@ def ingest_file(
                     pending_deletions.add(str(payload))
                     continue
                 if kind == "reject":
-                    rejected += 1
-                    record_rejection(connection, source.name, rejected, **payload)
+                    record_rejection(
+                        connection, source.name, int(payload["position"]),
+                        str(payload["pmid"]), str(payload["reason"]),
+                    )
+                    if str(payload["reason"]) == INVALID_PMID_REASON:
+                        invalid += 1
                     continue
                 record = payload  # type: ignore[assignment]
                 parsed += 1
@@ -306,9 +340,10 @@ def ingest_file(
                 abstract = str(record["abstract"])
                 if not title and not abstract:
                     skipped += 1
-                    rejected += 1
                     record_rejection(
-                        connection, source.name, rejected, pmid, "empty title and abstract"
+                        connection, source.name,
+                        int(cast(int, record["_source_position"])),
+                        pmid, "empty title and abstract",
                     )
                     continue
                 mesh = list(record["mesh"])
@@ -337,10 +372,26 @@ def ingest_file(
                 connection.execute(
                     "DELETE FROM deletion_ledger WHERE pmid=?", (record["pmid"],)
                 )
+                record_source_event(
+                    connection,
+                    pmid=str(record["pmid"]),
+                    action="upsert",
+                    content_sha256=digest,
+                    source_file=source.name,
+                    source_kind=source_kind,
+                    source_release=source_release,
+                    source_sequence=source_sequence,
+                    source_sha256=source_sha256,
+                    source_size_bytes=source_size_bytes,
+                    recorded_at_utc=started_at,
+                )
                 imported += 1
             # Deletions in one update file must win regardless of XML element order.
             # Apply them after all article events, and count each PMID once.
             for pmid in sorted(pending_deletions):
+                prior = connection.execute(
+                    "SELECT content_sha256 FROM docs WHERE pmid=?", (pmid,)
+                ).fetchone()
                 connection.execute("DELETE FROM docs WHERE pmid=?", (pmid,))
                 connection.execute("DELETE FROM docs_fts WHERE rowid=?", (fts_rowid(pmid),))
                 connection.execute(
@@ -350,8 +401,26 @@ def ingest_file(
                     deleted_at_utc=excluded.deleted_at_utc""",
                     (pmid, source.name, datetime.now(UTC).isoformat()),
                 )
+                record_source_event(
+                    connection,
+                    pmid=pmid,
+                    action="delete",
+                    content_sha256=str(prior[0]) if prior else "",
+                    source_file=source.name,
+                    source_kind=source_kind,
+                    source_release=source_release,
+                    source_sequence=source_sequence,
+                    source_sha256=source_sha256,
+                    source_size_bytes=source_size_bytes,
+                    recorded_at_utc=started_at,
+                )
                 deleted += 1
             if parsed == 0 and deleted == 0:
+                if invalid:
+                    raise ValueError(
+                        f"all {invalid} parsed records in {source} were rejected as "
+                        f"invalid (rejected_invalid={invalid})"
+                    )
                 raise ValueError(f"No PubMedArticle records found in {source}")
             active_records = parsed - skipped_deleted
             if (
@@ -370,5 +439,6 @@ def ingest_file(
         "imported": imported,
         "skipped_empty": skipped,
         "skipped_deleted": skipped_deleted,
+        "rejected_invalid": invalid,
         "deleted": deleted,
     }

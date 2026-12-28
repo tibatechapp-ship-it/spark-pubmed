@@ -94,7 +94,8 @@ Create a content-addressed record of the exact source and model artifacts used b
 
 ```bash
 spark capsule create --input data/pubmed.xml.gz --artifact models/encoder.bin --config-json '{"channel":"lexical","top_k":100}' --evaluation-id E0-v1 --revision GIT_SHA --output out/run.capsule.json
-spark capsule verify out/run.capsule.json
+# inputs outside the capsule folder need this flag; use it only for trusted manifests
+spark capsule verify out/run.capsule.json --allow-outside-paths
 ```
 
 The verifier checks the capsule digest and every referenced file. A capsule is an integrity record, not a digital signature. See [SPARK Run Capsule](docs/SPARK_RUN_CAPSULE.md).

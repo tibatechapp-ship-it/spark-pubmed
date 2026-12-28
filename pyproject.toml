@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spark-retrieval"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "SPARK Scientific Retrieval and Evidence Engine"
 readme = "README.md"
 license = "MIT"
@@ -39,10 +39,24 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+# Hermetic runs: tests import the checked-out tree, never a previously
+# installed spark package from site-packages.
+pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Immutable audit-evidence probes are preserved verbatim on purpose.
+extend-exclude = ["docs/audit_evidence"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Operational scripts keep fixed-width report lines and path-bootstrapped
+# imports; library code (src/) stays strict.
+"scripts/*" = ["E501", "E402"]
+
+[[tool.mypy.overrides]]
+module = ["faiss", "ir_measures", "sentence_transformers"]
+ignore_missing_imports = true

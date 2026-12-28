@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 # Instantiating a SentenceTransformer loads several hundred megabytes of
 # weights; batch callers (multi-file indexing) previously paid that cost on
 # every call. The cache is keyed by (resolved path, device) and is optional
 # per-call overhead-free. Concurrent first calls may load twice at worst.
-_MODEL_CACHE: dict[tuple[str, str], object] = {}
+_MODEL_CACHE: dict[tuple[str, str], Any] = {}
 
 
 def clear_model_cache() -> None:

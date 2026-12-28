@@ -50,6 +50,7 @@ class TestSparkIngestionContracts(unittest.TestCase):
                     "imported": 1,
                     "skipped_empty": 0,
                     "skipped_deleted": 0,
+                    "rejected_invalid": 0,
                     "deleted": 0,
                 }
             )

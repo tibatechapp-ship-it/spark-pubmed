@@ -11,6 +11,8 @@ import argparse
 import json
 import sqlite3
 import sys
+import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +29,7 @@ from spark.provenance import verify_evidence
 from spark.retrieval import search
 from spark.run_capsule import create_capsule, verify_capsule
 from spark.snapshot_manager import SnapshotStore
-from spark.update_coordinator import run_ingestion
+from spark.update_coordinator import resolve_database, run_ingestion
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -36,7 +38,22 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command")
     ingest = commands.add_parser("ingest", help="stream PubMed XML into a local SQLite index")
     ingest.add_argument("xml_file")
-    ingest.add_argument("--db", required=True)
+    ingest.add_argument(
+        "--db",
+        required=True,
+        help=(
+            "snapshot store root directory (created if missing) for the coordinator "
+            "default; with --legacy, the path of a plain single SQLite database"
+        ),
+    )
+    ingest.add_argument(
+        "--legacy",
+        action="store_true",
+        help=(
+            "write a plain single SQLite database (no snapshots, journal or "
+            "validation gate); transitional compatibility, no ordering guarantees"
+        ),
+    )
     ingest.add_argument(
         "--allow-reinstate",
         action="store_true",
@@ -82,6 +99,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-reinstate",
         action="store_true",
         help="explicitly reinstate tombstoned PMIDs only from a verified newer source release",
+    )
+    update.add_argument(
+        "--gate-sample",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "bound the content-alignment gate to a deterministic N-document "
+            "sample (default: compare the full corpus)"
+        ),
     )
     lookup = commands.add_parser("search", help="search the local lexical index")
     lookup.add_argument("query")
@@ -207,6 +234,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_cli_database(argument: str) -> str:
+    """Accept a snapshot store root or a plain database path for read commands.
+
+    A store root (or a path inside one) resolves to its active generation's
+    database; a plain database path is returned verbatim (ADR-0002).
+    """
+    store_root = resolve_database(argument)
+    if store_root is None:
+        return argument
+    active = SnapshotStore(store_root).active_path()
+    if active is None:
+        raise ValueError(f"snapshot store {store_root} has no active generation")
+    return str(active)
+
+
 def _parse_update_starts(entries: list[str]) -> dict[str, int] | None:
     """Parse repeatable ``RELEASE=SEQUENCE`` boundary entries."""
     if not entries:
@@ -224,7 +266,21 @@ def _parse_update_starts(entries: list[str]) -> dict[str, int] | None:
 
 def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "ingest":
-        return ingest_file(args.xml_file, args.db, allow_reinstate=args.allow_reinstate)
+        if args.legacy:
+            return ingest_file(args.xml_file, args.db, allow_reinstate=args.allow_reinstate)
+        store_path = Path(args.db)
+        if store_path.is_file():
+            raise ValueError(
+                f"--db {args.db} is an existing plain database file; the coordinator "
+                "default ingests into a snapshot store root directory — pass --legacy "
+                "to keep the legacy single-database behavior"
+            )
+        result = run_ingestion(
+            SnapshotStore(store_path),
+            [args.xml_file],
+            allow_reinstate=args.allow_reinstate,
+        )
+        return result.as_dict()
     if args.command == "update":
         result = run_ingestion(
             SnapshotStore(args.store),
@@ -232,6 +288,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             update_starts=_parse_update_starts(args.update_start),
             verify_md5=not args.no_verify_md5,
             allow_reinstate=args.allow_reinstate,
+            content_sample_size=args.gate_sample,
         )
         return result.as_dict()
     if args.command == "mesh-ingest":
@@ -239,7 +296,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
     if args.command == "search":
         limit = args.limit if args.limit is not None else settings.default_search_limit
         return search(
-            args.db, args.query, limit, mesh_expand=args.mesh_expand, match_mode=args.match_mode
+            _resolve_cli_database(args.db),
+            args.query,
+            limit,
+            mesh_expand=args.mesh_expand,
+            match_mode=args.match_mode,
         )
     if args.command == "evaluate":
         rankings = json.loads(Path(args.rankings).read_text(encoding="utf-8"))
@@ -262,10 +323,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         elif args.db and args.topics:
             topics = eval_harness.load_cds_topics(args.topics)
             artifacts["topics"] = Path(args.topics)
+            database = _resolve_cli_database(args.db)
             rankings = {
                 topic["number"]: [
                     str(hit["pmid"])
-                    for hit in search(args.db, eval_harness.topic_query(topic), args.limit)
+                    for hit in search(database, eval_harness.topic_query(topic), args.limit)
                 ]
                 for topic in topics
             }
@@ -340,7 +402,9 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             )
         return verify_capsule(args.manifest, allow_outside_paths=args.allow_outside_paths)
     if args.command == "verify-evidence":
-        return verify_evidence(args.db, args.pmid, args.quote, field=args.field)
+        return verify_evidence(
+            _resolve_cli_database(args.db), args.pmid, args.quote, field=args.field
+        )
     build_parser().print_help()
     return None
 
@@ -349,7 +413,11 @@ def main() -> int:
     args = build_parser().parse_args()
     try:
         result = _dispatch(args, load_settings())
-    except (ValueError, TypeError, RuntimeError, OSError, sqlite3.Error) as exc:
+    except (
+        ValueError, TypeError, RuntimeError, OSError, sqlite3.Error,
+        # Malformed XML and truncated/corrupt gzip are not subclasses of the above.
+        ET.ParseError, EOFError, zlib.error,
+    ) as exc:
         print(
             json.dumps({"error": str(exc), "command": args.command}, ensure_ascii=False),
             file=sys.stderr,

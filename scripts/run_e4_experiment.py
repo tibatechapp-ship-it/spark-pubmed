@@ -38,8 +38,8 @@ if str(_SCRIPTS) not in sys.path:
 
 from run_e1_experiment import (  # noqa: E402
     bootstrap_ci,
-    load_queries,
     load_qrels,
+    load_queries,
     percentile,
 )
 
@@ -54,7 +54,6 @@ from spark.judgment_policies import (  # noqa: E402
 from spark.provenance import sha256_file  # noqa: E402
 from spark.retrieval import (  # noqa: E402
     GENERIC_QUERY_WORDS,
-    _generic_lookup_form,
     build_fts_query_narrow,
     search,
 )

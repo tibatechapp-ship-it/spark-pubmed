@@ -13,16 +13,16 @@ import statistics
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 sys.path.insert(0, "/home/z/my-project/scripts")
 sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
 
-from e0_common import ARTIFACTS_DIR, BUILD  # noqa: E402
+from e0_common import BUILD  # noqa: E402
+
+from spark import eval_harness  # noqa: E402
+from spark.retrieval import search  # noqa: E402
 from spark.snapshot_manager import SnapshotStore  # noqa: E402
 from spark.update_coordinator import run_ingestion  # noqa: E402
-from spark.retrieval import search  # noqa: E402
-from spark import eval_harness  # noqa: E402
 
 REPO = BUILD.parent / "spark-pubmed"
 ARTIFACTS = REPO / "docs/e0/results/e0-fulljudged-2026-12-26"

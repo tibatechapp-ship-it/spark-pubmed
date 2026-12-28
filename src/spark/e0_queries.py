@@ -309,7 +309,7 @@ def validate_e0_judgments(
 
     failures: list[dict[str, object]] = []
 
-    def fail(row_number: int, query_id: str, check: str, detail: str) -> None:
+    def fail(row_number: int | None, query_id: str, check: str, detail: str) -> None:
         failures.append(
             {"row": row_number, "query_id": query_id, "check": check, "detail": detail}
         )

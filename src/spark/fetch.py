@@ -98,7 +98,7 @@ def search_pubmed(
     limits; without it, at most a few requests per second are issued by design.
     """
     settings = load_settings()
-    trusted_host = urlparse(settings.pubmed_base).hostname
+    trusted_host = urlparse(settings.pubmed_base).hostname or ""
     effective_timeout = settings.pubmed_timeout_seconds if timeout is None else timeout
     term = query.strip()
     if not term:

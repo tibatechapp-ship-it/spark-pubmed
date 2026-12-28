@@ -23,12 +23,10 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 sys.path.insert(0, "/home/z/my-project/scripts")
 
 from e0_common import (  # noqa: E402
-    ARTIFACTS_DIR,
     BUILD,
     load_qrels,
     select_pmids,

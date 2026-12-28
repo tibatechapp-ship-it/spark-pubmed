@@ -149,7 +149,7 @@ class TestOrderedIngestion(CoordinatorTestBase):
         self.assertEqual(result.mode, "incremental")
         self.assertEqual(result.records, {
             "upserted": 2, "new": 1, "revised": 1, "deleted": 1, "skipped_empty": 0,
-            "rejected": 0,
+            "rejected": 0, "rejected_invalid": 0,
         })
         self.assertEqual(result.generation, "000002")
         docs = _docs(self.store.active_path())

@@ -15,22 +15,29 @@ import contextlib
 import json
 import os
 import shutil
-from collections.abc import Iterator
+import sqlite3
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import IO
 
 try:  # POSIX process-wide exclusion; degraded fallback keeps imports portable
     import fcntl
 except ImportError:  # pragma: no cover
-    fcntl = None
+    fcntl = None  # type: ignore[assignment]
 
 from spark.ingest_journal import utcnow_iso
 from spark.integrity import ValidationReport
+from spark.provenance import read_only_uri
 
 SNAPSHOT_FILENAME = "spark.sqlite3"
 POINTER_NAME = "current"
 HISTORY_NAME = "activation_history.jsonl"
 GENERATION_DIGITS = 6
 DEFAULT_RETAIN = 2
+# Seconds a rollback waits for the store lock before failing with TimeoutError
+# (G-065): a bounded wait surfaces a stuck holder instead of hanging forever.
+ROLLBACK_LOCK_TIMEOUT_SECONDS = 10.0
 
 
 class SnapshotStore:
@@ -70,10 +77,20 @@ class SnapshotStore:
         return self.staging_dir / SNAPSHOT_FILENAME
 
     # ---------------------------------------------------------------- staging
-    def prepare_staging(self, mode: str) -> Path:
-        """Create an empty staging slot, seeding it from active when incremental."""
+    def prepare_staging(
+        self, mode: str, progress: Callable[[int, int], None] | None = None
+    ) -> Path:
+        """Create an empty staging slot, seeding it from active when incremental.
+
+        Incremental seeding goes through the SQLite Backup API instead of a
+        byte copy: pages are copied consistently even when the active snapshot
+        runs a WAL journal, and ``progress`` receives ``(copied, total)`` page
+        counts after every step so operators can observe the seed (G-076).
+        """
         if mode not in ("fresh", "incremental"):
             raise ValueError("mode must be 'fresh' or 'incremental'")
+        if progress is not None and mode != "incremental":
+            raise ValueError("progress requires incremental mode")
         self.root.mkdir(parents=True, exist_ok=True)
         self.discard_staging()
         self.staging_dir.mkdir(parents=True)
@@ -82,10 +99,32 @@ class SnapshotStore:
             active = self.active_path()
             if active is None:
                 raise RuntimeError("incremental mode requires an active snapshot")
-            shutil.copyfile(active, target)
+            self._seed_staging_backup(active, target, progress)
         else:
             target.touch()
         return target
+
+    def _seed_staging_backup(
+        self,
+        active: Path,
+        target: Path,
+        progress: Callable[[int, int], None] | None,
+    ) -> None:
+        """Seed the staging database through the SQLite Backup API."""
+        source = sqlite3.connect(read_only_uri(active), uri=True)
+        try:
+            destination = sqlite3.connect(target)
+            try:
+                def _step(status: int, remaining: int, total: int) -> None:
+                    if progress is not None:
+                        progress(total - remaining, total)
+
+                source.backup(destination, pages=256, progress=_step)
+            finally:
+                destination.close()
+        finally:
+            source.close()
+        _fsync_path(target)
 
     def discard_staging(self) -> None:
         if self.staging_dir.exists():
@@ -121,17 +160,21 @@ class SnapshotStore:
     def rollback(self) -> str:
         """Re-activate the last good retained generation, under the store lock.
 
-        The target is the newest retained generation that is neither the
-        active one nor a generation abandoned by an earlier rollback (the
-        retired set is derived from the activation history), so repeated
-        rollbacks walk backwards instead of oscillating between two
-        generations. Without usable history the behaviour falls back to the
-        newest retained generation behind the current one. The store lock
-        prevents a concurrent promotion from collecting the generation while
-        it is being re-activated; callers that already hold the lock must not
-        call this method.
+        The lock acquisition is bounded by ``ROLLBACK_LOCK_TIMEOUT_SECONDS`` so
+        a stuck holder surfaces as ``TimeoutError`` instead of hanging forever,
+        and the target generation must pass a SQLite integrity check before the
+        pointer moves: a crash-truncated or corrupted generation is refused
+        with the active snapshot untouched (G-065). The target is the newest
+        retained generation that is neither the active one nor a generation
+        abandoned by an earlier rollback (the retired set is derived from the
+        activation history), so repeated rollbacks walk backwards instead of
+        oscillating between two generations. Without usable history the
+        behaviour falls back to the newest retained generation behind the
+        current one. Callers that already hold the lock must not call this
+        method.
         """
-        with self.locked():
+        handle = self._acquire_lock(ROLLBACK_LOCK_TIMEOUT_SECONDS)
+        try:
             current = self.active_generation()
             if current is None:
                 raise RuntimeError("no active snapshot to roll back from")
@@ -148,8 +191,58 @@ class SnapshotStore:
                     + (f"; retired: {sorted(retired)}" if retired else "")
                 )
             previous = candidates[-1].name.split("-", 1)[1]
+            self._validate_rollback_target(candidates[-1])
             self._activate(previous, operation="rollback")
             return previous
+        finally:
+            handle.close()
+
+    def _acquire_lock(self, timeout: float) -> IO[str]:
+        """Open and exclusively lock the store lock, failing after ``timeout``."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        handle = self.lock_path.open("a+")
+        if fcntl is None:  # degraded platforms: no exclusion available
+            return handle
+        deadline = time.monotonic() + max(timeout, 0.0)
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return handle
+            except OSError:
+                if time.monotonic() >= deadline:
+                    handle.close()
+                    raise TimeoutError(
+                        f"snapshot store lock not acquired within {timeout}s: "
+                        f"{self.lock_path}"
+                    ) from None
+                time.sleep(0.02)
+
+    def _validate_rollback_target(self, candidate: Path) -> None:
+        """Refuse to activate a corrupted generation; the pointer never moves."""
+        database = candidate / SNAPSHOT_FILENAME
+        if not database.is_file():
+            raise RuntimeError(
+                f"rollback refused: target generation {candidate.name} has no "
+                "snapshot database"
+            )
+        try:
+            connection = sqlite3.connect(database)
+            try:
+                messages = [
+                    str(row[0]) for row in connection.execute("PRAGMA integrity_check")
+                ]
+            finally:
+                connection.close()
+        except sqlite3.DatabaseError as exc:
+            raise RuntimeError(
+                f"rollback refused: target generation {candidate.name} failed the "
+                f"integrity check ({exc})"
+            ) from None
+        if messages != ["ok"]:
+            raise RuntimeError(
+                f"rollback refused: target generation {candidate.name} failed the "
+                f"integrity check ({'; '.join(messages)})"
+            )
 
     # ---------------------------------------------------------------- internal
     def _activate(self, generation: str, *, operation: str) -> None:
@@ -241,6 +334,9 @@ class SnapshotStore:
         active_name = f"gen-{active}" if active is not None else None
         others = [path for path in generations if path.name != active_name]
         keep = self.retain - (1 if active_name else 0)
+        # Rolled-back (bad) generations must not crowd out a good rollback target.
+        retired = self._retired_generations()
+        others.sort(key=lambda path: (path.name.split("-", 1)[1] not in retired, path.name))
         survivors = {path.name for path in others[-keep:]} if keep > 0 else set()
         if active_name is not None:
             survivors.add(active_name)

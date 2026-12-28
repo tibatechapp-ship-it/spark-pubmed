@@ -65,7 +65,7 @@ def search_servers(
     """
     settings = load_settings()
     effective_timeout = settings.mcp_timeout_seconds if timeout is None else timeout
-    trusted_host = urlparse(settings.mcp_registry_base).hostname
+    trusted_host = urlparse(settings.mcp_registry_base).hostname or ""
     term = query.strip()
     if len(term) < 3:
         raise ValueError("MCP registry search requires at least 3 characters")

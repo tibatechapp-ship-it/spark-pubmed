@@ -256,7 +256,7 @@ class TestEvaluateTrecCli(unittest.TestCase):
             stream.write(xml.encode("utf-8"))
         db = self.root / "index.db"
         ingest_result = subprocess.run(
-            [sys.executable, "-m", "spark.cli", "ingest", str(gz), "--db", str(db)],
+            [sys.executable, "-m", "spark.cli", "ingest", str(gz), "--db", str(db), "--legacy"],
             check=False, capture_output=True, text=True,
         )
         self.assertEqual(ingest_result.returncode, 0, ingest_result.stderr)

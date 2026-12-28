@@ -16,6 +16,7 @@ nDCG@10 over the real judged pool embedded in the corpus (real qrels).
 """
 from __future__ import annotations
 
+import gzip
 import json
 import re
 import resource
@@ -24,8 +25,6 @@ import statistics
 import sys
 import time
 import xml.etree.ElementTree as ET
-import gzip
-from pathlib import Path
 
 sys.path.insert(0, "/home/z/my-project/scripts")
 sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
@@ -33,9 +32,9 @@ sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
 from e0_common import ARTIFACTS_DIR, BUILD  # noqa: E402
 
 FULLJUDGED_DIR = BUILD.parent / "spark-pubmed/docs/e0/results/e0-fulljudged-2026-12-26"
-from spark.ingest import initialize_database  # noqa: E402
-from spark.retrieval import build_fts_query, search  # noqa: E402
 from spark import eval_harness  # noqa: E402
+from spark.ingest import initialize_database  # noqa: E402
+from spark.retrieval import search  # noqa: E402
 
 CORPUS = BUILD / "corpus-scale/ingest"
 DATABASE = BUILD / "benchmarks/fts5-scale-1m.sqlite3"

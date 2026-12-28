@@ -11,22 +11,20 @@ the comparable configuration.
 """
 from __future__ import annotations
 
+import gzip
 import json
+import re
 import resource
 import shutil
 import statistics
 import sys
 import time
-import re
 import xml.etree.ElementTree as ET
-import gzip
-from pathlib import Path
 
 sys.path.insert(0, "/home/z/my-project/scripts")
 sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
 
 import tantivy  # noqa: E402
-
 from e0_common import ARTIFACTS_DIR, BUILD  # noqa: E402
 
 FULLJUDGED_DIR = BUILD.parent / "spark-pubmed/docs/e0/results/e0-fulljudged-2026-12-26"
@@ -113,7 +111,7 @@ def main() -> int:
     crosscheck = eval_harness.crosscheck_with_ir_measures(rankings, qrels)
 
     report = {
-        "engine": f"tantivy 0.27 (en_stem tokenizer, OR semantics)",
+        "engine": "tantivy 0.27 (en_stem tokenizer, OR semantics)",
         "docs_indexed": docs_indexed,
         "build_seconds_total": round(build_seconds, 1),
         "peak_rss_mb": round(peak_rss, 1),

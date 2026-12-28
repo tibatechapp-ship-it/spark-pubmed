@@ -9,6 +9,51 @@ from pathlib import Path
 MAX_QUOTE_LENGTH = 10_000
 EVIDENCE_FIELDS = ("abstract", "title", "any")
 
+# Column contract of record_source_history. Both ingestion paths write through
+# record_source_event, and source_history refuses to read a table that deviates
+# from this shape instead of failing with a raw driver error mid-query.
+EXPECTED_HISTORY_COLUMNS = frozenset({
+    "id", "pmid", "action", "content_sha256", "source_file", "source_kind",
+    "source_release", "source_sequence", "source_sha256", "source_size_bytes",
+    "recorded_at_utc",
+})
+
+
+def record_source_event(
+    connection: sqlite3.Connection,
+    *,
+    pmid: str,
+    action: str,
+    content_sha256: str,
+    source_file: str,
+    source_kind: str,
+    source_release: str,
+    source_sequence: int,
+    source_sha256: str,
+    source_size_bytes: int,
+    recorded_at_utc: str,
+) -> None:
+    """Append one source-history row inside the caller's transaction.
+
+    Both ingestion paths (``spark.ingest.ingest_file`` and the update
+    coordinator) write through this single helper, so the provenance table
+    keeps one schema and one row shape regardless of the path used.
+    """
+    if action not in ("upsert", "delete"):
+        raise ValueError(f"action must be 'upsert' or 'delete', got {action!r}")
+    connection.execute(
+        """INSERT INTO record_source_history(
+               pmid, action, content_sha256, source_file, source_kind,
+               source_release, source_sequence, source_sha256,
+               source_size_bytes, recorded_at_utc)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            str(pmid), action, str(content_sha256), str(source_file), str(source_kind),
+            str(source_release), int(source_sequence), str(source_sha256),
+            int(source_size_bytes), str(recorded_at_utc),
+        ),
+    )
+
 
 def sha256_file(path: str | Path) -> str:
     digest = hashlib.sha256()
@@ -25,6 +70,11 @@ def md5_file(path: str | Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def read_only_uri(database: str | Path) -> str:
+    """SQLite read-only URI, percent-encoding ``?``, ``#`` and ``%`` in the path."""
+    return Path(database).resolve().as_uri() + "?mode=ro"
 
 
 def verify_evidence(
@@ -52,8 +102,21 @@ def verify_evidence(
     if not Path(database).is_file():
         raise ValueError(f"index database is missing or uninitialized: {database}")
     # Read-only: a wrong path must never materialize an empty database file.
-    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection = sqlite3.connect(read_only_uri(database), uri=True)
     try:
+        try:
+            schema_tables = connection.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+                "AND name IN ('docs', 'docs_fts')"
+            ).fetchone()[0]
+        except sqlite3.Error as exc:
+            raise ValueError(
+                f"index database is not a readable SPARK index: {database}"
+            ) from exc
+        if schema_tables < 2:
+            raise ValueError(
+                f"index database is missing required tables (not a SPARK index): {database}"
+            )
         row = connection.execute(
             """SELECT pmid,title,abstract,doi,pmcid,mesh_json,content_sha256
             FROM docs WHERE pmid=?""",
@@ -138,7 +201,7 @@ def source_history(database: str | Path, pmid: str) -> list[dict[str, object]]:
     """
     if not Path(database).is_file():
         raise ValueError(f"index database is missing or uninitialized: {database}")
-    connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+    connection = sqlite3.connect(read_only_uri(database), uri=True)
     connection.row_factory = sqlite3.Row
     try:
         exists = connection.execute(
@@ -148,6 +211,16 @@ def source_history(database: str | Path, pmid: str) -> list[dict[str, object]]:
             raise RuntimeError(
                 "record-level source history is unavailable in this database; "
                 "rebuild or re-ingest with a version that records source provenance"
+            )
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(record_source_history)")
+        }
+        missing = EXPECTED_HISTORY_COLUMNS - columns
+        if missing:
+            raise RuntimeError(
+                "record_source_history is present but missing expected columns "
+                f"({', '.join(sorted(missing))}); rebuild or re-ingest with a "
+                "version that records source provenance"
             )
         rows = connection.execute(
             """SELECT pmid, action, content_sha256, source_file, source_kind,

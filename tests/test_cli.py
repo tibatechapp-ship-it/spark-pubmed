@@ -16,7 +16,7 @@ class TestCli(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 0)
-        self.assertIn("spark 0.1.0.dev0", result.stdout)
+        self.assertIn("spark 0.1.0", result.stdout)
 
     def test_help_lists_python_core_commands(self) -> None:
         result = subprocess.run(
@@ -112,7 +112,7 @@ class TestCli(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("spark 0.1.0.dev0", result.stdout)
+        self.assertIn("spark 0.1.0", result.stdout)
 
     def test_pubmed_search_help_is_registered(self) -> None:
         result = subprocess.run(

@@ -27,6 +27,14 @@ SUPERSEDED = "superseded"
 
 JOURNAL_SCHEMA_VERSION = 2
 
+# Dialect lock for version 2: ``ingest_files`` carries ``records_rejected``
+# (count of records rejected from one file). The hardening branch (PR #26)
+# ships a DIFFERENT dialect that also claims version 2, with a
+# ``records_rejected_invalid`` column instead. Merging it requires bumping
+# this constant to 3 plus a migration mapping the column names —
+# tests/test_journal_dialect_lock.py pins this contract so a merge cannot
+# silently collide two schemas under one version number.
+
 RUN_APPLIED = "applied"
 RUN_ABORTED = "aborted"
 RUN_GATE_FAILED = "gate_failed"
@@ -92,6 +100,7 @@ def record_run_start(connection: sqlite3.Connection, mode: str, docs_count_befor
         "INSERT INTO ingest_runs(mode, docs_count_before, started_at) VALUES (?, ?, ?)",
         (mode, docs_count_before, utcnow_iso()),
     )
+    assert cursor.lastrowid is not None  # always set after INSERT
     return int(cursor.lastrowid)
 
 
