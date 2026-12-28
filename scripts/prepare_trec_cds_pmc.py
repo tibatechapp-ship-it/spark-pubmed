@@ -130,9 +130,17 @@ def download_resumable(url: str, destination: Path) -> dict[str, Any]:
         status = getattr(response, "status", response.getcode())
         if offset and status == 206:
             content_range = response.headers.get("Content-Range", "")
-            if not content_range.startswith(f"bytes {offset}-"):
+            match = re.fullmatch(r"bytes (\\d+)-(\\d+)/(\\d+)", content_range)
+            if (
+                match is None
+                or int(match.group(1)) != offset
+                or int(match.group(2)) != expected - 1
+                or int(match.group(3)) != expected
+            ):
                 response.close()
-                raise CollectionError("server returned an invalid Content-Range for resume")
+                raise CollectionError(
+                    "server returned an incomplete or inconsistent Content-Range for resume"
+                )
             mode = "ab"
         else:
             if status != 200:
