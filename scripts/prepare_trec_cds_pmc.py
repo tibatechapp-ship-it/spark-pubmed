@@ -263,26 +263,48 @@ def _sha256_file(path: Path) -> str:
 
 def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[str, Any]:
     output.mkdir(parents=True, exist_ok=True)
-    with _request(COLLECTION_URL) as response:
-        list_bytes = response.read(64 * 1024 * 1024 + 1)
+    manifest_path = output / "trec-cds-2015-pmc-manifest.json"
+    list_path = output / "pmcid.list.txt"
+    if verify_only:
+        if not manifest_path.is_file() or not list_path.is_file():
+            raise CollectionError(
+                "--verify-only requires the saved manifest and pmcid.list.txt from acquisition"
+            )
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise CollectionError("saved TREC PMC manifest is invalid JSON") from exc
+        if (
+            manifest.get("schema") != "spark.trec-cds-pmc-snapshot/v1"
+            or manifest.get("snapshot_date") != "2014-01-21"
+            or manifest.get("official_document_count") != EXPECTED_UNIQUE_PMCIDS
+            or manifest.get("verification") != "passed"
+        ):
+            raise CollectionError("saved TREC PMC manifest has an invalid collection identity")
+        list_bytes = list_path.read_bytes()
+        actual_list_hash = hashlib.sha256(list_bytes).hexdigest()
+        if actual_list_hash != manifest.get("official_pmcid_list_sha256"):
+            raise CollectionError("saved official PMCID inventory hash does not match manifest")
+    else:
+        with _request(COLLECTION_URL) as response:
+            list_bytes = response.read(64 * 1024 * 1024 + 1)
+        manifest = {
+            "schema": "spark.trec-cds-pmc-snapshot/v1",
+            "collection": "TREC CDS 2015 PMC Open Access Subset",
+            "snapshot_date": "2014-01-21",
+            "official_document_count": EXPECTED_UNIQUE_PMCIDS,
+            "official_pmcid_list_url": COLLECTION_URL,
+            "official_pmcid_list_sha256": "",
+            "bundles": [],
+            "verification": "incomplete",
+            "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
+        }
     official_ids = _parse_official_pmcids(list_bytes)
     if len(official_ids) != EXPECTED_UNIQUE_PMCIDS:
         raise CollectionError(
             f"official PMCID list changed: expected {EXPECTED_UNIQUE_PMCIDS}, "
             f"received {len(official_ids)}; do not silently update the benchmark"
         )
-
-    manifest: dict[str, Any] = {
-        "schema": "spark.trec-cds-pmc-snapshot/v1",
-        "collection": "TREC CDS 2015 PMC Open Access Subset",
-        "snapshot_date": "2014-01-21",
-        "official_document_count": EXPECTED_UNIQUE_PMCIDS,
-        "official_pmcid_list_url": COLLECTION_URL,
-        "official_pmcid_list_sha256": "",
-        "bundles": [],
-        "verification": "incomplete",
-        "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
-    }
     if download:
         required_bytes = sum(
             _remote_metadata(BUNDLE_BASE + name)["content_length"]
@@ -298,7 +320,6 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
             )
 
     # Retain the exact organizer list used for this verification.
-    list_path = output / "pmcid.list.txt"
     list_path.write_bytes(list_bytes)
     manifest["official_pmcid_list_sha256"] = hashlib.sha256(list_bytes).hexdigest()
 
