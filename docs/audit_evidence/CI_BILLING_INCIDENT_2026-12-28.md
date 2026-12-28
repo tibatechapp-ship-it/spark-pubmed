@@ -22,6 +22,27 @@ billing blocker**, independent of any code change. It also explains the
 earlier audit observation of "two all-red runs": no red run since the blocker
 activated contains a real test result.
 
+### Reproducing the evidence
+
+The annotation does **not** appear in job logs (no step ever ran); it lives on
+the check-run annotations endpoint, which is why log scraping finds nothing.
+Reproduce with any token that can read the repository:
+
+```sh
+# 1. List the check runs for the commit (IDs recorded 2026-12-28):
+curl -s -H "Authorization: bearer $TOKEN" \
+  https://api.github.com/repos/tibatechapp-ship-it/spark-pubmed/commits/75d6c438d5d124119864a108533a6e4d7b85213c/check-runs
+
+# Check-run IDs (all conclusion: failure): 161545324690 secret-scan,
+#   161545324652 container, 161545324381 test (3.13), 161545324350 optional-mcp-sdk,
+#   161545324339 test (3.12), 161545324305 test (3.14), 161545324281 test (3.15),
+#   161545323905 optional-vector.
+
+# 2. Read the annotation of any of them (level: failure, text quoted above):
+curl -s -H "Authorization: bearer $TOKEN" \
+  https://api.github.com/repos/tibatechapp-ship-it/spark-pubmed/check-runs/161545324339/annotations
+```
+
 ## Local verification of the same commit (2026-12-28)
 
 The full CI pipeline was executed locally against `main @ 75d6c43`:

@@ -45,6 +45,42 @@ report, plus the CI red-run root-cause determination.
   `src/spark/update_coordinator.py`) that would have failed the lint gate on
   the first post-billing-fix CI run.
 
+### Review round — PR #42 technical review (2026-12-28)
+- **Manifest auditor hardened (review point 1)** — placeholder checksum
+  values (`"d41d..."`-style, non-hex, empty-input digests) are rejected;
+  `size_bytes` must be a positive integer (bools/strings/zero/negative
+  rejected); `ingestion_commit` must be a git SHA that actually exists in the
+  repository history (`git cat-file -e`), not just a well-formed string;
+  sign-off and attestation records must reference an on-disk `record_file`
+  whose recomputed SHA-256 matches `record_sha256` and which contains the
+  accepted template sections; at least two distinct signers are required,
+  each with a whitelisted `verdict` (only `approve` unblocks),
+  `independence_declared: true`, and a hex `protocol_sha256`; the manifest
+  must carry a `gate` block indexing all 14 gate items with non-empty
+  evidence and verifier. The auditor output now states explicitly what is
+  mechanically verified and what is not: exit 0 is not, by itself, proof of
+  gate passage.
+- **Migration lock refuses to run unprotected (review point 2)** — `fcntl`
+  moved to a module-level guarded import; on platforms without it
+  `migrate_to_v3` raises a clear `RuntimeError` instead of silently racing
+  (`SnapshotStore.locked()` keeps its documented degraded-warn mode for the
+  coordinator, and its docstring now points destructive operations to the
+  refusal contract). New test pins the refusal, staging cleanliness and v2
+  integrity after refusal.
+- **Gate evidence linkage (review point 3)** — the machine-readable
+  `signoff`/`gate` manifest contract is documented in
+  `docs/e0/signoff/README.md` section 6 with the exact enforced rules, and
+  the auditor reports its scope honestly (mechanical vs human authority).
+- **Negative tests (review point 4)** — 17 new auditor tests: placeholder
+  and malformed checksums, invalid sizes, malformed commits, commits absent
+  from history, missing/tampered/off-template sign-off records, missing
+  independence declaration, non-approving verdicts, duplicate signers,
+  incomplete or unknown-id gate items, tampered frozen files.
+- **CI evidence made reproducible (review point 5)** — the billing evidence
+  document now records the check-run IDs and the exact annotations-endpoint
+  reproduction commands (the annotation does not appear in job logs; no step
+  ever ran). CI re-run remains pending the account-billing fix.
+
 ## 0.1.0 — 2026-12-28
 
 First packaged release of the reviewed `main @ 0674343` tree, including the

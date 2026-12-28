@@ -8,6 +8,12 @@ on-disk footprint substantially for large corpora:
 - ``record_source_history`` is normalized into ``source_blobs`` (one row per
   unique source identity) plus ``record_source_events_v3`` (integer FK), while
   exposing a ``record_source_history`` SQLite VIEW with all 11 legacy columns.
+
+The migration's exclusion contract requires POSIX advisory locks (``fcntl``).
+On a platform without ``fcntl`` the migration **refuses to run** with a
+``RuntimeError`` instead of silently staging and replacing a database another
+process may be writing; it does not fall back to the coordinator's degraded
+no-op lock mode.
 """
 from __future__ import annotations
 
@@ -21,6 +27,11 @@ from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+
+try:  # POSIX advisory locking; absence means the migration refuses to run.
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX platforms
+    fcntl = None  # type: ignore[assignment]
 
 from spark import integrity
 from spark.provenance import is_schema_v3
@@ -113,10 +124,10 @@ def _exclusive_file_lock(lock_path: Path, timeout: float) -> Iterator[None]:
 
     Used for standalone (non-store) databases that have no snapshot store
     lock. The lock file itself is intentionally left in place after release:
-    unlinking it races with waiters that already opened the inode.
+    unlinking it races with waiters that already opened the inode. Requires
+    ``fcntl``; callers must have passed :func:`_require_lock_support` first.
     """
-    import fcntl  # local import: only POSIX platforms need exclusion here
-
+    assert fcntl is not None, "callers must check _require_lock_support() first"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     handle = lock_path.open("a+")
     try:
@@ -135,6 +146,21 @@ def _exclusive_file_lock(lock_path: Path, timeout: float) -> Iterator[None]:
         yield
     finally:
         handle.close()
+
+
+def _require_lock_support() -> None:
+    """Refuse the migration when no exclusive-lock primitive is available.
+
+    The whole resolve-stage-replace sequence is only safe under exclusion; a
+    platform without ``fcntl`` gets a clear ``RuntimeError`` instead of a
+    silently unprotected migration (PR review 2026-12-28).
+    """
+    if fcntl is None:  # pragma: no cover - only on platforms without fcntl
+        raise RuntimeError(
+            "migrate_to_v3 refuses to run without an exclusive advisory lock: "
+            "fcntl is unavailable on this platform, and an unprotected "
+            "migration could replace a database another process is writing"
+        )
 
 
 def migrate_to_v3(
@@ -160,8 +186,11 @@ def migrate_to_v3(
     ``lock_timeout`` seconds; on timeout the active database is left untouched
     and ``TimeoutError`` names the contended lock. Uncoordinated writers that
     bypass the store lock are outside this exclusion contract, as they are for
-    every other coordinated operation.
+    every other coordinated operation. On platforms without ``fcntl`` the
+    migration refuses to run (``RuntimeError``) rather than proceeding
+    unprotected.
     """
+    _require_lock_support()
     store_root = resolve_database(target)
     if store_root is not None:
         store = SnapshotStore(store_root)

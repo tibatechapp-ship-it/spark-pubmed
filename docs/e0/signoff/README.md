@@ -60,8 +60,11 @@ corpus. Any undisclosed exposure discovered later voids the freeze retroactively
    `docs/e0/signoff/signoff-<assessor>-<date>.md`.
 3. The project owner completes `management-attestation.template.md` as
    `docs/e0/signoff/management-attestation-<date>.md`.
-4. Add a `signoff` block to `docs/e0/freeze-manifest.json` linking every
-   record (names, roles, protocol SHA-256, verdicts).
+4. Add the machine-readable records to `docs/e0/freeze-manifest.json`
+   (see section 6 for the exact shape): the `signoff` block — every record
+   linked by `record_file` + `record_sha256` with
+   `independence_declared: true` — and the `gate` block indexing all 14
+   checklist items with their evidence and verifier.
 5. Re-run `python scripts/manifest_audit.py` — it must exit 0.
 6. Only then may the status move past `frozen_pending_independent_signoff`.
 
@@ -73,3 +76,61 @@ only after adjudication files are closed.
 
 No sign-off or attestation has been recorded yet. This section is updated as
 records land; the manifest's `signoff` block is the machine-readable index.
+
+## 6. Machine-readable contract enforced by `scripts/manifest_audit.py`
+
+The auditor verifies **integrity and completeness of recorded evidence**; it
+cannot verify the truthfulness of that evidence, assessor qualifications, or
+the byte-for-byte rebuild proof. Exit 0 therefore means: every mechanical
+check passed and every gate item has recorded evidence — it is not, by
+itself, proof that the E0 gate was passed. The human records referenced
+below remain the authority.
+
+Required manifest shape (all checked, fail closed):
+
+```json
+"signoff": {
+  "independent_signoffs": [
+    {
+      "name": "Assessor A",
+      "role": "independent assessor",
+      "protocol_sha256": "<64 lowercase hex>",
+      "verdict": "approve",
+      "independence_declared": true,
+      "record_file": "docs/e0/signoff/signoff-a-2026-12-28.md",
+      "record_sha256": "<64 lowercase hex, recomputed against the file>"
+    }
+  ],
+  "management_attestation": {
+    "attested_by": "Project owner",
+    "verdict": "attested",
+    "record_file": "docs/e0/signoff/management-attestation-2026-12-28.md",
+    "record_sha256": "<64 lowercase hex, recomputed against the file>"
+  }
+},
+"gate": {
+  "items": [
+    { "id": 1, "evidence": "docs/...#anchor or command", "verified_by": "who" }
+  ]
+}
+```
+
+Enforced rules (each violation is a reported gap, exit 1):
+
+- at least **two** independent sign-off records, distinct signers;
+- verdicts: `approve` / `reject` / `hold` accepted as values, but only
+  `approve` unblocks the freeze; attestation must be `attested`;
+- `independence_declared` must be exactly `true`;
+- `protocol_sha256`, `record_sha256` must be 64-character lowercase hex;
+- every `record_file` must exist under the repository root (relative path,
+  no `..`), hash-match `record_sha256`, and contain the accepted template
+  sections ("Independence declaration" for sign-offs, "Attestation
+  statement" for the attestation);
+- `gate.items` must list every id `1..14` exactly once, each with non-empty
+  `evidence` and `verified_by`;
+- corpus identity is format-checked: `size_bytes` a positive integer;
+  checksum values 32/64 lowercase hex digests (placeholders such as
+  `"d41d..."` and the empty-input digest are rejected);
+  `ingestion_commit` a git SHA (7-64 hex) that must exist in the repository
+  history when the audit root is a git checkout;
+- every `files[*].sha256` recomputed against the file on disk.

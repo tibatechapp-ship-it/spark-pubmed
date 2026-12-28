@@ -371,7 +371,11 @@ class SnapshotStore:
         is free, matching the historical behaviour. With a positive ``timeout``
         acquisition is bounded: a stuck holder surfaces as ``TimeoutError``
         naming the lock path instead of blocking the caller forever (the same
-        fail-fast contract ``rollback`` applies to its own acquisition).
+        fail-fast contract ``rollback`` applies to its own acquisition). On
+        platforms without ``fcntl`` this lock degrades to a warned no-op so
+        imports stay portable — but destructive whole-store operations that
+        depend on exclusion (``migrate_to_v3``) refuse to run on such
+        platforms instead of relying on this degraded mode.
         """
         self.root.mkdir(parents=True, exist_ok=True)
         handle = self.lock_path.open("a+")

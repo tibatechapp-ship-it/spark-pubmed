@@ -136,6 +136,31 @@ class TestSchemaV3MigrationLocking(unittest.TestCase):
             with self.assertRaises(ValueError):
                 schema_v3.migrate_to_v3(root / "does-not-exist.db")
 
+    def test_migration_refuses_to_run_without_exclusion_support(self) -> None:
+        """Without fcntl the migration must refuse, never run unprotected."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = self._make_store(root)
+            original = schema_v3.fcntl
+            schema_v3.fcntl = None
+            try:
+                with self.assertRaises(RuntimeError) as caught:
+                    schema_v3.migrate_to_v3(store.root)
+                self.assertIn(
+                    "refuses to run without an exclusive advisory lock",
+                    str(caught.exception),
+                )
+                # No staging litter, active database still v2.
+                staging = list((root / "snaps").glob(".*v3-migrating*"))
+                self.assertEqual(staging, [])
+                conn = sqlite3.connect(store.active_path())
+                try:
+                    self.assertFalse(provenance.is_schema_v3(conn))
+                finally:
+                    conn.close()
+            finally:
+                schema_v3.fcntl = original
+
 
 if __name__ == "__main__":
     unittest.main()
