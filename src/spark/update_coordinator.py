@@ -107,8 +107,15 @@ def _iter_pubmed_events(
     stream: Any, stack: list[ET.Element]
 ) -> Iterator[tuple[str, Any]]:
     article_position = 0
+    root_seen = False
     for event, element in ET.iterparse(stream, events=("start", "end")):
         if event == "start":
+            if not root_seen:
+                root_seen = True
+                if element.tag != "PubmedArticleSet":
+                    raise ValueError(
+                        f"expected PubmedArticleSet root, found {element.tag!r}"
+                    )
             stack.append(element)
             continue
         if element.tag == "PubmedArticle":
