@@ -1,0 +1,309 @@
+"""Acquire and verify the official TREC CDS 2015 PMC text snapshot.
+
+The four archives are the organizers' January 21, 2014 collection, not a
+PubMed baseline. This tool downloads only the text bundles (not the ~2 TB
+media collection), resumes interrupted transfers when the origin supports
+HTTP Range, and verifies the extracted PMCID set against the organizers'
+published pmcid.list.txt. It does not import data into SPARK.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import tarfile
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+COLLECTION_URL = "https://trec-cds.org/pmcid.list.txt"
+BUNDLE_BASE = "https://ceb.nlm.nih.gov/~simpsonmatt/"
+BUNDLES = tuple(f"pmc-text-{index:02d}.tar.gz" for index in range(4))
+EXPECTED_UNIQUE_PMCIDS = 733_138
+USER_AGENT = "SPARK-TREC-CDS-corpus-preparer/1.0"
+MAX_NXML_BYTES = 128 * 1024 * 1024
+PMC_ID_RE = re.compile(r"^(?:PMC)?([0-9]+)$", re.IGNORECASE)
+
+
+class CollectionError(RuntimeError):
+    """Raised when the official snapshot cannot be acquired or verified."""
+
+
+def _request(url: str, *, method: str = "GET", headers: dict[str, str] | None = None):
+    request_headers = {"User-Agent": USER_AGENT, **(headers or {})}
+    return urllib.request.urlopen(
+        urllib.request.Request(url, headers=request_headers, method=method),
+        timeout=60,
+    )
+
+
+def load_official_pmcids(url: str = COLLECTION_URL) -> set[str]:
+    with _request(url) as response:
+        payload = response.read(64 * 1024 * 1024 + 1)
+    if len(payload) > 64 * 1024 * 1024:
+        raise CollectionError("official PMCID list exceeded 64 MiB safety limit")
+    identifiers: set[str] = set()
+    for raw in payload.decode("utf-8-sig").splitlines():
+        value = raw.strip().removeprefix("PMC")
+        if not value:
+            continue
+        if not value.isdigit():
+            raise CollectionError(f"invalid PMCID in official list: {raw!r}")
+        identifiers.add(value)
+    if not identifiers:
+        raise CollectionError("official PMCID list was empty")
+    return identifiers
+
+
+def _remote_metadata(url: str) -> dict[str, Any]:
+    with _request(url, method="HEAD") as response:
+        length = response.headers.get("Content-Length")
+        if not length or not length.isdigit():
+            raise CollectionError(f"origin did not provide Content-Length for {url}")
+        return {
+            "url": url,
+            "content_length": int(length),
+            "etag": response.headers.get("ETag", ""),
+            "last_modified": response.headers.get("Last-Modified", ""),
+            "accept_ranges": response.headers.get("Accept-Ranges", "").lower() == "bytes",
+        }
+
+
+def download_resumable(url: str, destination: Path) -> dict[str, Any]:
+    """Download atomically; resume a partial file only with a validated 206."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    part = destination.with_name(destination.name + ".part")
+    metadata = _remote_metadata(url)
+    expected = metadata["content_length"]
+    if destination.exists():
+        if destination.stat().st_size == expected:
+            return {**metadata, "bytes": expected, "resumed": False, "already_present": True}
+        raise CollectionError(
+            f"existing file has unexpected size: {destination} "
+            f"({destination.stat().st_size} != {expected}); move it aside explicitly"
+        )
+
+    offset = part.stat().st_size if part.exists() else 0
+    headers: dict[str, str] = {}
+    if offset and metadata["accept_ranges"] and offset < expected:
+        headers["Range"] = f"bytes={offset}-"
+        if metadata["etag"]:
+            headers["If-Range"] = metadata["etag"]
+    elif offset:
+        part.unlink()
+        offset = 0
+
+    try:
+        response = _request(url, headers=headers)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 416 and offset == expected:
+            response = None
+        else:
+            raise CollectionError(f"download failed for {url}: HTTP {exc.code}") from exc
+
+    if response is not None:
+        status = getattr(response, "status", response.getcode())
+        if offset and status == 206:
+            content_range = response.headers.get("Content-Range", "")
+            if not content_range.startswith(f"bytes {offset}-"):
+                response.close()
+                raise CollectionError("server returned an invalid Content-Range for resume")
+            mode = "ab"
+        else:
+            if status != 200:
+                response.close()
+                raise CollectionError(f"unexpected HTTP status {status} for {url}")
+            mode = "wb"
+            offset = 0
+        written = offset
+        try:
+            with response, part.open(mode) as output:
+                while chunk := response.read(8 * 1024 * 1024):
+                    output.write(chunk)
+                    written += len(chunk)
+                    if written > expected:
+                        raise CollectionError(f"download exceeded advertised size: {url}")
+                output.flush()
+            if written != expected:
+                raise CollectionError(
+                    f"incomplete download for {url}: {written} of {expected} bytes"
+                )
+        except Exception:
+            # Keep the partial file for a later safe Range resume.
+            raise
+
+    if part.stat().st_size != expected:
+        raise CollectionError(f"partial file size mismatch for {url}")
+    digest = hashlib.sha256()
+    with part.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    part.replace(destination)
+    return {
+        **metadata,
+        "bytes": expected,
+        "sha256": digest.hexdigest(),
+        "resumed": bool(offset),
+        "already_present": False,
+    }
+
+
+def _pmcid_from_nxml(stream, member_name: str) -> str:
+    member = PurePosixPath(member_name)
+    if member.is_absolute() or ".." in member.parts:
+        raise CollectionError(f"unsafe archive member path: {member_name}")
+    if member.suffix.lower() != ".nxml" or not member.stem.isdigit():
+        raise CollectionError(f"unexpected NXML filename in official bundle: {member_name}")
+    try:
+        root = ET.parse(stream).getroot()
+    except ET.ParseError as exc:
+        raise CollectionError(f"invalid NXML document: {member_name}: {exc}") from exc
+    found = []
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1] == "article-id":
+            kind = (node.attrib.get("pub-id-type") or "").lower()
+            if kind in {"pmc", "pmcid"} and (node.text or "").strip():
+                match = PMC_ID_RE.fullmatch((node.text or "").strip())
+                if match:
+                    found.append(match.group(1))
+    if len(set(found)) != 1:
+        raise CollectionError(
+            f"{member_name} must contain exactly one consistent PMCID; found {found!r}"
+        )
+    identifier = found[0]
+    if identifier != member.stem:
+        raise CollectionError(
+            f"filename/PMCID mismatch in {member_name}: embedded {identifier}"
+        )
+    return identifier
+
+
+def verify_bundle(path: Path, official_ids: set[str]) -> dict[str, Any]:
+    identifiers: set[str] = set()
+    nxml_count = 0
+    duplicate_ids: set[str] = set()
+    try:
+        with tarfile.open(path, mode="r:gz") as archive:
+            for member in archive:
+                if member.isdir():
+                    continue
+                if not member.isfile():
+                    raise CollectionError(f"non-regular archive member rejected: {member.name}")
+                if not member.name.lower().endswith(".nxml"):
+                    continue
+                if member.size > MAX_NXML_BYTES:
+                    raise CollectionError(f"NXML exceeds safety limit: {member.name}")
+                extracted = archive.extractfile(member)
+                if extracted is None:
+                    raise CollectionError(f"cannot read archive member: {member.name}")
+                with extracted:
+                    identifier = _pmcid_from_nxml(extracted, member.name)
+                nxml_count += 1
+                if identifier in identifiers:
+                    duplicate_ids.add(identifier)
+                identifiers.add(identifier)
+    except (tarfile.TarError, OSError) as exc:
+        raise CollectionError(f"invalid or unreadable tar.gz bundle {path}: {exc}") from exc
+
+    missing = official_ids - identifiers
+    unexpected = identifiers - official_ids
+    if missing or unexpected:
+        raise CollectionError(
+            f"PMCID set mismatch in {path.name}: missing={len(missing)}, "
+            f"unexpected={len(unexpected)}"
+        )
+    return {
+        "file": path.name,
+        "archive_bytes": path.stat().st_size,
+        "archive_sha256": _sha256_file(path),
+        "nxml_members": nxml_count,
+        "unique_pmcids": len(identifiers),
+        "duplicate_pmcids": sorted(duplicate_ids),
+    }
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[str, Any]:
+    output.mkdir(parents=True, exist_ok=True)
+    official_ids = load_official_pmcids()
+    if len(official_ids) != EXPECTED_UNIQUE_PMCIDS:
+        raise CollectionError(
+            f"official PMCID list changed: expected {EXPECTED_UNIQUE_PMCIDS}, "
+            f"received {len(official_ids)}; do not silently update the benchmark"
+        )
+
+    manifest: dict[str, Any] = {
+        "schema": "spark.trec-cds-pmc-snapshot/v1",
+        "collection": "TREC CDS 2015 PMC Open Access Subset",
+        "snapshot_date": "2014-01-21",
+        "official_document_count": EXPECTED_UNIQUE_PMCIDS,
+        "official_pmcid_list_url": COLLECTION_URL,
+        "official_pmcid_list_sha256": "",
+        "bundles": [],
+        "verification": "incomplete",
+        "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
+    }
+    # Retain the exact organizer list used for this verification.
+    with _request(COLLECTION_URL) as response:
+        list_bytes = response.read(64 * 1024 * 1024 + 1)
+    if len(list_bytes) > 64 * 1024 * 1024:
+        raise CollectionError("official PMCID list exceeded 64 MiB safety limit")
+    list_path = output / "pmcid.list.txt"
+    list_path.write_bytes(list_bytes)
+    manifest["official_pmcid_list_sha256"] = hashlib.sha256(list_bytes).hexdigest()
+
+    for filename in BUNDLES:
+        path = output / filename
+        if download and not verify_only:
+            transfer = download_resumable(BUNDLE_BASE + filename, path)
+        elif path.exists():
+            transfer = {
+                "url": BUNDLE_BASE + filename,
+                "bytes": path.stat().st_size,
+                "already_present": True,
+            }
+        else:
+            raise CollectionError(f"bundle missing; rerun with --download: {path}")
+        verified = verify_bundle(path, official_ids)
+        manifest["bundles"].append({**transfer, **verified})
+
+    manifest["verification"] = "passed"
+    manifest["unique_pmcids_verified"] = EXPECTED_UNIQUE_PMCIDS
+    manifest["verified_at_utc_epoch"] = int(time.time())
+    target = output / "trec-cds-2015-pmc-manifest.json"
+    temporary = target.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(target)
+    return manifest
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("data/trec-cds-2015-pmc"))
+    parser.add_argument("--download", action="store_true", help="download the four official text bundles")
+    parser.add_argument("--verify-only", action="store_true", help="verify already downloaded bundles")
+    args = parser.parse_args(argv)
+    if args.download and args.verify_only:
+        parser.error("--download and --verify-only are mutually exclusive")
+    try:
+        result = prepare(args.output, download=args.download, verify_only=args.verify_only)
+    except (CollectionError, OSError, urllib.error.URLError) as exc:
+        parser.exit(2, f"error: {exc}\n")
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
