@@ -31,8 +31,8 @@ from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
 from spark.provenance import verify_evidence
 from spark.retrieval import search
-from spark.schema_v3 import migrate_to_v3
 from spark.run_capsule import create_capsule, verify_capsule
+from spark.schema_v3 import migrate_to_v3
 from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database, run_ingestion
 
