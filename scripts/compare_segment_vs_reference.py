@@ -1,10 +1,13 @@
 """Development-only comparison: reference FTS5 engine vs grouped mmap segment index.
 
 Runs BOTH engines on the SAME corpus and the SAME frozen E0 development queries
-and reports exact ranking parity plus quality/latency/memory/size metrics.  This
-script never touches held-out data; it is a development harness, not part of the
-runtime package.  Per-engine peak RSS is isolated by running each engine in its
-own subprocess (``--engine reference|segment``) and merging the JSON results.
+and reports exact ranking parity plus quality/latency/memory/size metrics.  Full
+candidate ranges are swept until exhaustion on BOTH engines (no fixed window);
+queries whose complete ranges differ in length are declared as range mismatches
+instead of being silently compared truncated.  This script never touches held-out
+data; it is a development harness, not part of the runtime package.  Per-engine
+peak RSS is isolated by running each engine in its own subprocess
+(``--engine reference|segment``) and merging the JSON results.
 
 Usage:
     python scripts/compare_segment_vs_reference.py \
@@ -30,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from spark.config import load_settings  # noqa: E402
 from spark.evaluation import evaluate_run  # noqa: E402
 from spark.retrieval import search as ref_search  # noqa: E402
 from spark.segment_index import SegmentIndex  # noqa: E402
@@ -111,6 +115,26 @@ def _p95(values: list[float]) -> float:
     return ordered[index]
 
 
+def _reference_full_rows(database, text, mode) -> list[dict[str, object]]:
+    """Sweep the reference engine until exhaustion; no fixed result window.
+
+    Pages through :func:`spark.retrieval.search` with ``offset`` pagination
+    under its deterministic ``ORDER BY score, d.pmid`` ordering until a short
+    page marks exhaustion, so the compared range is complete regardless of the
+    candidate count.  The page size honours ``SPARK_MAX_SEARCH_LIMIT``
+    (default 1000); raising it sweeps the same complete range in fewer pages.
+    """
+    page_size = load_settings().max_search_limit
+    rows: list[dict[str, object]] = []
+    offset = 0
+    while True:
+        page = ref_search(database, text, limit=page_size, match_mode=mode, offset=offset)
+        rows.extend(page)
+        if len(page) < page_size:
+            return rows
+        offset += page_size
+
+
 def run_reference(database, queries, modes, limit) -> dict:
     load_start = time.perf_counter()
     con = sqlite3.connect(f"file:{Path(database).resolve()}?mode=ro", uri=True)
@@ -126,8 +150,8 @@ def run_reference(database, queries, modes, limit) -> dict:
             rows = ref_search(database, text, limit=limit, match_mode=mode)
             latencies[mode].append(time.perf_counter() - start)
             rankings[mode][qid] = [r["pmid"] for r in rows]
-            full_rows = ref_search(database, text, limit=1000, match_mode=mode)
-            full[mode][qid] = [(r["pmid"], r["score"]) for r in full_rows]
+            full[mode][qid] = [(r["pmid"], r["score"])
+                               for r in _reference_full_rows(database, text, mode)]
     return {"engine": "reference_fts5", "load_seconds": load_seconds,
             "latencies": latencies, "rankings": rankings, "full": full,
             "peak_rss_kb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -169,7 +193,8 @@ def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> di
     report = {"modes": {}}
     for mode in modes:
         exact_rank = exact_top1 = exact_cand = 0
-        score_mismatches = 0
+        score_mismatches = range_mismatch = 0
+        reference_full_docs = segment_full_docs = 0
         for qid in qids:
             r_list = ref["rankings"][mode][qid]
             s_list = seg["rankings"][mode][qid]
@@ -181,6 +206,10 @@ def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> di
                 exact_cand += 1
             r_full = ref["full"][mode][qid]
             s_full = seg["full"][mode][qid]
+            reference_full_docs += len(r_full)
+            segment_full_docs += len(s_full)
+            if len(r_full) != len(s_full):
+                range_mismatch += 1
             if r_full != s_full:
                 score_mismatches += 1
         n = len(qids)
@@ -192,6 +221,9 @@ def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> di
             "exact_rank_match": exact_rank / n,
             "exact_top1_match": exact_top1 / n,
             "exact_candidates_match": exact_cand / n,
+            "range_mismatch_queries": range_mismatch,
+            "reference_full_docs": reference_full_docs,
+            "segment_full_docs": segment_full_docs,
             "full_score_order_mismatches": score_mismatches,
             "reference_metrics": ref_metrics,
             "segment_metrics": seg_metrics,

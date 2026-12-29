@@ -188,6 +188,7 @@ def search(
     language: str | None = None,
     journal: str | None = None,
     pub_type: str | None = None,
+    offset: int = 0,
 ) -> list[dict[str, object]]:
     """Search FTS5 and optionally expand an exact MeSH preferred term/synonym.
 
@@ -203,10 +204,17 @@ def search(
     :func:`build_fts_query_relaxed` (E1) or :func:`build_fts_query_narrow`
     (E4), so malformed or hostile input can neither crash SQLite nor change
     query semantics. Unknown modes fail closed.
+
+    ``offset`` pages past the first ``limit`` results of the same deterministic
+    ordering (``ORDER BY score, d.pmid``), so callers can sweep complete result
+    ranges until exhaustion instead of truncating at a fixed window. Negative
+    offsets fail closed.
     """
     settings = load_settings()
     if not query.strip():
         raise ValueError("query must not be empty")
+    if offset < 0:
+        raise ValueError("offset must be non-negative")
     if match_mode is None:
         match_mode = "and" if mesh_expand else "or"
     if match_mode not in {"and", "or", "narrow"}:
@@ -284,8 +292,8 @@ def search(
                                    bm25(docs_fts_ar) AS score
                         FROM docs_fts_ar JOIN docs AS d ON d.pmid=docs_fts_ar.pmid{meta_join}
                         WHERE docs_fts_ar MATCH ?{meta_where}
-                        ORDER BY score, d.pmid LIMIT ?""",
-                        (ar_expr, *filter_params, limit),
+                        ORDER BY score, d.pmid LIMIT ? OFFSET ?""",
+                        (ar_expr, *filter_params, limit, offset),
                     ).fetchall()
                     if ar_rows:
                         return _with_editorial_status(connection, ar_rows)
@@ -293,8 +301,8 @@ def search(
             f"""SELECT d.pmid,d.title,d.abstract,d.doi,d.pmcid,bm25(docs_fts) AS score
             FROM docs_fts JOIN docs AS d ON d.pmid=docs_fts.pmid{meta_join}
             WHERE docs_fts MATCH ?{meta_where}
-            ORDER BY score, d.pmid LIMIT ?""",
-            (expression, *filter_params, limit),
+            ORDER BY score, d.pmid LIMIT ? OFFSET ?""",
+            (expression, *filter_params, limit, offset),
         ).fetchall()
         return _with_editorial_status(connection, rows)
     except sqlite3.OperationalError as exc:
