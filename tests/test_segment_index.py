@@ -529,6 +529,32 @@ class TestComparisonHarness(unittest.TestCase):
         baseline = self.harness.load_baseline_json(bpath)
         self.harness.check_qid_alignment([qid for qid, _ in rows], baseline.keys())
 
+    def test_valid_judgments_load(self):
+        path = self.root / "j.csv"
+        path.write_text(
+            "query_id,pmid,adjudication_label\nq1,111,R\nq1,222,N\nq2,333,U\n",
+            encoding="utf-8",
+        )
+        judgments = self.harness.load_judgments_csv(path)
+        self.assertEqual(judgments, {"q1": {"111": "R", "222": "N"}, "q2": {"333": "U"}})
+
+    def test_duplicate_judgment_pair_rejected(self):
+        path = self.root / "j.csv"
+        # Same (query_id, pmid) twice: previously the second row silently
+        # overwrote the first, dropping one adjudication without a trace.
+        path.write_text(
+            "query_id,pmid,adjudication_label\nq1,111,R\nq1,111,N\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate judgment"):
+            self.harness.load_judgments_csv(path)
+
+    def test_judgment_missing_ids_rejected(self):
+        path = self.root / "j.csv"
+        path.write_text("query_id,pmid,adjudication_label\nq1,,R\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing query_id or pmid"):
+            self.harness.load_judgments_csv(path)
+
 
 if __name__ == "__main__":
     unittest.main()

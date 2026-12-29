@@ -87,14 +87,29 @@ def check_qid_alignment(qids, baseline_keys) -> None:
 
 
 def load_judgments_csv(path: str | Path) -> dict[str, dict[str, str]]:
+    """Load judgments; reject duplicate (query_id, pmid) rows fail-closed.
+
+    Duplicate rows previously overwrote each other silently, dropping one
+    adjudication without a trace.  A duplicated pair means the judgment file
+    is inconsistent, so loading fails with an explicit error instead.
+    """
     judgments: dict[str, dict[str, str]] = {}
+    seen: set[tuple[str, str]] = set()
     with open(path, newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            qid = row["query_id"].strip()
-            pmid = row["pmid"].strip()
+            qid = (row.get("query_id") or "").strip()
+            pmid = (row.get("pmid") or "").strip()
+            if not qid or not pmid:
+                raise ValueError(
+                    f"judgment row missing query_id or pmid: {dict(row)!r}")
             label = (row.get("adjudication_label") or row.get("initial_label") or "").strip()
             if label not in {"R", "N", "U"}:
                 raise ValueError(f"invalid judgment label for {qid}/{pmid}: {label!r}")
+            if (qid, pmid) in seen:
+                raise ValueError(
+                    f"duplicate judgment for query_id={qid!r} pmid={pmid!r}: "
+                    "rejecting the file instead of silently dropping a label")
+            seen.add((qid, pmid))
             judgments.setdefault(qid, {})[pmid] = label
     return judgments
 

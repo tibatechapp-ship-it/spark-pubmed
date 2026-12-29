@@ -49,12 +49,21 @@ def load_topics(path: Path) -> list[dict[str, str]]:
 
 
 def load_qrels(path: Path) -> dict[str, dict[str, int]]:
+    """Load TREC qrels; reject duplicate (topic, document) rows fail-closed."""
     qrels: dict[str, dict[str, int]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    seen: set[tuple[str, str]] = set()
+    for line_number, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), 1
+    ):
         parts = line.split()
         if len(parts) != 4:
             continue
         topic_id, _iteration, pmid, relevance = parts
+        if (topic_id, pmid) in seen:
+            raise ValueError(
+                f"duplicate qrels judgment at line {line_number}: {topic_id}/{pmid}"
+            )
+        seen.add((topic_id, pmid))
         qrels.setdefault(topic_id, {})[pmid] = int(relevance)
     return qrels
 

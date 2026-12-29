@@ -46,12 +46,19 @@ def load_queries(path: Path) -> dict[str, str]:
 
 def load_qrels(path: Path) -> dict[str, dict[str, str]]:
     qrels: dict[str, dict[str, str]] = {}
+    seen: set[tuple[str, str]] = set()
     with path.open(encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             label = next(
                 (row[f].strip() for f in JUDGMENT_FIELDS if row.get(f, "").strip()), ""
             )
             if label in {"R", "N", "U"}:
+                pair = (row["query_id"], row["pmid"])
+                if pair in seen:
+                    raise ValueError(
+                        f"duplicate judgment for query_id={pair[0]!r} pmid={pair[1]!r}: "
+                        "rejecting the file instead of silently dropping a label")
+                seen.add(pair)
                 qrels.setdefault(row["query_id"], {})[row["pmid"]] = label
     return qrels
 
