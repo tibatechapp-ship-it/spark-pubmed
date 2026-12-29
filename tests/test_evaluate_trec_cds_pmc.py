@@ -169,7 +169,7 @@ class TestTrecPmcEvaluation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             qrels = root / "qrels.txt"
-            qrels.write_text("1 0 12345 2\\n", encoding="utf-8")
+            qrels.write_text("1 0 12345 2\n", encoding="utf-8")
             with (
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 2),
                 patch(
