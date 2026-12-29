@@ -262,7 +262,7 @@ class TestTrecPmcEvaluation(unittest.TestCase):
                     "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
                     return_value={"match": True, "measure": "ndcg@10"},
                 ),
-                self.assertRaisesRegex(TrecPmcEvalError, "document content changed"),
+                self.assertRaisesRegex(TrecPmcEvalError, "FTS5 integrity check failed"),
             ):
                 run_evaluation(database, topics, qrels, root / "out", limit=10, mode="or")
 
