@@ -4,8 +4,8 @@
 
 The official TREC CDS 2015 document collection is **not a PubMed annual baseline**.
 It is the PMC Open Access Subset snapshot captured on **2014-01-21**. The
-organizers published **733,138 full-text NXML articles** in the four text
-bundles. TREC submissions and qrels identify documents by numeric PMCID, not
+four text bundles hold **733,328 full-text NXML articles** (measured
+2026-12-29; the organizers' page says 733,138). TREC submissions and qrels identify documents by numeric PMCID, not
 PMID.
 
 Two different counts exist and must not be conflated (they are pinned once in
@@ -13,14 +13,15 @@ Two different counts exist and must not be conflated (they are pinned once in
 
 | Quantity | Value | Source |
 | --- | --- | --- |
-| Articles in the four bundles | 733,138 | organizers' page: "4 bundles containing all 733,138 articles" |
+| Articles in the four bundles | 733,328 (measured 2026-12-29) | full download + member count; the organizers' page still says "733,138" |
 | Lines in `pmcid.list.txt` ("a list of the valid PMCIDs") | 733,328 | fetched 2026-12-29, sha-256 `bf11d758…38c0` |
 
-`pmcid.list.txt` is a whitelist of valid PMCIDs, not an inventory of the
-archives: the tools require every archive document to be in it and the article
-union to equal 733,138 exactly, and they report the 190 valid PMCIDs without
-an article instead of failing on them. An earlier revision pinned 733,138 as
-the list size and therefore refused the live organizers' source.
+`pmcid.list.txt` is a whitelist of valid PMCIDs; the tools require every
+archive document to be in it and the article union to equal the pinned archive
+size exactly. On 2026-12-29 both were measured at 733,328 (full download on a
+GitHub-hosted runner: 25 min 56 s, peak RSS 352 MB, all four archives verified
+member by member). An earlier revision pinned the page's 733,138 and refused
+the real archives.
 
 **Document key.** Each member is named `<PMCID>.nxml`; that filename PMCID is
 the document identity used by the collection and the qrels. The embedded
@@ -157,7 +158,7 @@ python scripts/evaluate_trec_cds_pmc.py \
 The importer verifies the archive hashes against the acquisition manifest,
 parses NXML with the XML entity guard, writes one transaction per bundle,
 records a content hash per document, and checks that both the document table
-and FTS5 index contain exactly 733,138 rows, that every indexed PMCID is in
+and FTS5 index contain exactly 733,328 rows, that every indexed PMCID is in
 the valid list, and that the FTS5 `integrity-check` and SQLite `quick_check`
 pass. Members without any title, abstract or body exist in the official
 bundles (17 of 200,000 in `pmc-text-00`; front matter and author lists only);

@@ -7,9 +7,10 @@ Keep a Changelog; versioning follows SemVer.
 
 ### Fixed
 - **TREC CDS 2015 PMC tools follow the organizers' real source.** The pinned
-  "733,138" was the article count, not the size of the organizers' valid-PMCID
-  list (733,328); both are now pinned separately in
-  `scripts/trec_cds_pmc_contract.py` and the list content is sha-256-pinned.
+  "733,138" of the organizers' page does not match their own archives: a
+  full download measured the four bundles at 733,328 members, exactly the
+  valid-PMCID list. Both pins live in `scripts/trec_cds_pmc_contract.py`
+  and the list content is sha-256-pinned.
   Archive members are keyed by their filename PMCID and an embedded PMCID
   mismatch is recorded instead of rejected (105 of 200,000 in `pmc-text-00`),
   so `--download` no longer refuses the official bundles. 17 members of that

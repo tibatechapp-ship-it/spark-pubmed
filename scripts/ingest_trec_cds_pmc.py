@@ -445,9 +445,9 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         indexed_ids = {
             row[0] for row in connection.execute("SELECT pmcid FROM pmc_docs")
         }
-        # pmcid.list.txt lists the *valid* PMCIDs, not the articles: every
-        # indexed document must be in it; valid PMCIDs without an article
-        # (190 fewer articles than valid IDs) are reported, not an error.
+        # Every indexed document must be in the organizers' valid-PMCID list;
+        # the list and the archives were measured to hold the same 733,328
+        # PMCIDs. Any difference is reported, never hidden.
         unexpected = indexed_ids - official_ids
         if unexpected:
             raise PmcIngestError(

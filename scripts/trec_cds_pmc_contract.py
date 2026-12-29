@@ -14,23 +14,22 @@ SPARK. They were read from the live sources on 2026-12-29:
   ``https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/``; the older
   ``https://ceb.nlm.nih.gov/~simpsonmatt/`` location answers ``301`` to it.
 
-Two different counts exist and earlier revisions of these tools conflated
-them, which made ``--download`` refuse the live organizers' source:
+Two counts exist and earlier revisions of these tools conflated them:
 
-* ``EXPECTED_ARTICLES = 733,138`` — the organizers' published article count
-  ("we have prepared 4 bundles containing all 733,138 articles in the January
-  21, 2014 snapshot"). This is the number of NXML members the four bundles
-  must hold in total.
-* ``EXPECTED_VALID_PMCIDS = 733,328`` — the size of ``pmcid.list.txt``, which
-  the organizers describe as "a list of the valid PMCIDs". It is a whitelist
-  every archive document must belong to, not an inventory of the archives.
+* The organizers' page says "we have prepared 4 bundles containing all
+  733,138 articles in the January 21, 2014 snapshot".
+* ``pmcid.list.txt`` ("a list of the valid PMCIDs") has 733,328 lines.
+* **Measured, not published:** the four bundles actually hold 733,328 NXML
+  members, i.e. exactly the valid list, every filename PMCID in it and none
+  outside it (full download and verification on a GitHub-hosted runner,
+  2026-12-29, prepare elapsed 25:56, peak RSS 352 MB; before that, the
+  bundle union was checked against the 733,138 figure and failed closed with
+  "archives hold 733328"). The page's 733,138 is therefore inconsistent with
+  the organizers' own archives and is not used by the tools.
 
-The two counts differ by 190; the tools report that difference in the
-manifest instead of hiding it. The article count is confirmed for
-``pmc-text-00`` only (200,000 members, every filename PMCID in the valid
-list); the four-bundle total of 733,138 is the organizers' published figure
-and is enforced, but was not re-measured on a machine large enough to hold all
-four bundles (see the runbook's verification limits).
+``EXPECTED_ARTICLES`` pins the measured archive size; it equals
+``EXPECTED_VALID_PMCIDS`` by measurement, not by assumption. If either the
+archives or the list changes, the gates fail closed with both numbers.
 
 Document identity: an archive member is named ``<PMCID>.nxml`` and that
 filename PMCID is the document key used by the collection and the qrels.
@@ -53,8 +52,8 @@ SNAPSHOT_DATE = "2014-01-21"
 COLLECTION_NAME = "TREC CDS 2015 PMC Open Access Subset"
 MANIFEST_SCHEMA = "spark.trec-cds-pmc-snapshot/v1"
 
-# Organizers' published article count for the four text bundles.
-EXPECTED_ARTICLES = 733_138
+# Articles in the four text bundles, measured 2026-12-29 (see module docstring).
+EXPECTED_ARTICLES = 733_328
 # Organizers' valid-PMCID list as served on 2026-12-29 (5,854,909 bytes).
 EXPECTED_VALID_PMCIDS = 733_328
 KNOWN_OFFICIAL_LIST_SHA256 = "bf11d7584cd4fe50c524216423642456623c8598ab5b7c1fd02ad52ee9ab38c0"

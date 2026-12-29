@@ -449,11 +449,10 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
         all_identifiers.update(bundle_ids)
         manifest["bundles"].append({**transfer, **verified})
 
-    # pmcid.list.txt is the organizers' list of *valid* PMCIDs (733,328);
-    # the four bundles hold the *articles* (733,138 per the organizers' page).
-    # Every archive document must be a valid PMCID and the article union must
-    # match the published article count exactly. Valid PMCIDs without an
-    # article are expected and are reported, not treated as an error.
+    # pmcid.list.txt is the organizers' list of *valid* PMCIDs. Every archive
+    # document must be in it, and the article union must equal the pinned
+    # archive size exactly (733,328, measured; the organizers' page quotes an
+    # older 733,138). The difference, if any, is reported, never hidden.
     unexpected = all_identifiers - official_ids
     if unexpected:
         raise CollectionError(
@@ -462,7 +461,7 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
     if len(all_identifiers) != EXPECTED_ARTICLES:
         raise CollectionError(
             f"combined article count mismatch: archives hold {len(all_identifiers)}, "
-            f"organizers published {EXPECTED_ARTICLES}; do not silently update the benchmark"
+            f"pinned archive size is {EXPECTED_ARTICLES}; do not silently update the benchmark"
         )
     if duplicate_across_bundles:
         raise CollectionError(
