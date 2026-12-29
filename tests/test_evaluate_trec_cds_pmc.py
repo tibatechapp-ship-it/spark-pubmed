@@ -170,7 +170,13 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             root = Path(temporary)
             qrels = root / "qrels.txt"
             qrels.write_text("1 0 12345 2\\n", encoding="utf-8")
-            with patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 2):
+            with (
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 2),
+                patch(
+                    "scripts.evaluate_trec_cds_pmc.load_topics",
+                    return_value=[{"number": "1", "summary": "test"}],
+                ),
+            ):
                 with self.assertRaisesRegex(TrecPmcEvalError, "judgment count mismatch"):
                     # Count validation happens before the database is opened.
                     run_evaluation(
