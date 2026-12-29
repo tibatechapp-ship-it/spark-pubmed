@@ -170,15 +170,24 @@ document-table bytes). Re-running an unchanged bundle is idempotent; a changed
 archive requires a new database.
 
 The evaluator parses the topics file behind the same XML entity guard,
-requires all 30 official topics and matching qrels, emits PMCID runfiles at the
-requested depth, checks the corpus count and both content fingerprints
-against the ones recorded at ingestion before searching, cross-checks nDCG@10
-with `ir-measures`, and writes metrics plus a freeze manifest. Metrics carry a
-`resources` block (gate and search seconds, peak RSS, database/WAL bytes) and
-the freeze manifest binds topics, qrels, runfile and metrics by sha-256 to the
-corpus identity (`source_identity_sha256`, `official_pmcid_set_sha256`,
-`logical_content_sha256`). These scripts create a research/evaluation store only; they do not
-claim that the PMC adapter is integrated into the production SPARK API.
+requires all 30 official topics and exactly 37,807 judgments across the official
+qrels, and rejects any judged PMCID absent from the indexed corpus before
+calculating metrics. It runs FTS5's external-content `integrity-check` in the
+same writer-locked evaluation transaction used for corpus fingerprints and
+retrieval, so index drift or a concurrent writer cannot silently alter the
+evaluated snapshot. It emits PMCID runfiles at the requested depth, checks the
+corpus count and both content fingerprints against the ones recorded at
+ingestion before searching, cross-checks nDCG@10 with `ir-measures`, and writes
+metrics plus a freeze manifest. Metrics carry a `resources` block (gate and
+search seconds, peak RSS, database/WAL bytes); peak RSS is normalized to bytes
+on Linux and macOS and is reported as unavailable on platforms without the
+standard `resource` interface. The freeze manifest binds topics, qrels,
+runfile and metrics by sha-256 to the corpus identity
+(`source_identity_sha256`, `official_pmcid_set_sha256`,
+`logical_content_sha256`). These scripts create a research/evaluation store
+only; they do not claim that the PMC adapter is integrated into the production
+SPARK API.
+
 - TREC CDS 2016 uses a different PMC snapshot (2016-03-28; about 1.25 million
   full-text articles). Do not reuse the 2015 archive for 2016.
 - Results on the 45k-record PMID-mapped judged slice remain a condensed-pool
