@@ -64,7 +64,7 @@ jobs:
           ref: ${{ github.sha }}
       - name: Read the stage selector
         id: stage
-        run: echo "run=$([ "$(tr -d '[:space:]' < .github/trec_pmc_eval_stage.txt)" = evaluate ] && echo true || echo false)"
+        run: echo "run=$([ "$(tr -d '[:space:]' < .github/trec_pmc_eval_stage.txt)" = evaluate ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Set up Python
         if: steps.stage.outputs.run == 'true'
         uses: actions/setup-python@v7
