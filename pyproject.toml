@@ -7,10 +7,10 @@ name = "spark-retrieval"
 version = "0.1.0"
 description = "SPARK Scientific Retrieval and Evidence Engine"
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-authors = [{ name = "SPARK contributors" }]
+authors = [{ name = "Maged AlGobati" }]
 dependencies = []
 classifiers = [
   "Programming Language :: Python :: 3",
