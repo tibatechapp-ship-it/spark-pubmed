@@ -286,7 +286,6 @@ class TestLoadCorruption(TempCase):
                 path.write_bytes(original)
 
     def test_zero_tf_rejected(self):
-        seg = self.idx / "segments" / "seg-00000"
         tfs = read_array(self.idx, "segments/seg-00000/post_tf.npy", "u2")
         tfs[0] = 0
         rewrite_npy(self.idx, "segments/seg-00000/post_tf.npy", tfs, "u2")
@@ -420,7 +419,7 @@ class TestQuery(TempCase):
         once = self.index.search("cancer", match_mode="or")
         twice = self.index.search("cancer cancer", match_mode="or")
         self.assertEqual([r["pmid"] for r in once], [r["pmid"] for r in twice])
-        for a, b in zip(once, twice):
+        for a, b in zip(once, twice, strict=True):
             self.assertAlmostEqual(a["score"] * 2, b["score"], places=12)
 
     def test_phrase_cross_column_not_matched(self):

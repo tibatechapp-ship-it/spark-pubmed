@@ -54,14 +54,15 @@ import sys
 import tempfile
 import time
 
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
 try:
     import fcntl
 except ImportError:  # Windows
     fcntl = None  # type: ignore[assignment]
-from contextlib import contextmanager
-from collections.abc import Iterator, Iterator, Sequence
-from dataclasses import dataclass
-from pathlib import Path
 
 from spark.config import load_settings
 from spark.ingest import fts_rowid
@@ -114,7 +115,7 @@ _DTYPES = {"u1": ("|u1", "B", 1), "u2": ("<u2", "H", 2),
 
 def _npy_preamble(dtype: str, length: int) -> bytes:
     descr = _DTYPES[dtype][0]
-    header = "{'descr': '%s', 'fortran_order': False, 'shape': (%d,), }" % (descr, length)
+    header = f"{{'descr': '{descr}', 'fortran_order': False, 'shape': ({length},), }}"
     base = len(_NPY_MAGIC) + 2 + 2 + len(header) + 1
     pad = (64 - base % 64) % 64
     header = header + " " * pad + "\n"
