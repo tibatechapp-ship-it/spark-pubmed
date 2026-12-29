@@ -555,6 +555,59 @@ class TestComparisonHarness(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing query_id or pmid"):
             self.harness.load_judgments_csv(path)
 
+    # -- parity report: candidates / ordering / scores are separated --------
+
+    @staticmethod
+    def _engine(full_rows, ranking=None):
+        ranking = ranking or [pmid for pmid, _score in full_rows]
+        return {"rankings": {"and": {"q1": ranking}},
+                "full": {"and": {"q1": full_rows}},
+                "latencies": {"and": [0.001]},
+                "load_seconds": 0.0, "peak_rss_kb": 0, "index_bytes": 0,
+                "counters": {}}
+
+    _QUERY = [("q1", "cancer")]
+    _JUDGMENTS = {"q1": {"1": "R"}}
+
+    def test_parity_report_identical_engines_pass_all_groups(self):
+        ref = self._engine([["1", -1.0], ["2", -2.0]])
+        seg = self._engine([["1", -1.0], ["2", -2.0]])
+        report = self.harness._parity_report(
+            ref, seg, self._QUERY, self._JUDGMENTS, ["and"], 2)
+        mode = report["modes"]["and"]
+        self.assertEqual(mode["candidates"]["exact_set_match"], 1.0)
+        self.assertEqual(mode["candidates"]["mean_jaccard"], 1.0)
+        self.assertEqual(mode["candidates"]["range_mismatch_queries"], 0)
+        self.assertEqual(mode["ordering"]["exact_rank_match"], 1.0)
+        self.assertEqual(mode["ordering"]["full_order_match"], 1.0)
+        self.assertEqual(mode["scores"]["exact_full_score_match"], 1.0)
+        self.assertEqual(mode["scores"]["max_abs_score_delta"], 0.0)
+
+    def test_parity_report_declares_range_mismatch_instead_of_truncating(self):
+        ref = self._engine([["1", -1.0], ["2", -2.0]])
+        seg = self._engine([["1", -1.0]])
+        report = self.harness._parity_report(
+            ref, seg, self._QUERY, self._JUDGMENTS, ["and"], 2)
+        mode = report["modes"]["and"]
+        self.assertEqual(mode["candidates"]["range_mismatch_queries"], 1)
+        self.assertEqual(mode["candidates"]["mean_jaccard"], 0.5)
+        self.assertEqual(mode["ordering"]["full_order_match"], 0.0)
+        self.assertEqual(mode["candidates"]["reference_full_docs"], 2)
+        self.assertEqual(mode["candidates"]["segment_full_docs"], 1)
+
+    def test_parity_report_isolates_score_drift_from_ordering(self):
+        ref = self._engine([["1", -1.0], ["2", -2.0]])
+        seg = self._engine([["1", -1.5], ["2", -2.0]])
+        report = self.harness._parity_report(
+            ref, seg, self._QUERY, self._JUDGMENTS, ["and"], 2)
+        mode = report["modes"]["and"]
+        # Ordering is untouched while the scores group shows the drift.
+        self.assertEqual(mode["candidates"]["range_mismatch_queries"], 0)
+        self.assertEqual(mode["ordering"]["full_order_match"], 1.0)
+        self.assertEqual(mode["scores"]["exact_full_score_match"], 0.0)
+        self.assertAlmostEqual(mode["scores"]["max_abs_score_delta"], 0.5)
+        self.assertEqual(mode["scores"]["compared_doc_pairs"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

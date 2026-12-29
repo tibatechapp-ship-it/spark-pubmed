@@ -204,11 +204,21 @@ def run_segment(index_dir, queries, modes, limit) -> dict:
 
 
 def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> dict:
+    """Build the parity report with the three metric groups separated.
+
+    ``candidates`` measures set agreement over the COMPLETE (exhausted)
+    ranges; ``ordering`` measures ID-sequence agreement (requested top-K
+    window and full range); ``scores`` measures BM25 agreement for documents
+    present in both ranges.  Keeping the groups apart means a regression in
+    one of them can no longer hide behind a conflated pass/fail counter.
+    """
     qids = [qid for qid, _ in queries]
     report = {"modes": {}}
     for mode in modes:
-        exact_rank = exact_top1 = exact_cand = 0
-        score_mismatches = range_mismatch = 0
+        exact_set = exact_rank = exact_top1 = full_order = exact_full_score = 0
+        range_mismatch = 0
+        jaccards: list[float] = []
+        score_deltas: list[float] = []
         reference_full_docs = segment_full_docs = 0
         for qid in qids:
             r_list = ref["rankings"][mode][qid]
@@ -217,29 +227,51 @@ def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> di
                 exact_rank += 1
             if r_list[:1] == s_list[:1]:
                 exact_top1 += 1
-            if set(r_list) == set(s_list):
-                exact_cand += 1
             r_full = ref["full"][mode][qid]
             s_full = seg["full"][mode][qid]
             reference_full_docs += len(r_full)
             segment_full_docs += len(s_full)
+            r_set = {pmid for pmid, _score in r_full}
+            s_set = {pmid for pmid, _score in s_full}
+            union = r_set | s_set
+            jaccards.append(len(r_set & s_set) / len(union) if union else 1.0)
             if len(r_full) != len(s_full):
                 range_mismatch += 1
-            if r_full != s_full:
-                score_mismatches += 1
+            if [pmid for pmid, _score in r_full] == [pmid for pmid, _score in s_full]:
+                full_order += 1
+            if r_set == s_set:
+                exact_set += 1
+            if r_full == s_full:
+                exact_full_score += 1
+            r_scores = dict(r_full)
+            s_scores = dict(s_full)
+            for pmid in r_set & s_set:
+                score_deltas.append(abs(r_scores[pmid] - s_scores[pmid]))
         n = len(qids)
         ref_metrics = _metrics(ref["rankings"][mode], judgments)
         seg_metrics = _metrics(seg["rankings"][mode], judgments)
         rl, sl = ref["latencies"][mode], seg["latencies"][mode]
         report["modes"][mode] = {
             "queries": n,
-            "exact_rank_match": exact_rank / n,
-            "exact_top1_match": exact_top1 / n,
-            "exact_candidates_match": exact_cand / n,
-            "range_mismatch_queries": range_mismatch,
-            "reference_full_docs": reference_full_docs,
-            "segment_full_docs": segment_full_docs,
-            "full_score_order_mismatches": score_mismatches,
+            "candidates": {
+                "exact_set_match": exact_set / n,
+                "mean_jaccard": statistics.mean(jaccards) if jaccards else 1.0,
+                "range_mismatch_queries": range_mismatch,
+                "reference_full_docs": reference_full_docs,
+                "segment_full_docs": segment_full_docs,
+            },
+            "ordering": {
+                "exact_rank_match": exact_rank / n,
+                "exact_top1_match": exact_top1 / n,
+                "full_order_match": full_order / n,
+            },
+            "scores": {
+                "exact_full_score_match": exact_full_score / n,
+                "max_abs_score_delta": max(score_deltas) if score_deltas else 0.0,
+                "mean_abs_score_delta": (statistics.mean(score_deltas)
+                                         if score_deltas else 0.0),
+                "compared_doc_pairs": len(score_deltas),
+            },
             "reference_metrics": ref_metrics,
             "segment_metrics": seg_metrics,
             "reference_query_ms_mean": 1000 * statistics.mean(rl),
