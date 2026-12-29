@@ -14,6 +14,8 @@ from scripts.evaluate_trec_cds_pmc import (
     TrecPmcEvalError,
     _logical_corpus_sha256,
     _pmcid_set_sha256,
+    _verify_fts_integrity,
+    _verify_qrels_membership,
     load_qrels,
     load_topics,
     run_evaluation,
@@ -103,6 +105,7 @@ class TestTrecPmcEvaluation(unittest.TestCase):
                 with (
                     patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
                     patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 4),
+                    patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 2),
                     patch(
                         "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
                         return_value={"match": True, "measure": "ndcg@10"},
@@ -138,6 +141,42 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             self.assertEqual(rankings["and"], ["12341"])
             self.assertEqual(rankings["or"][0], "12341")
             self.assertEqual(sorted(rankings["or"]), ["12340", "12341", "12342", "12343"])
+
+    def test_qrels_membership_rejects_judgments_missing_from_corpus(self):
+        with sqlite3.connect(":memory:") as connection:
+            connection.execute("CREATE TABLE pmc_docs (pmcid TEXT PRIMARY KEY)")
+            connection.execute("INSERT INTO pmc_docs VALUES ('12345')")
+            with self.assertRaisesRegex(TrecPmcEvalError, "absent from the indexed corpus"):
+                _verify_qrels_membership(
+                    connection, {"1": {"12345": 2, "99999": 1}}
+                )
+
+    def test_fts_integrity_check_detects_external_content_index_drift(self):
+        with sqlite3.connect(":memory:") as connection:
+            initialize_database(connection)
+            connection.execute(
+                """INSERT INTO pmc_docs(
+                       pmcid, title, abstract, body, doc_sha256, embedded_pmcid, source_bundle
+                   ) VALUES ('12345', 'Title', '', 'Body', 'hash', '12345', 'bundle')"""
+            )
+            connection.execute(
+                "INSERT INTO pmc_fts(pmc_fts) VALUES ('delete-all')"
+            )
+            with self.assertRaisesRegex(TrecPmcEvalError, "FTS5 integrity check failed"):
+                _verify_fts_integrity(connection)
+
+    def test_evaluation_rejects_unexpected_official_qrels_count(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            qrels = root / "qrels.txt"
+            qrels.write_text("1 0 12345 2\\n", encoding="utf-8")
+            with patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 2):
+                with self.assertRaisesRegex(TrecPmcEvalError, "judgment count mismatch"):
+                    # Count validation happens before the database is opened.
+                    run_evaluation(
+                        root / "missing.sqlite3", root / "missing-topics.xml",
+                        qrels, root / "out",
+                    )
 
     def test_qrels_keep_numeric_pmcid_document_keys(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -194,6 +233,7 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             with (
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 1),
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 1),
                 patch(
                     "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
                     return_value={"match": True, "measure": "ndcg@10"},
@@ -211,6 +251,7 @@ class TestTrecPmcEvaluation(unittest.TestCase):
             with (
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_TOPICS", 1),
                 patch("scripts.evaluate_trec_cds_pmc.EXPECTED_DOCS", 1),
+                patch("scripts.evaluate_trec_cds_pmc.EXPECTED_QRELS_JUDGMENTS", 1),
                 patch(
                     "scripts.evaluate_trec_cds_pmc.eval_harness.crosscheck_with_ir_measures",
                     return_value={"match": True, "measure": "ndcg@10"},
