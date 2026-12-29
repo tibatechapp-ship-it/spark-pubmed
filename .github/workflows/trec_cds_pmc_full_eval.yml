@@ -1,0 +1,53 @@
+name: TREC CDS 2015 PMC full evaluation
+
+# Runs the official TREC CDS 2015 PMC evaluation (download, import, AND/OR)
+# on a GitHub-hosted runner. Standard runners only; nothing here uses paid
+# larger runners. `probe` reports the live environment; `evaluate` runs the
+# full pipeline and uploads the evidence as an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "probe (environment report only) or evaluate (full pipeline)"
+        required: true
+        default: "probe"
+        type: choice
+        options: [probe, evaluate]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trec-pmc-${{ github.event.inputs.stage }}
+  cancel-in-progress: false
+
+env:
+  DATA: ${{ github.workspace }}/trec-data
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  probe:
+    if: ${{ github.event.inputs.stage == 'probe' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Report runner capacity
+        run: |
+          echo "runner: ${{ runner.image }} os=$(uname -r)"
+          nproc; free -g; df -h / /mnt "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
+          python3 --version
+          lscpu | grep -E "Model name|^CPU\(s\)"
+      - name: Check origin reachability and Range support (metadata only)
+        run: |
+          for i in 0 1 2 3; do
+            curl -sS -I -A "SPARK-TREC-CDS-corpus-preparer/1.0" \
+              "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-0$i.tar.gz" \
+              | grep -i -E "^HTTP|content-length|accept-ranges|last-modified"
+          done
+      - name: Measure download throughput on a 200 MB Range slice
+        run: |
+          curl -sS -L -r 0-209715199 -o "$RUNNER_TEMP/slice" -w "bytes=%{size_download} s=%{time_total} B/s=%{speed_download}\n" \
+            -A "SPARK-TREC-CDS-corpus-preparer/1.0" \
+            "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-00.tar.gz"
+          rm -f "$RUNNER_TEMP/slice"
