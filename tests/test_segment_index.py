@@ -530,8 +530,6 @@ class TestComparisonHarness(unittest.TestCase):
         self.harness.check_qid_alignment([qid for qid, _ in rows], baseline.keys())
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestHardeningV2(unittest.TestCase):
@@ -631,3 +629,6 @@ class TestHardeningV2(unittest.TestCase):
                 self.assertEqual([r["pmid"] for r in got], [r["pmid"] for r in ref])
                 for r_got, r_ref in zip(got, ref, strict=True):
                     self.assertAlmostEqual(r_got["score"], r_ref["score"], places=12)
+
+if __name__ == "__main__":
+    unittest.main()

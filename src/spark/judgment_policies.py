@@ -126,17 +126,20 @@ def evaluate_policy(
             "u_in_top10": u_in_top,
         }
 
-    return {
+    ndcg_mean = sum(ndcgs) / len(ndcgs)
+    p_mean = sum(p10_values) / len(p10_values) if p10_values else None
+    result: dict[str, object] = {
         "policy": policy,
         "cutoff": cutoff,
-        "ndcg@10": sum(ndcgs) / len(ndcgs),
-        "p@10": sum(p10_values) / len(p10_values) if p10_values else None,
+        f"ndcg@{cutoff}": ndcg_mean,
+        f"p@{cutoff}": p_mean,
         "p10_defined_query_count": len(p10_values),
         "p10_undefined_query_count": undefined_p10,
         "u_in_top10_total": u_in_top_total,
         "unjudged_in_top10_total": unjudged_in_top_total,
         "per_query": per_query,
     }
+    return result
 
 
 def detect_regressions(

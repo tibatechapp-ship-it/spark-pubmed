@@ -292,11 +292,12 @@ def validate_e0_judgments(
             "referenced query set failed validation; fix queries first: "
             + json.dumps(query_report["failures"])
         )
-    eligible_ids = {
-        row["query_id"].strip()
-        for row in csv.DictReader(Path(queries_path).open(newline="", encoding="utf-8"))
-        if row["eligibility_status"].strip() == "eligible"
-    }
+    with Path(queries_path).open(newline="", encoding="utf-8") as queries_handle:
+        eligible_ids = {
+            row["query_id"].strip()
+            for row in csv.DictReader(queries_handle)
+            if row["eligibility_status"].strip() == "eligible"
+        }
 
     with source.open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)

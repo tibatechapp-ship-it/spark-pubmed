@@ -123,6 +123,16 @@ def evaluate_run(
             "unjudged_in_topn": unjudged_in_topn,
         }
 
+    macro_recall = sum(recalls) / len(recalls)
+    total_retrieved_relevant = sum(
+        int(entry["retrieved_relevant"]) for entry in per_query.values()
+    )
+    total_relevant_in_pool = sum(
+        int(entry["relevant_in_pool"]) for entry in per_query.values()
+    )
+    micro_recall = (
+        total_retrieved_relevant / total_relevant_in_pool if total_relevant_in_pool else 0.0
+    )
     return {
         "query_count": len(per_query),
         "judged_queries": len(per_query),
@@ -130,7 +140,11 @@ def evaluate_run(
         "recall_cutoff": recall_cutoff,
         "ndcg_cutoff": ndcg_cutoff,
         "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
-        "pooled_recall": sum(recalls) / len(recalls),
+        "pooled_recall": macro_recall,
+        "macro_recall": macro_recall,
+        "micro_recall": micro_recall,
+        "total_retrieved_relevant": total_retrieved_relevant,
+        "total_relevant_in_pool": total_relevant_in_pool,
         "ndcg": sum(ndcgs) / len(ndcgs),
         "precision_at_mrr_cutoff": sum(precisions) / len(precisions),
         "zero_result_count": zero_result_count,
@@ -148,12 +162,23 @@ def compare_runs(
     seed: int = 42,
 ) -> dict[str, object]:
     """Compare two ``evaluate_run`` outputs using deterministic paired bootstrap."""
-    if metric not in {"mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"}:
+    if metric not in {"mrr", "pooled_recall", "macro_recall", "ndcg", "precision_at_mrr_cutoff"}:
         raise ValueError(
-            "metric must be one of 'mrr', 'pooled_recall', 'ndcg', 'precision_at_mrr_cutoff'"
+            "metric must be one of 'mrr', 'pooled_recall', 'macro_recall', "
+            "'ndcg', 'precision_at_mrr_cutoff'"
         )
     if n_resamples < 100:
         raise ValueError("n_resamples must be at least 100")
+    for cutoff_key in ("mrr_cutoff", "recall_cutoff", "ndcg_cutoff"):
+        if (
+            cutoff_key in baseline_eval
+            and cutoff_key in candidate_eval
+            and baseline_eval[cutoff_key] != candidate_eval[cutoff_key]
+        ):
+            raise ValueError(
+                f"cutoff mismatch for {cutoff_key}: "
+                f"{baseline_eval[cutoff_key]} != {candidate_eval[cutoff_key]}"
+            )
     base_pq = baseline_eval.get("per_query")
     cand_pq = candidate_eval.get("per_query")
     if not isinstance(base_pq, Mapping) or not isinstance(cand_pq, Mapping):
@@ -162,11 +187,12 @@ def compare_runs(
     if not qids or set(qids) != set(cand_pq):
         raise ValueError("baseline and candidate evaluations must share the same query set")
 
+    pq_metric = "pooled_recall" if metric == "macro_recall" else metric
     diffs: list[float] = []
     wins = losses = ties = 0
     for qid in qids:
-        b_val = float(base_pq[qid][metric])
-        c_val = float(cand_pq[qid][metric])
+        b_val = float(base_pq[qid][pq_metric])
+        c_val = float(cand_pq[qid][pq_metric])
         diff = c_val - b_val
         diffs.append(diff)
         if diff > 1e-12:

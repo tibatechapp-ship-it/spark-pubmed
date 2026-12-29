@@ -173,7 +173,9 @@ def create_server(
             header = self.headers.get("Authorization", "")
             supplied = header[7:] if header.startswith("Bearer ") else ""
             # Constant-time comparison: no timing oracle on the token.
-            if not supplied or not hmac.compare_digest(supplied, auth_token):
+            if not supplied or not hmac.compare_digest(
+                supplied.encode("utf-8"), auth_token.encode("utf-8")
+            ):
                 self._send_json(
                     HTTPStatus.UNAUTHORIZED,
                     {"error": "a valid bearer token is required"},
@@ -206,7 +208,8 @@ def create_server(
             try:
                 if path == "/health":
                     # Liveness stays unauthenticated for container probes.
-                    if not limiter.allow(self.client_address[0]):
+                    client = self.client_address[0] if self.client_address else "unknown"
+                    if not limiter.allow(client):
                         self._send_json(
                             HTTPStatus.TOO_MANY_REQUESTS,
                             {"error": "rate limit exceeded"},
