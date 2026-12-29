@@ -32,6 +32,7 @@ NIST = "https://trec.nist.gov/data/clinical/"
 TOPICS_URL = NIST + "topics-2015-A.xml"
 QRELS_URL = NIST + "qrels-treceval-2015.txt"
 EXPECTED_TOPICS = 30
+EXPECTED_QRELS_JUDGMENTS = 37_807  # organizer-published Task A qrels count; runbook records source
 EXPECTED_DOCS = EXPECTED_ARTICLES  # organizers' article count; see trec_cds_pmc_contract
 RUN_NAME = "sparkpmc"
 TOKEN_RE = re.compile(r"\S+")
@@ -74,6 +75,47 @@ def _pmcid_set_sha256(connection: sqlite3.Connection) -> str:
             digest.update(str(pmcid).encode("ascii"))
             digest.update(b"\n")
     return digest.hexdigest()
+
+
+def _verify_qrels_membership(
+    connection: sqlite3.Connection, qrels: dict[str, dict[str, int]]
+) -> None:
+    """Reject judgments whose PMCID is absent from the indexed collection."""
+    connection.execute(
+        "CREATE TEMP TABLE IF NOT EXISTS _spark_qrels_docs (pmcid TEXT PRIMARY KEY)"
+    )
+    connection.execute("DELETE FROM _spark_qrels_docs")
+    identifiers = sorted({pmcid for judgments in qrels.values() for pmcid in judgments})
+    connection.executemany(
+        "INSERT INTO _spark_qrels_docs(pmcid) VALUES (?)",
+        ((pmcid,) for pmcid in identifiers),
+    )
+    missing = connection.execute(
+        """SELECT q.pmcid FROM _spark_qrels_docs AS q
+           LEFT JOIN pmc_docs AS d ON d.pmcid = q.pmcid
+           WHERE d.pmcid IS NULL ORDER BY q.pmcid LIMIT 20"""
+    ).fetchall()
+    if missing:
+        count = connection.execute(
+            """SELECT COUNT(*) FROM _spark_qrels_docs AS q
+               LEFT JOIN pmc_docs AS d ON d.pmcid = q.pmcid
+               WHERE d.pmcid IS NULL"""
+        ).fetchone()[0]
+        sample = [row[0] for row in missing]
+        raise TrecPmcEvalError(
+            f"qrels contain {count} judged PMCIDs absent from the indexed corpus; "
+            f"first missing IDs: {sample}"
+        )
+
+
+def _verify_fts_integrity(connection: sqlite3.Connection) -> None:
+    """Run FTS5's external-content integrity check without persisting changes."""
+    try:
+        connection.execute(
+            "INSERT INTO pmc_fts(pmc_fts, rank) VALUES ('integrity-check', 1)"
+        )
+    except sqlite3.DatabaseError as exc:
+        raise TrecPmcEvalError(f"FTS5 integrity check failed: {exc}") from exc
 
 
 def _storage_footprint(database: Path) -> dict[str, Any]:
@@ -182,12 +224,23 @@ def run_evaluation(
             f"topic/qrels mismatch: topics_without_qrels={sorted(topic_ids - set(qrels))}, "
             f"qrels_without_topics={sorted(set(qrels) - topic_ids)}"
         )
+    judgment_count = sum(len(items) for items in qrels.values())
+    if judgment_count != EXPECTED_QRELS_JUDGMENTS:
+        raise TrecPmcEvalError(
+            f"official qrels judgment count mismatch: {judgment_count} != "
+            f"{EXPECTED_QRELS_JUDGMENTS}"
+        )
     started = time.perf_counter()
     query_builder = build_fts_query_relaxed if mode == "or" else build_fts_query
     rankings: dict[str, list[str]] = {}
     run_lines: list[str] = []
-    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as connection:
-        connection.execute("BEGIN")
+    # BEGIN IMMEDIATE prevents concurrent writers while FTS integrity,
+    # corpus identity, qrels membership, and retrieval use one stable snapshot.
+    # FTS5's integrity-check command validates the external-content index.
+    with closing(sqlite3.connect(f"file:{database}?mode=rw", uri=True)) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _verify_fts_integrity(connection)
+        _verify_qrels_membership(connection, qrels)
         docs = connection.execute("SELECT COUNT(*) FROM pmc_docs").fetchone()[0]
         fts = connection.execute("SELECT COUNT(*) FROM pmc_fts").fetchone()[0]
         corpus_meta = dict(connection.execute("SELECT key, value FROM pmc_corpus_meta"))
