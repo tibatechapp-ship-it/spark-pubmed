@@ -6,20 +6,20 @@ name: TREC CDS 2015 PMC full evaluation
 # full pipeline and uploads the evidence as an artifact.
 
 on:
-  workflow_dispatch:
-    inputs:
-      stage:
-        description: "probe (environment report only) or evaluate (full pipeline)"
-        required: true
-        default: "probe"
-        type: choice
-        options: [probe, evaluate]
+  # workflow_dispatch is only offered for workflows on the default branch, and
+  # this one must stay with PR #53, so pushes to this file (or to the stage
+  # selector) trigger a run. The stage is read from the selector file.
+  push:
+    branches: ["feat/trec-cds-official-pmc-corpus"]
+    paths:
+      - .github/workflows/trec_cds_pmc_full_eval.yml
+      - .github/trec_pmc_eval_stage.txt
 
 permissions:
   contents: read
 
 concurrency:
-  group: trec-pmc-${{ github.event.inputs.stage }}
+  group: trec-pmc-full-eval
   cancel-in-progress: false
 
 env:
@@ -28,7 +28,6 @@ env:
 
 jobs:
   probe:
-    if: ${{ github.event.inputs.stage == 'probe' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
