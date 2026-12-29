@@ -1,21 +1,79 @@
-MIT License
+SPARK PROPRIETARY LICENSE
+ALL RIGHTS RESERVED
 
-Copyright (c) 2026 SPARK contributors
+Copyright (c) 2026 Maged AlGobati. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. OWNERSHIP
+SPARK is an individually developed project created and owned by Maged
+AlGobati. The copyright and other intellectual-property rights in the
+original SPARK code, architecture, project-specific designs, and original
+documentation authored by Maged AlGobati are reserved to him, subject to
+applicable law.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+No other person has contributed authorship to the project as represented by
+the project owner. Use of public or open-source libraries and tools does not
+transfer ownership of those libraries or tools to Maged AlGobati, and does
+not reduce his rights in original SPARK material. Each third-party component
+remains governed by its own license and terms.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+This notice does not claim ownership of public/open-source libraries,
+third-party code, datasets, publications, model weights, or other materials
+not authored and owned by Maged AlGobati.
+
+2. NO LICENSE GRANTED
+Except for the limited access necessary to view this publicly accessible
+repository through GitHub and any rights that cannot lawfully be excluded,
+no license or other permission is granted, whether express, implied, by
+estoppel, or otherwise.
+
+3. PROHIBITED USE WITHOUT PRIOR WRITTEN PERMISSION
+Without prior written permission from the applicable rights holder, you may
+not, to the extent permitted by applicable law:
+- copy, reproduce, download for reuse, or redistribute any part of the
+  SPARK source code or project materials;
+- modify, adapt, translate, create derivative works from, or incorporate
+  SPARK code into another product, service, repository, or project;
+- sublicense, sell, rent, publish, make available, or commercially exploit
+  SPARK or any portion of it;
+- otherwise use, host, operate, or exploit SPARK-owned materials except as
+  expressly permitted by a separate written license.
+
+4. PUBLIC REPOSITORY AND PERMITTED ACCESS
+The public availability of this repository, or technical access provided by
+a hosting platform, does not grant permission to copy, modify, redistribute,
+sublicense, publish, or commercially exploit SPARK-owned materials. Any such
+use requires prior written permission or a separate written license from the
+rights holder. This notice governs permissions to the extent permitted by
+applicable law; it does not claim to technically prevent access to a public
+repository.
+
+5. WRITTEN AUTHORIZATION AND ASSIGNMENT
+Any exception must be set out in a prior written license or authorization
+signed by the applicable rights holder or an expressly authorized
+representative. Any assignment or transfer of intellectual-property ownership
+must be made through a separate written assignment instrument signed by the
+relevant assignor and assignee. Permission to use the software does not, by
+itself, transfer or assign ownership.
+
+6. THIRD-PARTY MATERIALS
+This notice applies only to material owned by the SPARK rights holders.
+Third-party software, datasets, publications, model weights, and other
+materials remain subject to their own licenses, terms, and applicable
+reuse policies. No rights are claimed over material that SPARK does not own.
+
+7. FUTURE CONTRIBUTIONS
+If contributions from other persons are accepted in the future, their
+copyright and licensing terms must be addressed in a separate written
+agreement before those contributions are treated as owned by the project
+owner or distributed under project-specific terms.
+
+8. NO WARRANTY
+To the maximum extent permitted by applicable law, SPARK is provided "AS IS",
+without warranties or conditions of any kind, express or implied.
+
+9. RESERVATION OF RIGHTS
+All rights not expressly granted in a separate written agreement are reserved.
+Unauthorized use may result in enforcement of applicable legal rights.
+
+For permission requests, contact the SPARK repository owner through the
+official repository contact channels.

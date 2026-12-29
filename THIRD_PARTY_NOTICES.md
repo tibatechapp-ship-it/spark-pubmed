@@ -10,6 +10,7 @@ not replace each package's license text.
 | `.[mcp]` | `mcp` (MCP Python SDK) | MIT | Pinned `mcp[cli]==2.4.1`; not imported by the core CLI. |
 | `.[semantic]` | `sentence-transformers` | Apache-2.0 | Pinned 6.3.0; models must be staged locally. |
 | `.[vector]` | `faiss-cpu` | MIT | Pinned 1.16.1; native CPU bindings. |
+| `.[eval]` | `ir-measures` | MIT | Pinned 0.4.3; optional evaluation metrics dependency. |
 
 SPARK source data comes from the U.S. National Library of Medicine (PubMed,
 MeSH). Data use follows NLM policies; article reuse follows per-article rights.
