@@ -6,7 +6,6 @@ import hashlib
 import json
 import platform
 import re
-import resource
 import sqlite3
 import sys
 import time
@@ -26,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from trec_cds_pmc_contract import (  # noqa: E402
     EXPECTED_ARTICLES,
     is_numeric_pmcid,
+    peak_rss_bytes,
 )
 
 NIST = "https://trec.nist.gov/data/clinical/"
@@ -345,7 +345,7 @@ def run_evaluation(
         "resources": {
             "gate_seconds": round(gate_seconds, 3),
             "search_seconds": round(search_seconds, 3),
-            "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,
+            "peak_rss_bytes": peak_rss_bytes(),
             "storage": storage,
         },
     }
