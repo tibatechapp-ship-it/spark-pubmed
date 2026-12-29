@@ -277,7 +277,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--candidate", required=True)
     compare.add_argument(
         "--metric",
-        choices=("mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"),
+        choices=("mrr", "recall", "ndcg", "precision_at_mrr_cutoff"),
         default="mrr",
     )
     compare.add_argument("--resamples", type=int, default=2000)

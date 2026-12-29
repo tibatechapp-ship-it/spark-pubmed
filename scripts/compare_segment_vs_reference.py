@@ -117,8 +117,8 @@ def load_judgments_csv(path: str | Path) -> dict[str, dict[str, str]]:
 def _metrics(rankings, judgments) -> dict[str, float]:
     mrr10 = evaluate_run(rankings, judgments, mrr_cutoff=10, recall_cutoff=10, ndcg_cutoff=10)
     r1 = evaluate_run(rankings, judgments, mrr_cutoff=10, recall_cutoff=1, ndcg_cutoff=10)
-    return {"mrr_at_10": mrr10["mrr"], "recall_at_10": mrr10["pooled_recall"],
-            "recall_at_1": r1["pooled_recall"], "ndcg_at_10": mrr10["ndcg"],
+    return {"mrr_at_10": mrr10["mrr"], "recall_at_10": mrr10["macro_recall"],
+            "recall_at_1": r1["macro_recall"], "ndcg_at_10": mrr10["ndcg"],
             "zero_result_queries": mrr10["zero_result_count"]}
 
 

@@ -217,7 +217,7 @@ def main() -> None:
     # regression scope = every metric under every policy
     regressions = detect_regressions(
         eval_and["per_query"], eval_e4["per_query"],
-        {"mrr@10": "mrr", "pooled_recall@100": "pooled_recall"},
+        {"mrr@10": "mrr", "recall@100": "recall"},
     )
     regressions += detect_regressions(
         policy_eval["baseline_and"]["strict"]["per_query"],
@@ -286,8 +286,8 @@ def main() -> None:
             "result_count_e4": b["result_count"],
             "mrr_and": a["mrr"],
             "mrr_e4": b["mrr"],
-            "pooled_recall_and": a["pooled_recall"],
-            "pooled_recall_e4": b["pooled_recall"],
+            "recall_and": a["recall"],
+            "recall_e4": b["recall"],
             "latency_ms_and": latency_and[qid],
             "latency_ms_e4": latency_e4.get(qid, 0.0),
             "dropped_tokens": filter_trace[qid]["dropped_tokens"],
@@ -307,9 +307,9 @@ def main() -> None:
             eval_and["per_query"], eval_e4["per_query"],
             metric="mrr", samples=args.bootstrap_samples, seed=args.seed,
         ),
-        "pooled_recall_at_100": bootstrap_ci(
+        "macro_recall_at_100": bootstrap_ci(
             eval_and["per_query"], eval_e4["per_query"],
-            metric="pooled_recall", samples=args.bootstrap_samples, seed=args.seed,
+            metric="recall", samples=args.bootstrap_samples, seed=args.seed,
         ),
     }
     (out / "bootstrap_ci.json").write_text(json.dumps(boot, indent=2) + "\n")
@@ -367,6 +367,7 @@ def main() -> None:
         strict = policy_eval[arm]["strict"]
         return {
             "mrr_at_10": round(ev["mrr"], 6),
+            "macro_recall_at_100": round(ev["macro_recall"], 6),
             "pooled_recall_at_100": round(ev["pooled_recall"], 6),
             "ndcg_at_10_binary": round(strict["ndcg@10"], 6),
             "precision_at_10_binary": round(strict["p@10"], 6),
@@ -452,7 +453,7 @@ def main() -> None:
     print("baseline(and):", json.dumps(sa))
     print("E4 (narrow):  ", json.dumps(sb))
     print("bootstrap MRR@10 delta:", json.dumps(boot["mrr_at_10"]))
-    print("bootstrap Recall@100 delta:", json.dumps(boot["pooled_recall_at_100"]))
+    print("bootstrap macro Recall@100 delta:", json.dumps(boot["macro_recall_at_100"]))
     print("policy deltas (E4 - baseline):", json.dumps(deltas_per_policy))
     print("regression events by metric:", json.dumps(regression_report["counts_by_metric"]))
 
