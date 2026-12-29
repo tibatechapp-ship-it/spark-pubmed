@@ -1,13 +1,19 @@
 """Zero-dependency read-only HTTP JSON API server for SPARK.
 
-Binds strictly to ``127.0.0.1`` by default, enforces strict query validation
-and bounded request bodies, uses read-only SQLite connections, and emits no
+Binds strictly to loopback by default and refuses any non-loopback bind unless
+the operator explicitly opts in *and* supplies a bearer token. Requests are
+rate-limited per client, served by a bounded worker pool with socket timeouts,
+validated strictly, and answered from read-only SQLite connections without
 stack traces or wildcard CORS headers.
 """
 from __future__ import annotations
 
+import hmac
+import ipaddress
 import json
 import re
+import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,7 +29,49 @@ from spark.snapshot_manager import SnapshotStore
 from spark.update_coordinator import resolve_database
 
 MAX_POST_BYTES = 64 * 1024
+MAX_QUERY_CHARS = 4096
+DEFAULT_REQUEST_TIMEOUT = 30.0
+DEFAULT_MAX_CONCURRENT_REQUESTS = 16
+DEFAULT_RATE_LIMIT_PER_MINUTE = 600
 _DOC_PATH_RE = re.compile(r"^/v1/docs/([1-9]\d*)$")
+
+
+def is_loopback_host(host: str) -> bool:
+    """True when ``host`` is reachable only from the local machine."""
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class _RateLimiter:
+    """Fixed-window per-client counter; deterministic and dependency-free."""
+
+    def __init__(self, per_minute: int) -> None:
+        self._per_minute = per_minute
+        self._lock = threading.Lock()
+        self._hits: dict[str, tuple[int, int]] = {}
+
+    def allow(self, client: str) -> bool:
+        window = int(time.monotonic() // 60)
+        with self._lock:
+            seen_window, count = self._hits.get(client, (window, 0))
+            if seen_window != window:
+                seen_window, count = window, 0
+            count += 1
+            self._hits[client] = (seen_window, count)
+            if len(self._hits) > 4096:
+                self._hits = {
+                    key: value for key, value in self._hits.items() if value[0] == window
+                }
+            return count <= self._per_minute
+
+
+class _SparkHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
 
 
 def _resolve_db_path(target: str | Path) -> Path:
@@ -59,27 +107,95 @@ def create_server(
     *,
     host: str = "127.0.0.1",
     port: int = 8080,
+    auth_token: str | None = None,
+    allow_public_bind: bool = False,
+    request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
+    max_concurrent_requests: int = DEFAULT_MAX_CONCURRENT_REQUESTS,
+    rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE,
 ) -> ThreadingHTTPServer:
     """Create a configured read-only SPARK HTTP server without starting it."""
     settings = load_settings()
     raw_target = Path(target)
+    if max_concurrent_requests < 1:
+        raise ValueError("max_concurrent_requests must be at least 1")
+    if rate_limit_per_minute < 1:
+        raise ValueError("rate_limit_per_minute must be at least 1")
+    if request_timeout <= 0:
+        raise ValueError("request_timeout must be positive")
+    if not is_loopback_host(host):
+        if not allow_public_bind:
+            raise ValueError(
+                f"refusing to bind non-loopback host {host!r}; pass allow_public_bind=True "
+                "together with an auth token to expose the API deliberately"
+            )
+        if not auth_token:
+            raise ValueError("a non-loopback bind requires an auth token")
     # Fail fast on missing/uninitialized target.
     _resolve_db_path(raw_target)
+
+    limiter = _RateLimiter(rate_limit_per_minute)
+    slots = threading.BoundedSemaphore(max_concurrent_requests)
 
     class _Handler(BaseHTTPRequestHandler):
         server_version = f"SPARK/{__version__}"
         sys_version = ""
+        timeout = request_timeout
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-        def _send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
+        def handle(self) -> None:
+            if not slots.acquire(blocking=False):
+                self._send_json(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    {"error": "server is at its concurrency limit; retry shortly"},
+                    {"Retry-After": "1"},
+                )
+                self.close_connection = True
+                return
+            try:
+                super().handle()
+            finally:
+                slots.release()
+
+        def _guard(self) -> bool:
+            """Apply rate limiting and bearer authentication; reply on failure."""
+            client = self.client_address[0] if self.client_address else "unknown"
+            if not limiter.allow(client):
+                self._send_json(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    {"error": "rate limit exceeded"},
+                    {"Retry-After": "60"},
+                )
+                return False
+            if auth_token is None:
+                return True
+            header = self.headers.get("Authorization", "")
+            supplied = header[7:] if header.startswith("Bearer ") else ""
+            # Constant-time comparison: no timing oracle on the token.
+            if not supplied or not hmac.compare_digest(supplied, auth_token):
+                self._send_json(
+                    HTTPStatus.UNAUTHORIZED,
+                    {"error": "a valid bearer token is required"},
+                    {"WWW-Authenticate": 'Bearer realm="spark"'},
+                )
+                return False
+            return True
+
+        def _send_json(
+            self,
+            status: HTTPStatus,
+            payload: dict[str, Any],
+            extra_headers: dict[str, str] | None = None,
+        ) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(int(status))
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            for key, value in (extra_headers or {}).items():
+                self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -89,10 +205,20 @@ def create_server(
             params = parse_qs(parsed.query, keep_blank_values=False)
             try:
                 if path == "/health":
+                    # Liveness stays unauthenticated for container probes.
+                    if not limiter.allow(self.client_address[0]):
+                        self._send_json(
+                            HTTPStatus.TOO_MANY_REQUESTS,
+                            {"error": "rate limit exceeded"},
+                            {"Retry-After": "60"},
+                        )
+                        return
                     self._send_json(
                         HTTPStatus.OK,
                         {"status": "ok", "version": __version__},
                     )
+                    return
+                if not self._guard():
                     return
                 if path == "/ready":
                     db = _resolve_db_path(raw_target)
@@ -110,6 +236,10 @@ def create_server(
                     query = _opt_str(params, "q")
                     if not query:
                         raise ValueError("query parameter 'q' is required")
+                    if len(query) > MAX_QUERY_CHARS:
+                        raise ValueError(
+                            f"query parameter 'q' must be at most {MAX_QUERY_CHARS} characters"
+                        )
                     limit = _opt_int(params, "limit")
                     if limit is None:
                         limit = settings.default_search_limit
@@ -160,6 +290,8 @@ def create_server(
             if parsed.path != "/v1/verify-evidence":
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "endpoint not found"})
                 return
+            if not self._guard():
+                return
             length_raw = self.headers.get("Content-Length", "0")
             try:
                 length = int(length_raw)
@@ -208,7 +340,7 @@ def create_server(
                 {"error": "SPARK API server is read-only"},
             )
 
-    return ThreadingHTTPServer((host, port), _Handler)
+    return _SparkHTTPServer((host, port), _Handler)
 
 
 def serve(
@@ -216,9 +348,23 @@ def serve(
     *,
     host: str = "127.0.0.1",
     port: int = 8080,
+    auth_token: str | None = None,
+    allow_public_bind: bool = False,
+    request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
+    max_concurrent_requests: int = DEFAULT_MAX_CONCURRENT_REQUESTS,
+    rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE,
 ) -> None:
     """Run the read-only HTTP JSON API server until interrupted."""
-    server = create_server(target, host=host, port=port)
+    server = create_server(
+        target,
+        host=host,
+        port=port,
+        auth_token=auth_token,
+        allow_public_bind=allow_public_bind,
+        request_timeout=request_timeout,
+        max_concurrent_requests=max_concurrent_requests,
+        rate_limit_per_minute=rate_limit_per_minute,
+    )
     try:
         server.serve_forever()
     finally:
