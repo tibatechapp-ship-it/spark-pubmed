@@ -308,7 +308,9 @@ def run_evaluation(
         )
     output_dir.mkdir(parents=True, exist_ok=True)
     run_path = output_dir / f"run-{mode}.trec"
-    run_path.write_text("\n".join(run_lines) + "\n", encoding="utf-8")
+    run_tmp = run_path.with_suffix(".trec.tmp")
+    run_tmp.write_text("\n".join(run_lines) + "\n", encoding="utf-8")
+    run_tmp.replace(run_path)
     report = {
         "evaluation": "TREC CDS 2015 Task A, official PMC 2014-01-21 snapshot",
         "corpus_documents": EXPECTED_DOCS,

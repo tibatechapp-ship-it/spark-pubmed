@@ -186,7 +186,10 @@ def download_resumable(url: str, destination: Path) -> dict[str, Any]:
         if exc.code == 416 and offset == expected:
             response = None
         else:
-            raise CollectionError(f"download failed for {url}: HTTP {exc.code}") from exc
+            with exc:  # close the error body before giving up on this bundle
+                raise CollectionError(
+                    f"download failed for {url}: HTTP {exc.code}"
+                ) from exc
 
     if response is not None:
         status = getattr(response, "status", response.getcode())
