@@ -10,7 +10,6 @@ import hashlib
 import io
 import json
 import re
-import resource
 import sqlite3
 import sys
 import tarfile
@@ -32,6 +31,7 @@ from trec_cds_pmc_contract import (
     EXPECTED_ARTICLES,
     EXPECTED_VALID_PMCIDS,
     is_numeric_pmcid,
+    peak_rss_bytes,
 )
 
 MAX_NXML_BYTES = 128 * 1024 * 1024
@@ -479,7 +479,7 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
     storage["wal_checkpoint_busy"] = int(checkpoint[0])
     return {
         "timing_seconds": round(time.perf_counter() - started, 3),
-        "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,
+        "peak_rss_bytes": peak_rss_bytes(),
         "storage": storage,
         "database": str(database),
         "documents": total,
