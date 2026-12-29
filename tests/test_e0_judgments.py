@@ -186,7 +186,10 @@ class TestValidateE0Judgments(unittest.TestCase):
                 [sys.executable, "-m", "spark.cli", "validate-e0-judgments",
                  str(judgments), "--queries", str(queries)],
                 check=False, capture_output=True, text=True,
-                env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
+                env={
+                    "PATH": "/usr/bin:/bin",
+                    "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+                },
             )
             self.assertEqual(passed.returncode, 0, passed.stderr)
             self.assertTrue(json.loads(passed.stdout)["ok"])
@@ -198,7 +201,10 @@ class TestValidateE0Judgments(unittest.TestCase):
                  str(_write_judgments(Path(directory) / "bad.csv", rows)),
                  "--queries", str(queries)],
                 check=False, capture_output=True, text=True,
-                env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
+                env={
+                    "PATH": "/usr/bin:/bin",
+                    "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+                },
             )
             self.assertEqual(failed.returncode, 1)
             self.assertFalse(json.loads(failed.stdout)["ok"])

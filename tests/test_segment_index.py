@@ -531,7 +531,6 @@ class TestComparisonHarness(unittest.TestCase):
 
 
 
-
 class TestHardeningV2(unittest.TestCase):
     def test_build_lock_excludes_concurrent_writer(self) -> None:
         if si.fcntl is None:
@@ -629,6 +628,7 @@ class TestHardeningV2(unittest.TestCase):
                 self.assertEqual([r["pmid"] for r in got], [r["pmid"] for r in ref])
                 for r_got, r_ref in zip(got, ref, strict=True):
                     self.assertAlmostEqual(r_got["score"], r_ref["score"], places=12)
+
 
 if __name__ == "__main__":
     unittest.main()
