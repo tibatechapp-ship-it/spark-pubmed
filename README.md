@@ -123,4 +123,4 @@ PubMed and MeSH are provided by the U.S. National Library of Medicine. Follow cu
 
 ## Project license
 
-SPARK is released under the MIT License (see [LICENSE](LICENSE)). Third-party packages, model weights and datasets follow their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the technical asset register.
+SPARK is proprietary software. All rights are reserved. No permission to copy, modify, redistribute, sublicense, or commercially use SPARK is granted without prior written authorization from the applicable rights holder. See [LICENSE](LICENSE). Third-party packages, model weights and datasets follow their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the technical asset register.
