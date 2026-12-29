@@ -1,0 +1,52 @@
+{
+  "bundles": [
+    {
+      "already_ingested": false,
+      "bundle": "pmc-text-00.tar.gz",
+      "nxml_count": 200000,
+      "sha256": "473ab56d5307e2074c3a9e57d2a0ee4ff65cf9bbe93da76a8d2646926c5bc9c9"
+    },
+    {
+      "already_ingested": false,
+      "bundle": "pmc-text-01.tar.gz",
+      "nxml_count": 199996,
+      "sha256": "16ef39b6e25a8ae1da0976a93d1e02ae65b1cee6bd9bf13cf390b53d90a5739a"
+    },
+    {
+      "already_ingested": false,
+      "bundle": "pmc-text-02.tar.gz",
+      "nxml_count": 199999,
+      "sha256": "4c6664e0781c17967d8c0856d7415109aa193562d91f5dce44d98de9a552a5bb"
+    },
+    {
+      "already_ingested": false,
+      "bundle": "pmc-text-03.tar.gz",
+      "nxml_count": 133333,
+      "sha256": "be4ecebd94cb4a991bcb0bc7e71d16d7cafa7ead190d40627b95541eac35beaa"
+    }
+  ],
+  "database": "/home/runner/work/spark-pubmed/spark-pubmed/trec-data/trec-cds-2015.sqlite3",
+  "documents": 733328,
+  "documents_with_unparseable_nxml": 1,
+  "documents_without_searchable_text": 18,
+  "embedded_pmcid_mismatches": 138,
+  "fts_documents": 733328,
+  "logical_content_sha256": "595739921508f1cfcb5987054053449a87d7fcb2016b99cd54279678b11c5ef3",
+  "official_pmcid_list_sha256": "bf11d7584cd4fe50c524216423642456623c8598ab5b7c1fd02ad52ee9ab38c0",
+  "official_pmcid_set_sha256": "e0856c403fcf1e222aa61a08700552d22eca3a3efacc27ddd4cf03ebc6a60970",
+  "peak_rss_bytes": 388108288,
+  "source_identity_sha256": "b0bc6f61618c45863fdae68aa93b878e77d63376d5f804a2ec2168b929c67934",
+  "source_manifest_sha256": "ab62b55f180cc8c857614aa5b4384145c5c860cdabf4342b3fda95349800155e",
+  "status": "passed",
+  "storage": {
+    "database_bytes": 24522416128,
+    "dbstat": "available",
+    "document_table_bytes": 17456730112,
+    "fts_index_bytes": 7052455936,
+    "shm_bytes": 32768,
+    "wal_bytes": 0,
+    "wal_checkpoint_busy": 0
+  },
+  "timing_seconds": 7813.039,
+  "valid_pmcids_without_article": 0
+}

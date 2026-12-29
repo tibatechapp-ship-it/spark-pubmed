@@ -1,0 +1,280 @@
+{
+  "corpus_documents": 733328,
+  "document_key": "numeric PMCID; no PMCID-to-PMID remapping",
+  "evaluation": "TREC CDS 2015 Task A, official PMC 2014-01-21 snapshot",
+  "inputs": {
+    "database": {
+      "hash_method": "ordered UTF-8 length-prefixed document fields; WAL-independent",
+      "logical_content_sha256": "595739921508f1cfcb5987054053449a87d7fcb2016b99cd54279678b11c5ef3",
+      "path": "trec-cds-2015.sqlite3"
+    },
+    "qrels": {
+      "path": "qrels-treceval-2015.txt",
+      "sha256": "e632fd009deb30a67f34a7bab86fcee7e5911fe29058c8ff80dc3bfc98f26a27"
+    },
+    "topics": {
+      "path": "topics-2015-A.xml",
+      "sha256": "511f8992b7b2676a14a14cf556b2995a1084004691f2e7c031151d3eeac4e59c"
+    }
+  },
+  "ir_measures_crosscheck": {
+    "ir_measures": 0.2859757003799602,
+    "ir_measures_version": "0.4.3",
+    "match": true,
+    "measure": "ndcg@10",
+    "spark": 0.2859757003799602
+  },
+  "judgments": 37807,
+  "metrics": {
+    "cutoffs": {
+      "mrr": 10,
+      "ndcg": 10,
+      "precision": 5,
+      "recall": 100
+    },
+    "mrr@10": 0.5489285714285714,
+    "ndcg@10": 0.2859757003799602,
+    "p@5": 0.38,
+    "per_query": {
+      "1": {
+        "ndcg": 0.147829,
+        "precision": 0.2,
+        "recall": 0.057971014492753624,
+        "reciprocal_rank": 0.5,
+        "relevant_total": 207
+      },
+      "10": {
+        "ndcg": 0.217923,
+        "precision": 0.2,
+        "recall": 0.2716049382716049,
+        "reciprocal_rank": 0.2,
+        "relevant_total": 81
+      },
+      "11": {
+        "ndcg": 0.359409,
+        "precision": 0.8,
+        "recall": 0.04954954954954955,
+        "reciprocal_rank": 0.5,
+        "relevant_total": 222
+      },
+      "12": {
+        "ndcg": 0.069431,
+        "precision": 0.2,
+        "recall": 0.12903225806451613,
+        "reciprocal_rank": 0.5,
+        "relevant_total": 31
+      },
+      "13": {
+        "ndcg": 0.523615,
+        "precision": 0.8,
+        "recall": 0.18023255813953487,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 172
+      },
+      "14": {
+        "ndcg": 0.392081,
+        "precision": 0.4,
+        "recall": 0.32558139534883723,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 43
+      },
+      "15": {
+        "ndcg": 0.360533,
+        "precision": 0.4,
+        "recall": 0.03825136612021858,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 366
+      },
+      "16": {
+        "ndcg": 0.541774,
+        "precision": 0.6,
+        "recall": 0.043795620437956206,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 685
+      },
+      "17": {
+        "ndcg": 0.652957,
+        "precision": 1.0,
+        "recall": 0.14749262536873156,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 339
+      },
+      "18": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 135
+      },
+      "19": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.06818181818181818,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 88
+      },
+      "2": {
+        "ndcg": 0.040742,
+        "precision": 0.0,
+        "recall": 0.16666666666666666,
+        "reciprocal_rank": 0.14285714285714285,
+        "relevant_total": 30
+      },
+      "20": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.03896103896103896,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 77
+      },
+      "21": {
+        "ndcg": 0.149953,
+        "precision": 0.4,
+        "recall": 0.18055555555555555,
+        "reciprocal_rank": 0.5,
+        "relevant_total": 144
+      },
+      "22": {
+        "ndcg": 0.722458,
+        "precision": 1.0,
+        "recall": 0.10675039246467818,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 637
+      },
+      "23": {
+        "ndcg": 0.135685,
+        "precision": 0.0,
+        "recall": 0.1834862385321101,
+        "reciprocal_rank": 0.125,
+        "relevant_total": 109
+      },
+      "24": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.03333333333333333,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 60
+      },
+      "25": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 16
+      },
+      "26": {
+        "ndcg": 0.461022,
+        "precision": 0.6,
+        "recall": 0.16883116883116883,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 154
+      },
+      "27": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.05,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 40
+      },
+      "28": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.09433962264150944,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 53
+      },
+      "29": {
+        "ndcg": 0.776422,
+        "precision": 1.0,
+        "recall": 0.3783783783783784,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 74
+      },
+      "3": {
+        "ndcg": 0.653889,
+        "precision": 0.6,
+        "recall": 0.09217877094972067,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 358
+      },
+      "30": {
+        "ndcg": 0.579965,
+        "precision": 0.8,
+        "recall": 0.37209302325581395,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 129
+      },
+      "4": {
+        "ndcg": 0.465275,
+        "precision": 0.8,
+        "recall": 0.11182108626198083,
+        "reciprocal_rank": 0.5,
+        "relevant_total": 313
+      },
+      "5": {
+        "ndcg": 0.0,
+        "precision": 0.0,
+        "recall": 0.07407407407407407,
+        "reciprocal_rank": 0.0,
+        "relevant_total": 27
+      },
+      "6": {
+        "ndcg": 0.141856,
+        "precision": 0.2,
+        "recall": 0.06666666666666667,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 75
+      },
+      "7": {
+        "ndcg": 0.220092,
+        "precision": 0.2,
+        "recall": 0.14,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 150
+      },
+      "8": {
+        "ndcg": 0.629366,
+        "precision": 0.8,
+        "recall": 0.171875,
+        "reciprocal_rank": 1.0,
+        "relevant_total": 128
+      },
+      "9": {
+        "ndcg": 0.336993,
+        "precision": 0.4,
+        "recall": 0.19148936170212766,
+        "reciprocal_rank": 0.5,
+        "relevant_total": 47
+      }
+    },
+    "query_count": 30,
+    "recall@100": 0.13110645074167812
+  },
+  "official_pmcid_list_sha256": "bf11d7584cd4fe50c524216423642456623c8598ab5b7c1fd02ad52ee9ab38c0",
+  "official_pmcid_set_sha256": "e0856c403fcf1e222aa61a08700552d22eca3a3efacc27ddd4cf03ebc6a60970",
+  "qrels_topics": 30,
+  "query_field": "summary",
+  "query_mode": "or",
+  "ranking_depth": 1000,
+  "resources": {
+    "gate_seconds": 1282.207,
+    "peak_rss_bytes": 185663488,
+    "search_seconds": 8844.276,
+    "storage": {
+      "database_bytes": 24522416128,
+      "shm_bytes": 32768,
+      "wal_bytes": 0
+    }
+  },
+  "run_name": "sparkpmc",
+  "runfile": "run-or.trec",
+  "runtime": {
+    "generated_at_utc": "2026-12-29T07:28:09.015171+00:00",
+    "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "python": "3.12.16 (main, Oct 26 2026, 02:48:44) [GCC 15.2.0]"
+  },
+  "snapshot_date": "2014-01-21",
+  "source_identity_sha256": "b0bc6f61618c45863fdae68aa93b878e77d63376d5f804a2ec2168b929c67934",
+  "source_manifest_sha256": "ab62b55f180cc8c857614aa5b4384145c5c860cdabf4342b3fda95349800155e",
+  "topics": 30
+}

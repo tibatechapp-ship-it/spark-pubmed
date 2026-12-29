@@ -1,0 +1,47 @@
+{
+  "bundle_count": 4,
+  "bundles": [
+    {
+      "accept_ranges": true,
+      "content_length": 1958971361,
+      "etag": "\"615e556b28ca2b633476dbc99f903de1-117\"",
+      "last_modified": "Wed, 28 Aug 2024 19:33:16 GMT",
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-00.tar.gz",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-00.tar.gz"
+    },
+    {
+      "accept_ranges": true,
+      "content_length": 3038214436,
+      "etag": "\"e67af66a7eaba443537d6b3ca96b3cb2-182\"",
+      "last_modified": "Wed, 28 Aug 2024 19:34:21 GMT",
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-01.tar.gz",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-01.tar.gz"
+    },
+    {
+      "accept_ranges": true,
+      "content_length": 3133121435,
+      "etag": "\"72436700640b6b8a2875f2ed12a4c030-187\"",
+      "last_modified": "Wed, 28 Aug 2024 19:35:55 GMT",
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-02.tar.gz",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-02.tar.gz"
+    },
+    {
+      "accept_ranges": true,
+      "content_length": 2161685233,
+      "etag": "\"aa964010c6cfee01ebf38e64be565211-129\"",
+      "last_modified": "Wed, 28 Aug 2024 19:34:24 GMT",
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-03.tar.gz",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-03.tar.gz"
+    }
+  ],
+  "collection": "TREC CDS 2015 PMC Open Access Subset",
+  "compressed_bytes_total": 10291992465,
+  "compressed_gib_total": 9.59,
+  "enough_for_download_only": true,
+  "expected_articles": 733328,
+  "expected_valid_pmcids": 733328,
+  "free_bytes": 91908321280,
+  "free_gib": 85.6,
+  "snapshot_date": "2014-01-21",
+  "warning": "This checks space for archive downloads only; it does not certify space for extraction, indexing, snapshots, or evaluation artifacts."
+}
