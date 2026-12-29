@@ -1,14 +1,24 @@
 SPARK PROPRIETARY LICENSE
 ALL RIGHTS RESERVED
 
-Copyright (c) 2026 SPARK Project and its respective rights holders.
+Copyright (c) 2026 Maged AlGobati. All rights reserved.
 
 1. OWNERSHIP
-All rights, title, and interest in and to the SPARK software, source code,
-object code, architecture, designs, documentation, and project materials are
-reserved by their respective copyright and intellectual-property owners.
-Nothing in this notice transfers ownership to any user, contributor, recipient,
-or other person.
+Maged AlGobati is the designated personal owner of the SPARK project and of
+all intellectual-property rights in SPARK that he owns or has lawfully
+acquired or received by written assignment. This notice does not claim
+ownership of third-party materials or of contributor-authored material
+whose rights have not been legally transferred to him.
+
+A person's status as a contributor, reviewer, maintainer, or collaborator
+does not by itself grant that person co-ownership of the SPARK project,
+a share in its project-level intellectual property, or authority to license
+the project on behalf of its owner. Copyright in an independently authored
+contribution remains with its author unless and until it is transferred by
+a valid written assignment or otherwise lawfully vests in Maged AlGobati.
+
+Nothing in this notice itself effects an assignment of rights that has not
+been separately and validly executed.
 
 2. NO LICENSE GRANTED
 Except for the limited access necessary to view this publicly accessible
