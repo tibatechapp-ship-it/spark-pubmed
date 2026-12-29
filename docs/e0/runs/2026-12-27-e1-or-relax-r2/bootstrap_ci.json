@@ -1,14 +1,15 @@
 {
   "mrr_at_10": {
-    "point_estimate": 0.463468253968254,
-    "ci95_low": 0.35003968253968254,
-    "ci95_high": 0.5780793650793651,
+    "point_estimate": 0.503468253968254,
+    "ci95_low": 0.3905793650793651,
+    "ci95_high": 0.6184126984126984,
     "resamples": 10000,
-    "seed": 20261227
+    "seed": 20261227,
+    "note": "Regenerated 2026-12-29 from this run's frozen per_query_comparison.json MRR@10 values (paired query bootstrap of the per-query point estimates, seed 20261227). The previous artifact stored delta-convention figures (E1 minus baseline: 0.463468 / 0.96) under the point-estimate keys, with no convention note, contradicting experiment_run_manifest.json in this directory (mrr_at_10 = 0.5034682539682539). Verified: r1 and r2 per-query mrr_or arrays are identical, means match the manifest, and the recomputed CI matches the corrected r1 file exactly."
   },
   "pooled_recall_at_100": {
-    "point_estimate": 0.96,
-    "ci95_low": 0.9,
+    "point_estimate": 1.0,
+    "ci95_low": 1.0,
     "ci95_high": 1.0,
     "resamples": 10000,
     "seed": 20261227
