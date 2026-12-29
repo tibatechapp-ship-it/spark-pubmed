@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts import ingest_trec_cds_pmc as mod
 from scripts.ingest_trec_cds_pmc import (
     PmcIngestError,
     _load_official_pmcid_inventory,
@@ -245,6 +246,18 @@ class TestPmcNxmlIngestion(unittest.TestCase):
             result = build_verified_collection(root, members={0: {"12340.nxml": payload}})
             self.assertEqual(result["documents"], 4)
             self.assertEqual(result["documents_without_searchable_text"], 1)
+
+    def test_not_well_formed_member_is_indexed_empty_and_counted(self):
+        with self.assertRaisesRegex(mod.MalformedNxmlError, "malformed NXML"):
+            parse_pmc_nxml(b"<article><body>ab", member_name="2771650.nxml")
+        payload = b'<article><article-id pub-id-type="pmc">12340</article-id><body>a\x0cb'
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result = build_verified_collection(
+                root, members={0: {"12340.nxml": payload}}
+            )
+            self.assertEqual(result["documents"], 4)
+            self.assertEqual(result["documents_with_unparseable_nxml"], 1)
 
     def test_rejects_entity_declarations(self):
         payload = (

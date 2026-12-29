@@ -51,6 +51,17 @@ class CollectionError(RuntimeError):
     """Raised when the official snapshot cannot be acquired or verified."""
 
 
+class MalformedNxmlError(CollectionError):
+    """An official member that is not well-formed XML.
+
+    The organizers' archives contain such members. They stay documents of the
+    collection: the verifier counts and lists them instead of refusing the
+    archive, and the importer indexes them with no searchable text. Unsafe
+    input (entity declarations, unsafe paths) is NOT covered by this class
+    and still fails closed.
+    """
+
+
 class _TrustedRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse redirects that leave HTTPS or the organizers' published hosts."""
 
@@ -241,8 +252,12 @@ def _pmcid_from_nxml(stream, member_name: str) -> str:
     try:
         with guard(stream) as safe_stream:
             root = ET.parse(safe_stream).getroot()
-    except (ET.ParseError, ValueError) as exc:
-        raise CollectionError(f"invalid or unsafe NXML document: {member_name}: {exc}") from exc
+    except ValueError as exc:  # spark.xml_guard: entity declarations etc.
+        raise CollectionError(f"unsafe NXML document: {member_name}: {exc}") from exc
+    except ET.ParseError as exc:
+        raise MalformedNxmlError(
+            f"malformed NXML document: {member_name}: {exc}"
+        ) from exc
     found = []
     for node in root.iter():
         if node.tag.rsplit("}", 1)[-1] == "article-id":
@@ -271,6 +286,7 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
     mismatches: list[dict[str, str]] = []
     embedded_seen: set[str] = set()
     embedded_collisions: set[str] = set()
+    malformed: list[dict[str, str]] = []
     try:
         with tarfile.open(path, mode="r:gz") as archive:
             for member in archive:
@@ -285,19 +301,32 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
                 extracted = archive.extractfile(member)
                 if extracted is None:
                     raise CollectionError(f"cannot read archive member: {member.name}")
-                with extracted:
-                    identifier, embedded = _pmcid_from_nxml(extracted, member.name)
+                try:
+                    with extracted:
+                        identifier, embedded = _pmcid_from_nxml(extracted, member.name)
+                except MalformedNxmlError as exc:
+                    # Not well-formed XML: still a document of the collection,
+                    # keyed by filename, indexed later with no searchable text.
+                    malformed.append({
+                        "member": member.name,
+                        "pmcid": PurePosixPath(member.name).stem,
+                        "error": str(exc).split(": ", 2)[-1],
+                    })
+                    identifier, embedded = PurePosixPath(member.name).stem, ""
                 nxml_count += 1
                 if identifier in identifiers:
                     duplicate_ids.add(identifier)
                 identifiers.add(identifier)
-                if embedded != identifier:
+                if embedded == "":
+                    pass  # malformed member: nothing to compare
+                elif embedded != identifier:
                     mismatches.append(
                         {"member": member.name, "pmcid": identifier, "embedded_pmcid": embedded}
                     )
-                if embedded in embedded_seen:
-                    embedded_collisions.add(embedded)
-                embedded_seen.add(embedded)
+                if embedded:
+                    if embedded in embedded_seen:
+                        embedded_collisions.add(embedded)
+                    embedded_seen.add(embedded)
     except (tarfile.TarError, OSError) as exc:
         raise CollectionError(f"invalid or unreadable tar.gz bundle {path}: {exc}") from exc
 
@@ -316,6 +345,8 @@ def verify_bundle(path: Path) -> tuple[dict[str, Any], set[str]]:
         "embedded_pmcid_mismatches": len(mismatches),
         "embedded_pmcid_mismatch_members": mismatches,
         "embedded_pmcid_collisions": len(embedded_collisions),
+        "malformed_members": len(malformed),
+        "malformed_member_list": malformed,
     }, identifiers)
 
 
@@ -446,6 +477,9 @@ def prepare(output: Path, *, download: bool, verify_only: bool = False) -> dict[
     manifest["valid_pmcids_without_article"] = len(official_ids - all_identifiers)
     manifest["embedded_pmcid_mismatch_members_total"] = sum(
         item.get("embedded_pmcid_mismatches", 0) for item in manifest["bundles"]
+    )
+    manifest["malformed_members_total"] = sum(
+        item.get("malformed_members", 0) for item in manifest["bundles"]
     )
     manifest["verified_at_utc_epoch"] = int(time.time())
     target = output / "trec-cds-2015-pmc-manifest.json"

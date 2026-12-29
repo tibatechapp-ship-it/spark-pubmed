@@ -16,7 +16,7 @@ import tarfile
 import time
 import xml.etree.ElementTree as ET
 from contextlib import closing
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from spark.xml_guard import guard
@@ -42,6 +42,10 @@ class PmcIngestError(RuntimeError):
     """Raised when a TREC PMC source or document violates its contract."""
 
 
+class MalformedNxmlError(PmcIngestError):
+    """An official member that is not well-formed XML (recorded, indexed empty)."""
+
+
 def _node_text(node: ET.Element | None) -> str:
     if node is None:
         return ""
@@ -60,8 +64,10 @@ def parse_pmc_nxml(payload: bytes, *, member_name: str) -> dict[str, str]:
     try:
         with guard(io.BytesIO(payload)) as safe_stream:
             root = ET.parse(safe_stream).getroot()
-    except (ET.ParseError, ValueError) as exc:
-        raise PmcIngestError(f"invalid or unsafe NXML {member_name}: {exc}") from exc
+    except ValueError as exc:  # spark.xml_guard: entity declarations etc.
+        raise PmcIngestError(f"unsafe NXML {member_name}: {exc}") from exc
+    except ET.ParseError as exc:
+        raise MalformedNxmlError(f"malformed NXML {member_name}: {exc}") from exc
 
     ids: set[str] = set()
     for node in root.iter():
@@ -186,7 +192,17 @@ def ingest_archive(connection: sqlite3.Connection, archive_path: Path) -> dict[s
                     raise PmcIngestError(f"cannot read archive member: {member.name}")
                 with stream:
                     payload = stream.read(MAX_NXML_BYTES + 1)
-                record = parse_pmc_nxml(payload, member_name=member.name)
+                try:
+                    record = parse_pmc_nxml(payload, member_name=member.name)
+                except MalformedNxmlError:
+                    # Official bundles contain not-well-formed members. The
+                    # document still exists in the collection: index it with
+                    # no text and no embedded PMCID (never a valid value), so
+                    # the corpus count stays reconcilable and it is countable.
+                    record = {
+                        "pmcid": PurePosixPath(member.name).stem, "embedded_pmcid": "",
+                        "title": "", "abstract": "", "body": "",
+                    }
                 connection.execute(
                     """INSERT INTO pmc_docs(
                            pmcid, title, abstract, body, doc_sha256,
@@ -464,6 +480,9 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         embedded_mismatches_total = connection.execute(
             "SELECT COUNT(*) FROM pmc_docs WHERE embedded_pmcid != pmcid"
         ).fetchone()[0]
+        unparseable_total = connection.execute(
+            "SELECT COUNT(*) FROM pmc_docs WHERE embedded_pmcid=''"
+        ).fetchone()[0]
         without_text_total = connection.execute(
             "SELECT COUNT(*) FROM pmc_docs WHERE title='' AND abstract='' AND body=''"
         ).fetchone()[0]
@@ -489,6 +508,7 @@ def ingest_verified_collection(manifest_path: Path, archives_dir: Path, database
         "valid_pmcids_without_article": valid_without_article,
         "embedded_pmcid_mismatches": embedded_mismatches_total,
         "documents_without_searchable_text": without_text_total,
+        "documents_with_unparseable_nxml": unparseable_total,
         "source_manifest_sha256": manifest_sha256,
         "source_identity_sha256": source_identity_sha256,
         "official_pmcid_list_sha256": metadata["official_pmcid_list_sha256"],

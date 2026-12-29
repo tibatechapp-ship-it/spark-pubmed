@@ -160,7 +160,12 @@ records a content hash per document, and checks that both the document table
 and FTS5 index contain exactly 733,138 rows, that every indexed PMCID is in
 the valid list, and that the FTS5 `integrity-check` and SQLite `quick_check`
 pass. Members without any title, abstract or body exist in the official
-bundles (17 of 200,000 in `pmc-text-00`; front matter and author lists only)
+bundles (17 of 200,000 in `pmc-text-00`; front matter and author lists only);
+others are not well-formed XML at all (`pmc-text-01/09/2771650.nxml` failed
+with "not well-formed (invalid token)" during the full run on a
+GitHub-hosted runner). Malformed members are listed in the manifest
+(`malformed_member_list`) and, like the text-less ones, indexed with no text
+and no embedded PMCID; the import reports `documents_with_unparseable_nxml`
 and are indexed with empty text so the corpus count stays reconcilable; the
 import reports them as `documents_without_searchable_text`. In the same
 bundle 82,707 members have an abstract but no body. It then checkpoints the WAL on a closed-then-reopened connection and

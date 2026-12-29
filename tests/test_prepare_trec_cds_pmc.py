@@ -307,6 +307,41 @@ class TestTrecCdsPmcPreparation(unittest.TestCase):
             ):
                 prepare(root, download=False, verify_only=True)
 
+    def test_not_well_formed_member_is_counted_listed_and_still_a_document(self):
+        # Official pmc-text-01 contains a member that is not well-formed XML
+        # (measured on the organizers' archive); the archive is the authority.
+        broken = b'<article><article-id pub-id-type="pmc">12345</article-id><body>ab'
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "pmc-text-01.tar.gz"
+            with tarfile.open(path, "w:gz") as archive:
+                intact = b'<article><article-id pub-id-type="pmc">2771651</article-id></article>'
+                for name, payload in (("2771650.nxml", broken), ("2771651.nxml", intact)):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    archive.addfile(info, io.BytesIO(payload))
+            summary, identifiers = verify_bundle(path)
+        self.assertEqual(identifiers, {"2771650", "2771651"})
+        self.assertEqual(summary["nxml_members"], 2)
+        self.assertEqual(summary["malformed_members"], 1)
+        self.assertEqual(
+            [m["pmcid"] for m in summary["malformed_member_list"]], ["2771650"]
+        )
+        self.assertIn("not well-formed", summary["malformed_member_list"][0]["error"])
+
+    def test_unsafe_xml_is_still_refused_not_recorded(self):
+        payload = (
+            b'<!DOCTYPE article [<!ENTITY x "expanded">]>'
+            b'<article><article-id pub-id-type="pmc">12345</article-id></article>'
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "bad.tar.gz"
+            with tarfile.open(path, "w:gz") as archive:
+                info = tarfile.TarInfo("12345.nxml")
+                info.size = len(payload)
+                archive.addfile(info, io.BytesIO(payload))
+            with self.assertRaisesRegex(CollectionError, "unsafe NXML"):
+                verify_bundle(path)
+
     def test_rejects_non_regular_archive_members(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "bad.tar.gz"

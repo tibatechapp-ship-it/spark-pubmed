@@ -14,7 +14,12 @@ Keep a Changelog; versioning follows SemVer.
   mismatch is recorded instead of rejected (105 of 200,000 in `pmc-text-00`),
   so `--download` no longer refuses the official bundles. 17 members of that
   bundle have no title, abstract or body and used to abort the import; they
-  are now indexed as empty documents and counted. Bundles are fetched
+  are now indexed as empty documents and counted.
+* The official `pmc-text-01` contains a member that is not well-formed XML
+  (`2771650.nxml`), which made the verifier refuse the organizers' archive
+  five minutes into a full download. Malformed members are now listed in the
+  manifest and indexed with no text; entity declarations and unsafe paths
+  are still refused. Bundles are fetched
   from `data.lhncbc.nlm.nih.gov` and redirects are limited to the two official
   hosts; the evaluator's topics file goes through the XML entity guard; PMCID
   gates accept ASCII digits only; importer/evaluator connections are closed
