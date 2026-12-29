@@ -60,6 +60,23 @@ EXPECTED_VALID_PMCIDS = 733_328
 KNOWN_OFFICIAL_LIST_SHA256 = "bf11d7584cd4fe50c524216423642456623c8598ab5b7c1fd02ad52ee9ab38c0"
 
 
+def peak_rss_bytes() -> int | None:
+    """Return process peak RSS in bytes where the platform exposes it.
+
+    Linux reports ru_maxrss in KiB, macOS reports bytes. Windows does not
+    provide the resource module; return None rather than failing the entire
+    corpus import/evaluation or recording a fabricated zero.
+    """
+    try:
+        import resource
+    except ImportError:
+        return None
+    import sys
+
+    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(value if sys.platform == "darwin" else value * 1024)
+
+
 def is_numeric_pmcid(value: str) -> bool:
     """Accept only ASCII digits.
 
