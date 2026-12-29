@@ -35,42 +35,16 @@ not, to the extent permitted by applicable law:
   SPARK code into another product, service, repository, or project;
 - sublicense, sell, rent, publish, make available, or commercially exploit
   SPARK or any portion of it;
-- use SPARK code or materials to build, train, fine-tune, align, evaluate,
-  benchmark, validate, or improve any machine-learning or artificial-
-  intelligence model, system, agent, dataset, or service;
-- ingest, crawl, scrape, index, cache, embed, vectorize, tokenize, or otherwise
-  collect SPARK source code or project materials for AI training, retrieval-
-  augmented generation (RAG), code completion, code search, model evaluation,
-  or dataset creation;
-- use SPARK code, outputs, architecture, prompts, tests, documentation, or
-  other project materials for model distillation, synthetic-data generation,
-  code reconstruction, automated reimplementation, or creation of a
-  substantially similar or competing implementation;
-- submit SPARK code or non-public project materials to an AI service or
-  third-party model for analysis, processing, training, or retention where
-  that use is not expressly authorized in writing by the rights holder;
-- use automated agents, bots, crawlers, or other automated means to extract
-  substantial portions of SPARK or to reproduce its protected expression,
-  structure, or implementation.
 
-These restrictions apply only to SPARK-owned material and only to the extent
-permitted by applicable law. They do not restrict independent development
-without use of SPARK-protected material, lawful interoperability, or rights
-in third-party materials governed by their own licenses.
 
-4. AI, AUTOMATED COLLECTION, AND MACHINE-LEARNING RESTRICTIONS
-No permission is granted to use SPARK-owned material as training data, fine-
-tuning data, evaluation data, retrieval corpus, embedding corpus, or input for
-machine-learning or artificial-intelligence systems. No permission is granted
-to reproduce SPARK-owned code or protected project materials through an AI
-system, including by prompting, code-generation, agentic, or distillation
-workflows. Any exception requires prior, specific written authorization that
-identifies the permitted materials, purposes, systems, retention, and duration.
-
-A public Git hosting service may technically permit viewing, forking, or
-cloning. Such technical availability is not, by itself, a license for uses
-prohibited by this notice. This notice does not claim to technically block
-access, copying, or crawling.
+4. PUBLIC REPOSITORY AND PERMITTED ACCESS
+The public availability of this repository, or technical access provided by
+a hosting platform, does not grant permission to copy, modify, redistribute,
+sublicense, publish, or commercially exploit SPARK-owned materials. Any such
+use requires prior written permission or a separate written license from the
+rights holder. This notice governs permissions to the extent permitted by
+applicable law; it does not claim to technically prevent access to a public
+repository.
 
 5. WRITTEN AUTHORIZATION AND ASSIGNMENT
 Any exception must be set out in a prior written license or authorization
@@ -80,23 +54,23 @@ must be made through a separate written assignment instrument signed by the
 relevant assignor and assignee. Permission to use the software does not, by
 itself, transfer or assign ownership.
 
-5. THIRD-PARTY MATERIALS
+6. THIRD-PARTY MATERIALS
 This notice applies only to material owned by the SPARK rights holders.
 Third-party software, datasets, publications, model weights, and other
 materials remain subject to their own licenses, terms, and applicable
 reuse policies. No rights are claimed over material that SPARK does not own.
 
-6. FUTURE CONTRIBUTIONS
+7. FUTURE CONTRIBUTIONS
 If contributions from other persons are accepted in the future, their
 copyright and licensing terms must be addressed in a separate written
 agreement before those contributions are treated as owned by the project
 owner or distributed under project-specific terms.
 
-7. NO WARRANTY
+8. NO WARRANTY
 To the maximum extent permitted by applicable law, SPARK is provided "AS IS",
 without warranties or conditions of any kind, express or implied.
 
-8. RESERVATION OF RIGHTS
+9. RESERVATION OF RIGHTS
 All rights not expressly granted in a separate written agreement are reserved.
 Unauthorized use may result in enforcement of applicable legal rights.
 
