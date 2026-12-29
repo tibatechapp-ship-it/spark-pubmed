@@ -4,21 +4,21 @@ ALL RIGHTS RESERVED
 Copyright (c) 2026 Maged AlGobati. All rights reserved.
 
 1. OWNERSHIP
-Maged AlGobati is the designated personal owner of the SPARK project and of
-all intellectual-property rights in SPARK that he owns or has lawfully
-acquired or received by written assignment. This notice does not claim
-ownership of third-party materials or of contributor-authored material
-whose rights have not been legally transferred to him.
+SPARK is an individually developed project created and owned by Maged
+AlGobati. The copyright and other intellectual-property rights in the
+original SPARK code, architecture, project-specific designs, and original
+documentation authored by Maged AlGobati are reserved to him, subject to
+applicable law.
 
-A person's status as a contributor, reviewer, maintainer, or collaborator
-does not by itself grant that person co-ownership of the SPARK project,
-a share in its project-level intellectual property, or authority to license
-the project on behalf of its owner. Copyright in an independently authored
-contribution remains with its author unless and until it is transferred by
-a valid written assignment or otherwise lawfully vests in Maged AlGobati.
+No other person has contributed authorship to the project as represented by
+the project owner. Use of public or open-source libraries and tools does not
+transfer ownership of those libraries or tools to Maged AlGobati, and does
+not reduce his rights in original SPARK material. Each third-party component
+remains governed by its own license and terms.
 
-Nothing in this notice itself effects an assignment of rights that has not
-been separately and validly executed.
+This notice does not claim ownership of public/open-source libraries,
+third-party code, datasets, publications, model weights, or other materials
+not authored and owned by Maged AlGobati.
 
 2. NO LICENSE GRANTED
 Except for the limited access necessary to view this publicly accessible
@@ -52,12 +52,11 @@ Third-party software, datasets, publications, model weights, and other
 materials remain subject to their own licenses, terms, and applicable
 reuse policies. No rights are claimed over material that SPARK does not own.
 
-6. CONTRIBUTIONS
-A contribution does not automatically transfer the contributor's copyright
-or other intellectual-property rights. Contributions may be included or
-relicensed only under the terms of a separate written agreement with the
-relevant rights holder. The project must not represent that it owns a
-contribution unless it has a valid legal basis to do so.
+6. FUTURE CONTRIBUTIONS
+If contributions from other persons are accepted in the future, their
+copyright and licensing terms must be addressed in a separate written
+agreement before those contributions are treated as owned by the project
+owner or distributed under project-specific terms.
 
 7. NO WARRANTY
 To the maximum extent permitted by applicable law, SPARK is provided "AS IS",
