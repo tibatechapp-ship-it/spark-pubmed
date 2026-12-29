@@ -52,8 +52,9 @@ jobs:
           rm -f "$RUNNER_TEMP/slice"
 
   evaluate:
-    # Only when the selector file says "evaluate" (sha-256 of "evaluate\n").
-    if: ${{ hashFiles('.github/trec_pmc_eval_stage.txt') == 'c01128c62addfaef29e0e283c2ae73f6b95f1fec9b79ecfcae368a34b349dc1d' }}
+    # Job-level `if: hashFiles(...)` cannot see the file before checkout on a
+    # push (measured: both jobs skipped), so the selector is read after
+    # checkout and gates every later step.
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -61,22 +62,30 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      - name: Read the stage selector
+        id: stage
+        run: echo "run=$([ "$(tr -d '[:space:]' < .github/trec_pmc_eval_stage.txt)" = evaluate ] && echo true || echo false)"
       - name: Set up Python
+        if: steps.stage.outputs.run == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install the package and the evaluation extra
+        if: steps.stage.outputs.run == 'true'
         run: python -m pip install -e ".[eval]"
       - name: Show the revision under test
+        if: steps.stage.outputs.run == 'true'
         run: |
           git rev-parse HEAD | tee "$RUNNER_TEMP/revision.txt"
           python --version; python -c "import ir_measures, sqlite3; print('ir-measures', ir_measures.__name__, 'sqlite', sqlite3.sqlite_version)"
           df -h / | tee "$RUNNER_TEMP/df_start.txt"; free -g | tee "$RUNNER_TEMP/free.txt"; nproc | tee -a "$RUNNER_TEMP/free.txt"
       - name: Preflight (metadata only)
+        if: steps.stage.outputs.run == 'true'
         run: |
           mkdir -p "$DATA"
           python scripts/prepare_trec_cds_pmc.py --output "$DATA" --preflight | tee "$DATA/preflight.json"
       - name: Download and verify the four official bundles
+        if: steps.stage.outputs.run == 'true'
         run: |
           date -u +%FT%TZ > "$DATA/download.started"
           /usr/bin/time -v python scripts/prepare_trec_cds_pmc.py --output "$DATA" --download > "$DATA/prepare.json" 2> "$DATA/prepare.time.txt"
@@ -86,6 +95,7 @@ jobs:
           (cd "$DATA" && sha256sum *.tar.gz pmcid.list.txt trec-cds-2015-pmc-manifest.json > "$DATA/sha256sums.txt")
           cat "$DATA/sha256sums.txt"
       - name: Fetch the official topics and qrels from NIST
+        if: steps.stage.outputs.run == 'true'
         run: |
           cd "$DATA"
           curl -sSfL -D topics.headers.txt -A "SPARK-TREC-CDS-corpus-preparer/1.0" -o topics-2015-A.xml https://trec.nist.gov/data/clinical/topics-2015-A.xml
@@ -93,6 +103,7 @@ jobs:
           date -u +%FT%TZ > nist.downloaded
           sha256sum topics-2015-A.xml qrels-treceval-2015.txt | tee nist.sha256
       - name: Import the full collection
+        if: steps.stage.outputs.run == 'true'
         run: |
           date -u +%FT%TZ > "$DATA/import.started"
           /usr/bin/time -v python scripts/ingest_trec_cds_pmc.py --manifest "$DATA/trec-cds-2015-pmc-manifest.json" --archives-dir "$DATA" --db "$DATA/trec-cds-2015.sqlite3" > "$DATA/ingest.json" 2> "$DATA/ingest.time.txt"
@@ -101,6 +112,7 @@ jobs:
           ls -l "$DATA"/*.sqlite3* > "$DATA/db.listing.txt"; cat "$DATA/db.listing.txt"
           rm -f "$DATA"/*.tar.gz   # archives are verified and hashed; free the disk
       - name: Evaluate AND and OR arms on the official topics and qrels
+        if: steps.stage.outputs.run == 'true'
         run: |
           cd "$DATA"
           for mode in and or; do
@@ -111,7 +123,7 @@ jobs:
           done
           ls -l results
       - name: Upload evidence (manifest, hashes, logs, runfiles, metrics, freeze)
-        if: always()
+        if: always() && steps.stage.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: trec-cds-2015-pmc-full-eval-${{ github.sha }}
