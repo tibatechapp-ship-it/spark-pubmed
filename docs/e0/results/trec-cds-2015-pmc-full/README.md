@@ -47,3 +47,9 @@ long-narrative collapse of token conjunction, now measured on the full corpus.
   not comparable to these numbers.
 - No MeSH, embeddings or reranking were used; nothing was tuned on the
   judgments.
+- The aggregate metrics were independently reproduced from the committed
+  runfiles and the official qrels with a from-scratch trec_eval-convention
+  implementation (linear gain, log2(rank+1)); all four numbers match to six
+  decimals. An exponential-gain variant gives nDCG@10 = 0.25340 (OR); the
+  tools follow the declared trec_eval/ir-measures convention, which the
+  ir-measures cross-check confirms.
