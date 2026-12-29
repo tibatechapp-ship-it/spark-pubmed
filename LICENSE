@@ -1,21 +1,61 @@
-MIT License
+SPARK PROPRIETARY LICENSE
+ALL RIGHTS RESERVED
 
-Copyright (c) 2026 SPARK contributors
+Copyright (c) 2026 SPARK Project and its respective rights holders.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. OWNERSHIP
+All rights, title, and interest in and to the SPARK software, source code,
+object code, architecture, designs, documentation, and project materials are
+reserved by their respective copyright and intellectual-property owners.
+Nothing in this notice transfers ownership to any user, contributor, recipient,
+or other person.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. NO LICENSE GRANTED
+Except for the limited access necessary to view this publicly accessible
+repository through GitHub and any rights that cannot lawfully be excluded,
+no license or other permission is granted, whether express, implied, by
+estoppel, or otherwise.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. PROHIBITED USE WITHOUT PRIOR WRITTEN PERMISSION
+Without prior written permission from the applicable rights holder, you may
+not, to the extent permitted by applicable law:
+- copy, reproduce, download for reuse, or redistribute any part of the
+  SPARK source code or project materials;
+- modify, adapt, translate, create derivative works from, or incorporate
+  SPARK code into another product, service, repository, or project;
+- sublicense, sell, rent, publish, make available, or commercially exploit
+  SPARK or any portion of it;
+- use SPARK code or materials to build, train, or improve another software
+  product or service.
+
+4. WRITTEN AUTHORIZATION AND ASSIGNMENT
+Any exception must be set out in a prior written license or authorization
+signed by the applicable rights holder or an expressly authorized
+representative. Any assignment or transfer of intellectual-property ownership
+must be made through a separate written assignment instrument signed by the
+relevant assignor and assignee. Permission to use the software does not, by
+itself, transfer or assign ownership.
+
+5. THIRD-PARTY MATERIALS
+This notice applies only to material owned by the SPARK rights holders.
+Third-party software, datasets, publications, model weights, and other
+materials remain subject to their own licenses, terms, and applicable
+reuse policies. No rights are claimed over material that SPARK does not own.
+
+6. CONTRIBUTIONS
+A contribution does not automatically transfer the contributor's copyright
+or other intellectual-property rights. Contributions may be included or
+relicensed only under the terms of a separate written agreement with the
+relevant rights holder. The project must not represent that it owns a
+contribution unless it has a valid legal basis to do so.
+
+7. NO WARRANTY
+To the maximum extent permitted by applicable law, SPARK is provided "AS IS",
+without warranties or conditions of any kind, express or implied.
+
+8. RESERVATION OF RIGHTS
+All rights not expressly granted in a separate written agreement are reserved.
+Unauthorized use may result in enforcement of applicable legal rights.
+
+For permission requests, contact the SPARK repository owner through the
+official repository contact channels.
