@@ -101,6 +101,8 @@ All SPARK-owned executable logic, orchestration, tests and adapters are Python. 
 
 E0 defines independent query authoring, dual relevance judgments, adjudication, pooled evaluation and metric denominator rules. Templates are not a populated benchmark. No retrieval-quality claim is valid until E0 is completed and frozen.
 
+**E0 status: pending independent sign-off.** CI runs `scripts/manifest_audit.py` in report-mode (`e0-audit` job, `e0-report.json` artifact) and records a reproducible benchmark smoke (`bench-smoke` job, `bench.json` artifact). The audit becomes a blocking gate only after independent sign-off; see [E0 sign-off gate](docs/e0/signoff/README.md#ci-integration).
+
 ## Reproducible experiment capsules
 
 Create a content-addressed record of the exact source and model artifacts used by a run:
