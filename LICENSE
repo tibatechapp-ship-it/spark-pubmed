@@ -35,10 +35,44 @@ not, to the extent permitted by applicable law:
   SPARK code into another product, service, repository, or project;
 - sublicense, sell, rent, publish, make available, or commercially exploit
   SPARK or any portion of it;
-- use SPARK code or materials to build, train, or improve another software
-  product or service.
+- use SPARK code or materials to build, train, fine-tune, align, evaluate,
+  benchmark, validate, or improve any machine-learning or artificial-
+  intelligence model, system, agent, dataset, or service;
+- ingest, crawl, scrape, index, cache, embed, vectorize, tokenize, or otherwise
+  collect SPARK source code or project materials for AI training, retrieval-
+  augmented generation (RAG), code completion, code search, model evaluation,
+  or dataset creation;
+- use SPARK code, outputs, architecture, prompts, tests, documentation, or
+  other project materials for model distillation, synthetic-data generation,
+  code reconstruction, automated reimplementation, or creation of a
+  substantially similar or competing implementation;
+- submit SPARK code or non-public project materials to an AI service or
+  third-party model for analysis, processing, training, or retention where
+  that use is not expressly authorized in writing by the rights holder;
+- use automated agents, bots, crawlers, or other automated means to extract
+  substantial portions of SPARK or to reproduce its protected expression,
+  structure, or implementation.
 
-4. WRITTEN AUTHORIZATION AND ASSIGNMENT
+These restrictions apply only to SPARK-owned material and only to the extent
+permitted by applicable law. They do not restrict independent development
+without use of SPARK-protected material, lawful interoperability, or rights
+in third-party materials governed by their own licenses.
+
+4. AI, AUTOMATED COLLECTION, AND MACHINE-LEARNING RESTRICTIONS
+No permission is granted to use SPARK-owned material as training data, fine-
+tuning data, evaluation data, retrieval corpus, embedding corpus, or input for
+machine-learning or artificial-intelligence systems. No permission is granted
+to reproduce SPARK-owned code or protected project materials through an AI
+system, including by prompting, code-generation, agentic, or distillation
+workflows. Any exception requires prior, specific written authorization that
+identifies the permitted materials, purposes, systems, retention, and duration.
+
+A public Git hosting service may technically permit viewing, forking, or
+cloning. Such technical availability is not, by itself, a license for uses
+prohibited by this notice. This notice does not claim to technically block
+access, copying, or crawling.
+
+5. WRITTEN AUTHORIZATION AND ASSIGNMENT
 Any exception must be set out in a prior written license or authorization
 signed by the applicable rights holder or an expressly authorized
 representative. Any assignment or transfer of intellectual-property ownership
