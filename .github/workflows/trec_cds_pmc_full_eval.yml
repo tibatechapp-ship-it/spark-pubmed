@@ -1,0 +1,142 @@
+name: TREC CDS 2015 PMC full evaluation
+
+# Runs the official TREC CDS 2015 PMC evaluation (download, import, AND/OR)
+# on a GitHub-hosted runner. Standard runners only; nothing here uses paid
+# larger runners. `probe` reports the live environment; `evaluate` runs the
+# full pipeline and uploads the evidence as an artifact.
+
+on:
+  # workflow_dispatch is only offered for workflows on the default branch, and
+  # this one must stay with PR #53, so pushes to this file (or to the stage
+  # selector) trigger a run. The stage is read from the selector file.
+  push:
+    branches: ["feat/trec-cds-official-pmc-corpus"]
+    paths:
+      - .github/workflows/trec_cds_pmc_full_eval.yml
+      - .github/trec_pmc_eval_stage.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trec-pmc-full-eval
+  cancel-in-progress: false
+
+env:
+  DATA: ${{ github.workspace }}/trec-data
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Report runner capacity
+        run: |
+          echo "runner: ${{ runner.image }} os=$(uname -r)"
+          nproc; free -g; df -h / /mnt "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
+          python3 --version
+          lscpu | grep -E "Model name|^CPU\(s\)"
+      - name: Check origin reachability and Range support (metadata only)
+        run: |
+          for i in 0 1 2 3; do
+            curl -sS -I -A "SPARK-TREC-CDS-corpus-preparer/1.0" \
+              "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-0$i.tar.gz" \
+              | grep -i -E "^HTTP|content-length|accept-ranges|last-modified"
+          done
+      - name: Measure download throughput on a 200 MB Range slice
+        run: |
+          curl -sS -L -r 0-209715199 -o "$RUNNER_TEMP/slice" -w "bytes=%{size_download} s=%{time_total} B/s=%{speed_download}\n" \
+            -A "SPARK-TREC-CDS-corpus-preparer/1.0" \
+            "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-00.tar.gz"
+          rm -f "$RUNNER_TEMP/slice"
+
+  evaluate:
+    # Job-level `if: hashFiles(...)` cannot see the file before checkout on a
+    # push (measured: both jobs skipped), so the selector is read after
+    # checkout and gates every later step.
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out the PR branch under test
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - name: Read the stage selector
+        id: stage
+        run: echo "run=$([ "$(tr -d '[:space:]' < .github/trec_pmc_eval_stage.txt)" = evaluate ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Set up Python
+        if: steps.stage.outputs.run == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the package and the evaluation extra
+        if: steps.stage.outputs.run == 'true'
+        run: python -m pip install -e ".[eval]"
+      - name: Show the revision under test
+        if: steps.stage.outputs.run == 'true'
+        run: |
+          git rev-parse HEAD | tee "$RUNNER_TEMP/revision.txt"
+          python --version; python -c "import ir_measures, sqlite3; print('ir-measures', ir_measures.__name__, 'sqlite', sqlite3.sqlite_version)"
+          df -h / | tee "$RUNNER_TEMP/df_start.txt"; free -g | tee "$RUNNER_TEMP/free.txt"; nproc | tee -a "$RUNNER_TEMP/free.txt"
+      - name: Preflight (metadata only)
+        if: steps.stage.outputs.run == 'true'
+        run: |
+          mkdir -p "$DATA"
+          python scripts/prepare_trec_cds_pmc.py --output "$DATA" --preflight | tee "$DATA/preflight.json"
+      - name: Download and verify the four official bundles
+        if: steps.stage.outputs.run == 'true'
+        run: |
+          date -u +%FT%TZ > "$DATA/download.started"
+          /usr/bin/time -v python scripts/prepare_trec_cds_pmc.py --output "$DATA" --download > "$DATA/prepare.json" 2> "$DATA/prepare.time.txt"
+          tail -n 25 "$DATA/prepare.time.txt"
+          date -u +%FT%TZ > "$DATA/download.finished"
+          ls -l --time-style=full-iso "$DATA"/*.tar.gz > "$DATA/bundles.listing.txt"
+          (cd "$DATA" && sha256sum *.tar.gz pmcid.list.txt trec-cds-2015-pmc-manifest.json > "$DATA/sha256sums.txt")
+          cat "$DATA/sha256sums.txt"
+      - name: Fetch the official topics and qrels from NIST
+        if: steps.stage.outputs.run == 'true'
+        run: |
+          cd "$DATA"
+          curl -sSfL -D topics.headers.txt -A "SPARK-TREC-CDS-corpus-preparer/1.0" -o topics-2015-A.xml https://trec.nist.gov/data/clinical/topics-2015-A.xml
+          curl -sSfL -D qrels.headers.txt -A "SPARK-TREC-CDS-corpus-preparer/1.0" -o qrels-treceval-2015.txt https://trec.nist.gov/data/clinical/qrels-treceval-2015.txt
+          date -u +%FT%TZ > nist.downloaded
+          sha256sum topics-2015-A.xml qrels-treceval-2015.txt | tee nist.sha256
+      - name: Import the full collection
+        if: steps.stage.outputs.run == 'true'
+        run: |
+          date -u +%FT%TZ > "$DATA/import.started"
+          /usr/bin/time -v python scripts/ingest_trec_cds_pmc.py --manifest "$DATA/trec-cds-2015-pmc-manifest.json" --archives-dir "$DATA" --db "$DATA/trec-cds-2015.sqlite3" > "$DATA/ingest.json" 2> "$DATA/ingest.time.txt"
+          tail -n 25 "$DATA/ingest.time.txt"
+          date -u +%FT%TZ > "$DATA/import.finished"
+          ls -l "$DATA"/*.sqlite3* > "$DATA/db.listing.txt"; cat "$DATA/db.listing.txt"
+          rm -f "$DATA"/*.tar.gz   # archives are verified and hashed; free the disk
+      - name: Evaluate AND and OR arms on the official topics and qrels
+        if: steps.stage.outputs.run == 'true'
+        run: |
+          cd "$DATA"
+          for mode in and or; do
+            date -u +%FT%TZ > "eval-$mode.started"
+            /usr/bin/time -v python "$GITHUB_WORKSPACE/scripts/evaluate_trec_cds_pmc.py" --db trec-cds-2015.sqlite3 --topics topics-2015-A.xml --qrels qrels-treceval-2015.txt --output-dir results --mode $mode > "eval-$mode.json" 2> "eval-$mode.time.txt"
+            tail -n 25 "eval-$mode.time.txt"
+            date -u +%FT%TZ > "eval-$mode.finished"
+          done
+          ls -l results
+      - name: Upload evidence (manifest, hashes, logs, runfiles, metrics, freeze)
+        if: always() && steps.stage.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: trec-cds-2015-pmc-full-eval-${{ github.sha }}
+          path: |
+            ${{ env.DATA }}/*.json
+            ${{ env.DATA }}/*.txt
+            ${{ env.DATA }}/*.started
+            ${{ env.DATA }}/*.finished
+            ${{ env.DATA }}/*.downloaded
+            ${{ env.DATA }}/nist.sha256
+            ${{ env.DATA }}/topics-2015-A.xml
+            ${{ env.DATA }}/results/
+          if-no-files-found: error
+          retention-days: 90
+# rerun: malformed-member handling
+# rerun: measured archive size

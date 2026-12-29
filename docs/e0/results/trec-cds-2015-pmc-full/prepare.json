@@ -1,0 +1,809 @@
+{
+  "bundles": [
+    {
+      "accept_ranges": true,
+      "already_present": false,
+      "archive_bytes": 1958971361,
+      "archive_sha256": "473ab56d5307e2074c3a9e57d2a0ee4ff65cf9bbe93da76a8d2646926c5bc9c9",
+      "bytes": 1958971361,
+      "content_length": 1958971361,
+      "document_key": "archive member filename PMCID; embedded PMCID is recorded, not matched",
+      "duplicate_pmcids": [],
+      "embedded_pmcid_collisions": 70,
+      "embedded_pmcid_mismatch_members": [
+        {
+          "embedded_pmcid": "2275395",
+          "member": "pmc-text-00/09/2275371.nxml",
+          "pmcid": "2275371"
+        },
+        {
+          "embedded_pmcid": "2025062",
+          "member": "pmc-text-00/26/2025022.nxml",
+          "pmcid": "2025022"
+        },
+        {
+          "embedded_pmcid": "2025061",
+          "member": "pmc-text-00/26/2025019.nxml",
+          "pmcid": "2025019"
+        },
+        {
+          "embedded_pmcid": "2024903",
+          "member": "pmc-text-00/26/2024857.nxml",
+          "pmcid": "2024857"
+        },
+        {
+          "embedded_pmcid": "2024892",
+          "member": "pmc-text-00/26/2024881.nxml",
+          "pmcid": "2024881"
+        },
+        {
+          "embedded_pmcid": "2024892",
+          "member": "pmc-text-00/26/2024846.nxml",
+          "pmcid": "2024846"
+        },
+        {
+          "embedded_pmcid": "2025062",
+          "member": "pmc-text-00/26/2025056.nxml",
+          "pmcid": "2025056"
+        },
+        {
+          "embedded_pmcid": "2024871",
+          "member": "pmc-text-00/26/2024834.nxml",
+          "pmcid": "2024834"
+        },
+        {
+          "embedded_pmcid": "2025045",
+          "member": "pmc-text-00/26/2025000.nxml",
+          "pmcid": "2025000"
+        },
+        {
+          "embedded_pmcid": "2025065",
+          "member": "pmc-text-00/26/2024995.nxml",
+          "pmcid": "2024995"
+        },
+        {
+          "embedded_pmcid": "2024872",
+          "member": "pmc-text-00/26/2024865.nxml",
+          "pmcid": "2024865"
+        },
+        {
+          "embedded_pmcid": "2025047",
+          "member": "pmc-text-00/26/2025010.nxml",
+          "pmcid": "2025010"
+        },
+        {
+          "embedded_pmcid": "2024867",
+          "member": "pmc-text-00/26/2024828.nxml",
+          "pmcid": "2024828"
+        },
+        {
+          "embedded_pmcid": "2024872",
+          "member": "pmc-text-00/26/2024826.nxml",
+          "pmcid": "2024826"
+        },
+        {
+          "embedded_pmcid": "2024894",
+          "member": "pmc-text-00/26/2024847.nxml",
+          "pmcid": "2024847"
+        },
+        {
+          "embedded_pmcid": "2025060",
+          "member": "pmc-text-00/26/2025017.nxml",
+          "pmcid": "2025017"
+        },
+        {
+          "embedded_pmcid": "2025038",
+          "member": "pmc-text-00/26/2025031.nxml",
+          "pmcid": "2025031"
+        },
+        {
+          "embedded_pmcid": "2024870",
+          "member": "pmc-text-00/26/2024864.nxml",
+          "pmcid": "2024864"
+        },
+        {
+          "embedded_pmcid": "2025055",
+          "member": "pmc-text-00/26/2025013.nxml",
+          "pmcid": "2025013"
+        },
+        {
+          "embedded_pmcid": "2025042",
+          "member": "pmc-text-00/26/2025005.nxml",
+          "pmcid": "2025005"
+        },
+        {
+          "embedded_pmcid": "2024867",
+          "member": "pmc-text-00/26/2024820.nxml",
+          "pmcid": "2024820"
+        },
+        {
+          "embedded_pmcid": "2024902",
+          "member": "pmc-text-00/26/2024861.nxml",
+          "pmcid": "2024861"
+        },
+        {
+          "embedded_pmcid": "2025065",
+          "member": "pmc-text-00/26/2025030.nxml",
+          "pmcid": "2025030"
+        },
+        {
+          "embedded_pmcid": "2025053",
+          "member": "pmc-text-00/26/2025016.nxml",
+          "pmcid": "2025016"
+        },
+        {
+          "embedded_pmcid": "2025053",
+          "member": "pmc-text-00/26/2025009.nxml",
+          "pmcid": "2025009"
+        },
+        {
+          "embedded_pmcid": "2025038",
+          "member": "pmc-text-00/26/2024996.nxml",
+          "pmcid": "2024996"
+        },
+        {
+          "embedded_pmcid": "2024879",
+          "member": "pmc-text-00/26/2024832.nxml",
+          "pmcid": "2024832"
+        },
+        {
+          "embedded_pmcid": "2025071",
+          "member": "pmc-text-00/26/2025029.nxml",
+          "pmcid": "2025029"
+        },
+        {
+          "embedded_pmcid": "2025033",
+          "member": "pmc-text-00/26/2024998.nxml",
+          "pmcid": "2024998"
+        },
+        {
+          "embedded_pmcid": "2024885",
+          "member": "pmc-text-00/26/2024840.nxml",
+          "pmcid": "2024840"
+        },
+        {
+          "embedded_pmcid": "2025071",
+          "member": "pmc-text-00/26/2025063.nxml",
+          "pmcid": "2025063"
+        },
+        {
+          "embedded_pmcid": "2025061",
+          "member": "pmc-text-00/26/2025025.nxml",
+          "pmcid": "2025025"
+        },
+        {
+          "embedded_pmcid": "2024901",
+          "member": "pmc-text-00/26/2024860.nxml",
+          "pmcid": "2024860"
+        },
+        {
+          "embedded_pmcid": "2024877",
+          "member": "pmc-text-00/26/2024829.nxml",
+          "pmcid": "2024829"
+        },
+        {
+          "embedded_pmcid": "2024894",
+          "member": "pmc-text-00/26/2024883.nxml",
+          "pmcid": "2024883"
+        },
+        {
+          "embedded_pmcid": "2025055",
+          "member": "pmc-text-00/26/2025049.nxml",
+          "pmcid": "2025049"
+        },
+        {
+          "embedded_pmcid": "2024897",
+          "member": "pmc-text-00/26/2024852.nxml",
+          "pmcid": "2024852"
+        },
+        {
+          "embedded_pmcid": "2024877",
+          "member": "pmc-text-00/26/2024839.nxml",
+          "pmcid": "2024839"
+        },
+        {
+          "embedded_pmcid": "2025050",
+          "member": "pmc-text-00/26/2025015.nxml",
+          "pmcid": "2025015"
+        },
+        {
+          "embedded_pmcid": "2025046",
+          "member": "pmc-text-00/26/2025002.nxml",
+          "pmcid": "2025002"
+        },
+        {
+          "embedded_pmcid": "2024903",
+          "member": "pmc-text-00/26/2024862.nxml",
+          "pmcid": "2024862"
+        },
+        {
+          "embedded_pmcid": "2024870",
+          "member": "pmc-text-00/26/2024824.nxml",
+          "pmcid": "2024824"
+        },
+        {
+          "embedded_pmcid": "2025070",
+          "member": "pmc-text-00/26/2025028.nxml",
+          "pmcid": "2025028"
+        },
+        {
+          "embedded_pmcid": "2025050",
+          "member": "pmc-text-00/26/2025007.nxml",
+          "pmcid": "2025007"
+        },
+        {
+          "embedded_pmcid": "2212907",
+          "member": "pmc-text-00/03/2212886.nxml",
+          "pmcid": "2212886"
+        },
+        {
+          "embedded_pmcid": "2680241",
+          "member": "pmc-text-00/00/2633510.nxml",
+          "pmcid": "2633510"
+        },
+        {
+          "embedded_pmcid": "1240493",
+          "member": "pmc-text-00/36/1240494.nxml",
+          "pmcid": "1240494"
+        },
+        {
+          "embedded_pmcid": "2196111",
+          "member": "pmc-text-00/08/2196093.nxml",
+          "pmcid": "2196093"
+        },
+        {
+          "embedded_pmcid": "2009283",
+          "member": "pmc-text-00/19/2009221.nxml",
+          "pmcid": "2009221"
+        },
+        {
+          "embedded_pmcid": "2009057",
+          "member": "pmc-text-00/19/2009023.nxml",
+          "pmcid": "2009023"
+        },
+        {
+          "embedded_pmcid": "2009267",
+          "member": "pmc-text-00/19/2009259.nxml",
+          "pmcid": "2009259"
+        },
+        {
+          "embedded_pmcid": "2009274",
+          "member": "pmc-text-00/19/2009246.nxml",
+          "pmcid": "2009246"
+        },
+        {
+          "embedded_pmcid": "2009157",
+          "member": "pmc-text-00/19/2009161.nxml",
+          "pmcid": "2009161"
+        },
+        {
+          "embedded_pmcid": "2009078",
+          "member": "pmc-text-00/19/2009049.nxml",
+          "pmcid": "2009049"
+        },
+        {
+          "embedded_pmcid": "2009264",
+          "member": "pmc-text-00/19/2009228.nxml",
+          "pmcid": "2009228"
+        },
+        {
+          "embedded_pmcid": "2009272",
+          "member": "pmc-text-00/19/2009236.nxml",
+          "pmcid": "2009236"
+        },
+        {
+          "embedded_pmcid": "2009153",
+          "member": "pmc-text-00/19/2009154.nxml",
+          "pmcid": "2009154"
+        },
+        {
+          "embedded_pmcid": "2009146",
+          "member": "pmc-text-00/19/2009143.nxml",
+          "pmcid": "2009143"
+        },
+        {
+          "embedded_pmcid": "2009158",
+          "member": "pmc-text-00/19/2009164.nxml",
+          "pmcid": "2009164"
+        },
+        {
+          "embedded_pmcid": "2009272",
+          "member": "pmc-text-00/19/2009242.nxml",
+          "pmcid": "2009242"
+        },
+        {
+          "embedded_pmcid": "2009061",
+          "member": "pmc-text-00/19/2009055.nxml",
+          "pmcid": "2009055"
+        },
+        {
+          "embedded_pmcid": "2009080",
+          "member": "pmc-text-00/19/2009044.nxml",
+          "pmcid": "2009044"
+        },
+        {
+          "embedded_pmcid": "2009084",
+          "member": "pmc-text-00/19/2009022.nxml",
+          "pmcid": "2009022"
+        },
+        {
+          "embedded_pmcid": "2009035",
+          "member": "pmc-text-00/19/2009029.nxml",
+          "pmcid": "2009029"
+        },
+        {
+          "embedded_pmcid": "2009280",
+          "member": "pmc-text-00/19/2009244.nxml",
+          "pmcid": "2009244"
+        },
+        {
+          "embedded_pmcid": "2009256",
+          "member": "pmc-text-00/19/2009222.nxml",
+          "pmcid": "2009222"
+        },
+        {
+          "embedded_pmcid": "2009157",
+          "member": "pmc-text-00/19/2009122.nxml",
+          "pmcid": "2009122"
+        },
+        {
+          "embedded_pmcid": "2009149",
+          "member": "pmc-text-00/19/2009144.nxml",
+          "pmcid": "2009144"
+        },
+        {
+          "embedded_pmcid": "2009250",
+          "member": "pmc-text-00/19/2009253.nxml",
+          "pmcid": "2009253"
+        },
+        {
+          "embedded_pmcid": "2009076",
+          "member": "pmc-text-00/19/2009047.nxml",
+          "pmcid": "2009047"
+        },
+        {
+          "embedded_pmcid": "2009054",
+          "member": "pmc-text-00/19/2009025.nxml",
+          "pmcid": "2009025"
+        },
+        {
+          "embedded_pmcid": "2009142",
+          "member": "pmc-text-00/19/2009137.nxml",
+          "pmcid": "2009137"
+        },
+        {
+          "embedded_pmcid": "2009260",
+          "member": "pmc-text-00/19/2009225.nxml",
+          "pmcid": "2009225"
+        },
+        {
+          "embedded_pmcid": "2009071",
+          "member": "pmc-text-00/19/2009040.nxml",
+          "pmcid": "2009040"
+        },
+        {
+          "embedded_pmcid": "2009275",
+          "member": "pmc-text-00/19/2009270.nxml",
+          "pmcid": "2009270"
+        },
+        {
+          "embedded_pmcid": "2009075",
+          "member": "pmc-text-00/19/2009070.nxml",
+          "pmcid": "2009070"
+        },
+        {
+          "embedded_pmcid": "2009264",
+          "member": "pmc-text-00/19/2009235.nxml",
+          "pmcid": "2009235"
+        },
+        {
+          "embedded_pmcid": "2009121",
+          "member": "pmc-text-00/19/2009126.nxml",
+          "pmcid": "2009126"
+        },
+        {
+          "embedded_pmcid": "2009276",
+          "member": "pmc-text-00/19/2009282.nxml",
+          "pmcid": "2009282"
+        },
+        {
+          "embedded_pmcid": "2009140",
+          "member": "pmc-text-00/19/2009134.nxml",
+          "pmcid": "2009134"
+        },
+        {
+          "embedded_pmcid": "2009084",
+          "member": "pmc-text-00/19/2009053.nxml",
+          "pmcid": "2009053"
+        },
+        {
+          "embedded_pmcid": "2009078",
+          "member": "pmc-text-00/19/2009043.nxml",
+          "pmcid": "2009043"
+        },
+        {
+          "embedded_pmcid": "2009167",
+          "member": "pmc-text-00/19/2009123.nxml",
+          "pmcid": "2009123"
+        },
+        {
+          "embedded_pmcid": "2009057",
+          "member": "pmc-text-00/19/2009028.nxml",
+          "pmcid": "2009028"
+        },
+        {
+          "embedded_pmcid": "2009066",
+          "member": "pmc-text-00/19/2009031.nxml",
+          "pmcid": "2009031"
+        },
+        {
+          "embedded_pmcid": "2009283",
+          "member": "pmc-text-00/19/2009252.nxml",
+          "pmcid": "2009252"
+        },
+        {
+          "embedded_pmcid": "2009061",
+          "member": "pmc-text-00/19/2009026.nxml",
+          "pmcid": "2009026"
+        },
+        {
+          "embedded_pmcid": "2009076",
+          "member": "pmc-text-00/19/2009081.nxml",
+          "pmcid": "2009081"
+        },
+        {
+          "embedded_pmcid": "2009276",
+          "member": "pmc-text-00/19/2009247.nxml",
+          "pmcid": "2009247"
+        },
+        {
+          "embedded_pmcid": "2009275",
+          "member": "pmc-text-00/19/2009240.nxml",
+          "pmcid": "2009240"
+        },
+        {
+          "embedded_pmcid": "2009075",
+          "member": "pmc-text-00/19/2009039.nxml",
+          "pmcid": "2009039"
+        },
+        {
+          "embedded_pmcid": "2009066",
+          "member": "pmc-text-00/19/2009037.nxml",
+          "pmcid": "2009037"
+        },
+        {
+          "embedded_pmcid": "2009158",
+          "member": "pmc-text-00/19/2009168.nxml",
+          "pmcid": "2009168"
+        },
+        {
+          "embedded_pmcid": "2009142",
+          "member": "pmc-text-00/19/2009132.nxml",
+          "pmcid": "2009132"
+        },
+        {
+          "embedded_pmcid": "2009267",
+          "member": "pmc-text-00/19/2009229.nxml",
+          "pmcid": "2009229"
+        },
+        {
+          "embedded_pmcid": "2009261",
+          "member": "pmc-text-00/19/2009231.nxml",
+          "pmcid": "2009231"
+        },
+        {
+          "embedded_pmcid": "2009060",
+          "member": "pmc-text-00/19/2009032.nxml",
+          "pmcid": "2009032"
+        },
+        {
+          "embedded_pmcid": "2009250",
+          "member": "pmc-text-00/19/2009218.nxml",
+          "pmcid": "2009218"
+        },
+        {
+          "embedded_pmcid": "2009280",
+          "member": "pmc-text-00/19/2009248.nxml",
+          "pmcid": "2009248"
+        },
+        {
+          "embedded_pmcid": "2009260",
+          "member": "pmc-text-00/19/2009255.nxml",
+          "pmcid": "2009255"
+        },
+        {
+          "embedded_pmcid": "2009080",
+          "member": "pmc-text-00/19/2009050.nxml",
+          "pmcid": "2009050"
+        },
+        {
+          "embedded_pmcid": "1638050",
+          "member": "pmc-text-00/34/1638063.nxml",
+          "pmcid": "1638063"
+        },
+        {
+          "embedded_pmcid": "1637857",
+          "member": "pmc-text-00/34/1637866.nxml",
+          "pmcid": "1637866"
+        },
+        {
+          "embedded_pmcid": "1638009",
+          "member": "pmc-text-00/34/1638018.nxml",
+          "pmcid": "1638018"
+        },
+        {
+          "embedded_pmcid": "2373503",
+          "member": "pmc-text-00/20/2373512.nxml",
+          "pmcid": "2373512"
+        }
+      ],
+      "embedded_pmcid_mismatches": 105,
+      "etag": "\"615e556b28ca2b633476dbc99f903de1-117\"",
+      "file": "pmc-text-00.tar.gz",
+      "last_modified": "Wed, 28 Aug 2024 19:33:16 GMT",
+      "malformed_member_list": [],
+      "malformed_members": 0,
+      "nxml_members": 200000,
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-00.tar.gz",
+      "resumed": false,
+      "sha256": "473ab56d5307e2074c3a9e57d2a0ee4ff65cf9bbe93da76a8d2646926c5bc9c9",
+      "unique_pmcids": 200000,
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-00.tar.gz"
+    },
+    {
+      "accept_ranges": true,
+      "already_present": false,
+      "archive_bytes": 3038214436,
+      "archive_sha256": "16ef39b6e25a8ae1da0976a93d1e02ae65b1cee6bd9bf13cf390b53d90a5739a",
+      "bytes": 3038214436,
+      "content_length": 3038214436,
+      "document_key": "archive member filename PMCID; embedded PMCID is recorded, not matched",
+      "duplicate_pmcids": [],
+      "embedded_pmcid_collisions": 15,
+      "embedded_pmcid_mismatch_members": [
+        {
+          "embedded_pmcid": "3081095",
+          "member": "pmc-text-01/03/3081097.nxml",
+          "pmcid": "3081097"
+        },
+        {
+          "embedded_pmcid": "2964455",
+          "member": "pmc-text-01/14/2964454.nxml",
+          "pmcid": "2964454"
+        },
+        {
+          "embedded_pmcid": "2982178",
+          "member": "pmc-text-01/14/2963829.nxml",
+          "pmcid": "2963829"
+        },
+        {
+          "embedded_pmcid": "2909720",
+          "member": "pmc-text-01/39/2895507.nxml",
+          "pmcid": "2895507"
+        },
+        {
+          "embedded_pmcid": "2902139",
+          "member": "pmc-text-01/39/2902145.nxml",
+          "pmcid": "2902145"
+        },
+        {
+          "embedded_pmcid": "2964455",
+          "member": "pmc-text-01/23/2982164.nxml",
+          "pmcid": "2982164"
+        },
+        {
+          "embedded_pmcid": "2982180",
+          "member": "pmc-text-01/23/2982179.nxml",
+          "pmcid": "2982179"
+        },
+        {
+          "embedded_pmcid": "2816231",
+          "member": "pmc-text-01/24/2816230.nxml",
+          "pmcid": "2816230"
+        },
+        {
+          "embedded_pmcid": "2892298",
+          "member": "pmc-text-01/25/2892300.nxml",
+          "pmcid": "2892300"
+        },
+        {
+          "embedded_pmcid": "2806549",
+          "member": "pmc-text-01/11/2748902.nxml",
+          "pmcid": "2748902"
+        },
+        {
+          "embedded_pmcid": "2732502",
+          "member": "pmc-text-01/06/2732484.nxml",
+          "pmcid": "2732484"
+        },
+        {
+          "embedded_pmcid": "2984548",
+          "member": "pmc-text-01/34/2909394.nxml",
+          "pmcid": "2909394"
+        },
+        {
+          "embedded_pmcid": "2997238",
+          "member": "pmc-text-01/20/2997265.nxml",
+          "pmcid": "2997265"
+        },
+        {
+          "embedded_pmcid": "2997238",
+          "member": "pmc-text-01/20/2997237.nxml",
+          "pmcid": "2997237"
+        },
+        {
+          "embedded_pmcid": "2997262",
+          "member": "pmc-text-01/20/2997256.nxml",
+          "pmcid": "2997256"
+        },
+        {
+          "embedded_pmcid": "2997266",
+          "member": "pmc-text-01/20/2997263.nxml",
+          "pmcid": "2997263"
+        },
+        {
+          "embedded_pmcid": "3097790",
+          "member": "pmc-text-01/04/3097794.nxml",
+          "pmcid": "3097794"
+        }
+      ],
+      "embedded_pmcid_mismatches": 17,
+      "etag": "\"e67af66a7eaba443537d6b3ca96b3cb2-182\"",
+      "file": "pmc-text-01.tar.gz",
+      "last_modified": "Wed, 28 Aug 2024 19:34:21 GMT",
+      "malformed_member_list": [
+        {
+          "error": "not well-formed (invalid token): line 1, column 4405",
+          "member": "pmc-text-01/09/2771650.nxml",
+          "pmcid": "2771650"
+        }
+      ],
+      "malformed_members": 1,
+      "nxml_members": 199996,
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-01.tar.gz",
+      "resumed": false,
+      "sha256": "16ef39b6e25a8ae1da0976a93d1e02ae65b1cee6bd9bf13cf390b53d90a5739a",
+      "unique_pmcids": 199996,
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-01.tar.gz"
+    },
+    {
+      "accept_ranges": true,
+      "already_present": false,
+      "archive_bytes": 3133121435,
+      "archive_sha256": "4c6664e0781c17967d8c0856d7415109aa193562d91f5dce44d98de9a552a5bb",
+      "bytes": 3133121435,
+      "content_length": 3133121435,
+      "document_key": "archive member filename PMCID; embedded PMCID is recorded, not matched",
+      "duplicate_pmcids": [],
+      "embedded_pmcid_collisions": 6,
+      "embedded_pmcid_mismatch_members": [
+        {
+          "embedded_pmcid": "3322935",
+          "member": "pmc-text-02/09/3322901.nxml",
+          "pmcid": "3322901"
+        },
+        {
+          "embedded_pmcid": "3440246",
+          "member": "pmc-text-02/26/3601530.nxml",
+          "pmcid": "3601530"
+        },
+        {
+          "embedded_pmcid": "3400056",
+          "member": "pmc-text-02/25/3400053.nxml",
+          "pmcid": "3400053"
+        },
+        {
+          "embedded_pmcid": "3660999",
+          "member": "pmc-text-02/08/3372921.nxml",
+          "pmcid": "3372921"
+        },
+        {
+          "embedded_pmcid": "3357301",
+          "member": "pmc-text-02/17/3357290.nxml",
+          "pmcid": "3357290"
+        },
+        {
+          "embedded_pmcid": "3431502",
+          "member": "pmc-text-02/34/3431503.nxml",
+          "pmcid": "3431503"
+        },
+        {
+          "embedded_pmcid": "3518258",
+          "member": "pmc-text-02/20/3518261.nxml",
+          "pmcid": "3518261"
+        }
+      ],
+      "embedded_pmcid_mismatches": 7,
+      "etag": "\"72436700640b6b8a2875f2ed12a4c030-187\"",
+      "file": "pmc-text-02.tar.gz",
+      "last_modified": "Wed, 28 Aug 2024 19:35:55 GMT",
+      "malformed_member_list": [],
+      "malformed_members": 0,
+      "nxml_members": 199999,
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-02.tar.gz",
+      "resumed": false,
+      "sha256": "4c6664e0781c17967d8c0856d7415109aa193562d91f5dce44d98de9a552a5bb",
+      "unique_pmcids": 199999,
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-02.tar.gz"
+    },
+    {
+      "accept_ranges": true,
+      "already_present": false,
+      "archive_bytes": 2161685233,
+      "archive_sha256": "be4ecebd94cb4a991bcb0bc7e71d16d7cafa7ead190d40627b95541eac35beaa",
+      "bytes": 2161685233,
+      "content_length": 2161685233,
+      "document_key": "archive member filename PMCID; embedded PMCID is recorded, not matched",
+      "duplicate_pmcids": [],
+      "embedded_pmcid_collisions": 8,
+      "embedded_pmcid_mismatch_members": [
+        {
+          "embedded_pmcid": "3826653",
+          "member": "pmc-text-03/07/3826652.nxml",
+          "pmcid": "3826652"
+        },
+        {
+          "embedded_pmcid": "3859682",
+          "member": "pmc-text-03/03/3859694.nxml",
+          "pmcid": "3859694"
+        },
+        {
+          "embedded_pmcid": "3859695",
+          "member": "pmc-text-03/03/3859675.nxml",
+          "pmcid": "3859675"
+        },
+        {
+          "embedded_pmcid": "3663463",
+          "member": "pmc-text-03/02/3663467.nxml",
+          "pmcid": "3663467"
+        },
+        {
+          "embedded_pmcid": "3721961",
+          "member": "pmc-text-03/24/3734743.nxml",
+          "pmcid": "3734743"
+        },
+        {
+          "embedded_pmcid": "3868156",
+          "member": "pmc-text-03/19/3868225.nxml",
+          "pmcid": "3868225"
+        },
+        {
+          "embedded_pmcid": "3735035",
+          "member": "pmc-text-03/20/3681037.nxml",
+          "pmcid": "3681037"
+        },
+        {
+          "embedded_pmcid": "3847821",
+          "member": "pmc-text-03/04/3804496.nxml",
+          "pmcid": "3804496"
+        }
+      ],
+      "embedded_pmcid_mismatches": 8,
+      "etag": "\"aa964010c6cfee01ebf38e64be565211-129\"",
+      "file": "pmc-text-03.tar.gz",
+      "last_modified": "Wed, 28 Aug 2024 19:34:24 GMT",
+      "malformed_member_list": [],
+      "malformed_members": 0,
+      "nxml_members": 133333,
+      "resolved_url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-03.tar.gz",
+      "resumed": false,
+      "sha256": "be4ecebd94cb4a991bcb0bc7e71d16d7cafa7ead190d40627b95541eac35beaa",
+      "unique_pmcids": 133333,
+      "url": "https://data.lhncbc.nlm.nih.gov/public/trec-cds-org/pmc-text-03.tar.gz"
+    }
+  ],
+  "collection": "TREC CDS 2015 PMC Open Access Subset",
+  "embedded_pmcid_mismatch_members_total": 137,
+  "malformed_members_total": 1,
+  "note": "PMCIDs are the retrieval identifiers; do not remap qrels to PMID.",
+  "official_document_count": 733328,
+  "official_pmcid_list_sha256": "bf11d7584cd4fe50c524216423642456623c8598ab5b7c1fd02ad52ee9ab38c0",
+  "official_pmcid_list_url": "https://trec-cds.org/pmcid.list.txt",
+  "official_valid_pmcids": 733328,
+  "schema": "spark.trec-cds-pmc-snapshot/v1",
+  "snapshot_date": "2014-01-21",
+  "unique_pmcids_verified": 733328,
+  "valid_pmcids_without_article": 0,
+  "verification": "passed",
+  "verified_at_utc_epoch": 1798510266
+}
