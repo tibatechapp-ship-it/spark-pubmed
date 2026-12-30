@@ -437,6 +437,31 @@ class TestQuery(TempCase):
         self.assertGreater(stats.postings_scanned, 0)
         self.assertGreater(stats.positions_examined, 0)
 
+    def test_top_k_streams_scored_rows_and_preserves_exact_order(self):
+        with mock.patch(
+            "spark.segment_index.heapq.nsmallest",
+            wraps=si.heapq.nsmallest,
+        ) as select:
+            rows, stats = self.index.search_with_stats(
+                "cancer therapy", 2, match_mode="or"
+            )
+
+        self.assertTrue(select.called)
+        self.assertEqual(select.call_args.args[0], 2)
+        self.assertFalse(isinstance(select.call_args.args[1], list))
+        reference = ref_search(
+            self.db, "cancer therapy", limit=2, match_mode="or"
+        )
+        self.assertEqual(
+            [(row["pmid"], row["score"]) for row in rows],
+            [(row["pmid"], row["score"]) for row in reference],
+        )
+        full_reference = ref_search(
+            self.db, "cancer therapy", limit=100, match_mode="or"
+        )
+        self.assertEqual(stats.candidate_docs, len(full_reference))
+        self.assertEqual(len(rows), min(2, len(full_reference)))
+
     def test_rank_of_and_explain(self):
         rows = self.index.search("cancer therapy", match_mode="and")
         position = next(i for i, r in enumerate(rows, 1) if r["pmid"] == "100")
