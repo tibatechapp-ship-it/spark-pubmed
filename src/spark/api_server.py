@@ -38,7 +38,7 @@ _DOC_PATH_RE = re.compile(r"^/v1/docs/([1-9]\d*)$")
 
 def is_loopback_host(host: str) -> bool:
     """True when ``host`` is reachable only from the local machine."""
-    if host == "localhost":
+    if host.strip().lower() == "localhost":
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
@@ -66,6 +66,11 @@ class _RateLimiter:
                 self._hits = {
                     key: value for key, value in self._hits.items() if value[0] == window
                 }
+                if len(self._hits) > 4096:
+                    # Bound memory even under distributed bursts within one window.
+                    excess = len(self._hits) - 4096
+                    for key in list(self._hits)[:excess]:
+                        del self._hits[key]
             return count <= self._per_minute
 
 
@@ -172,8 +177,10 @@ def create_server(
                 return True
             header = self.headers.get("Authorization", "")
             supplied = header[7:] if header.startswith("Bearer ") else ""
-            # Constant-time comparison: no timing oracle on the token.
-            if not supplied or not hmac.compare_digest(supplied, auth_token):
+            # Constant-time comparison on UTF-8 bytes (handles non-ASCII tokens safely).
+            if not supplied or not hmac.compare_digest(
+                supplied.encode("utf-8"), auth_token.encode("utf-8")
+            ):
                 self._send_json(
                     HTTPStatus.UNAUTHORIZED,
                     {"error": "a valid bearer token is required"},
@@ -206,7 +213,8 @@ def create_server(
             try:
                 if path == "/health":
                     # Liveness stays unauthenticated for container probes.
-                    if not limiter.allow(self.client_address[0]):
+                    client = self.client_address[0] if self.client_address else "unknown"
+                    if not limiter.allow(client):
                         self._send_json(
                             HTTPStatus.TOO_MANY_REQUESTS,
                             {"error": "rate limit exceeded"},

@@ -39,8 +39,27 @@ def _probe_environment() -> dict[str, Any]:
     }
 
 
+_COUNTABLE_TABLES = frozenset(
+    {
+        "docs",
+        "docs_fts",
+        "docs_meta",
+        "docs_fts_ar",
+        "docs_notices",
+        "deletion_ledger",
+        "rejected_records",
+        "mesh_terms",
+        "source_blobs",
+        "record_source_events_v3",
+        "record_source_history",
+        "ingest_runs",
+        "ingest_files",
+    }
+)
+
+
 def _safe_count(connection: sqlite3.Connection, tables: set[str], table: str) -> int | None:
-    if table not in tables:
+    if table not in _COUNTABLE_TABLES or table not in tables:
         return None
     row = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
     return int(row[0]) if row is not None else 0

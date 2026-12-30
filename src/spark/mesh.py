@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
@@ -82,6 +83,12 @@ def initialize_mesh_database(connection: sqlite3.Connection) -> None:
     )
 
 
+def _version_key(version: str) -> tuple[tuple[int, int | str], ...]:
+    """Natural comparison key so '2026.10' sorts after '2026.9'."""
+    parts = [part for part in re.split(r"(\d+)", version.strip().lower()) if part]
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
+
+
 def mesh_dictionary_version(connection: sqlite3.Connection) -> str | None:
     """Return the recorded MeSH dictionary version, or ``None`` if unversioned."""
     row = connection.execute(
@@ -125,7 +132,7 @@ def ingest_mesh(
             if (
                 dictionary_version is not None
                 and stored is not None
-                and str(stored) > str(dictionary_version)
+                and _version_key(str(stored)) > _version_key(str(dictionary_version))
             ):
                 raise ValueError(
                     f"refusing to replace MeSH dictionary version {stored} with "

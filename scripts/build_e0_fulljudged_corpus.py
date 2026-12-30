@@ -76,7 +76,11 @@ def iter_articles_from_batch(xml_bytes: bytes) -> tuple[list[ET.Element], list[s
     fetched: list[str] = []
     dropped: list[str] = []
     kept: list[ET.Element] = []
-    root = ET.fromstring(xml_bytes)
+    import io
+
+    from spark import xml_guard
+
+    root = ET.parse(xml_guard.guard(io.BytesIO(xml_bytes))).getroot()
     for article in root.iter("PubmedArticle"):
         pmid, valid = validate_article(article)
         if valid and pmid is not None:

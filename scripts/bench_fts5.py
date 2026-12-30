@@ -70,8 +70,10 @@ def main() -> int:
         doc_rows: list[tuple] = []
         fts_rows: list[tuple] = []
         stack: list[ET.Element] = []
+        from spark import xml_guard
+
         with gzip.open(file, "rb") as stream:
-            for event, element in ET.iterparse(stream, events=("start", "end")):
+            for event, element in ET.iterparse(xml_guard.guard(stream), events=("start", "end")):
                 if event == "start":
                     stack.append(element)
                     continue

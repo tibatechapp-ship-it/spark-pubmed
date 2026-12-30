@@ -62,8 +62,10 @@ def main() -> int:
     build_start = time.perf_counter()
     docs_indexed = 0
     for file_index, file in enumerate(files, start=1):
+        from spark import xml_guard
+
         with gzip.open(file, "rb") as stream:
-            root = ET.parse(stream).getroot()
+            root = ET.parse(xml_guard.guard(stream)).getroot()
         for article in root.iter("PubmedArticle"):
             pmid = article.findtext("MedlineCitation/PMID") or ""
             title = article.findtext("MedlineCitation/Article/ArticleTitle") or ""

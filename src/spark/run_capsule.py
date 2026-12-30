@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import platform
+import tempfile
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,6 +15,7 @@ from typing import Any
 from spark import __version__
 
 SCHEMA_VERSION = "spark.run-capsule/v1"
+MAX_MANIFEST_ENTRIES = 100_000
 
 
 def _sha256(path: Path) -> str:
@@ -103,7 +106,20 @@ def create_capsule(
         "artifacts": artifact_entries,
     }
     payload["capsule_sha256"] = hashlib.sha256(_canonical(payload)).hexdigest()
-    destination.write_bytes(_canonical(payload) + b"\n")
+    raw = _canonical(payload) + b"\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=".capsule-", suffix=".tmp", dir=destination.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, destination)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return payload
 
 
@@ -127,13 +143,15 @@ def verify_capsule(
     unsigned = {key: value for key, value in payload.items() if key != "capsule_sha256"}
     actual = hashlib.sha256(_canonical(unsigned)).hexdigest()
     issues: list[dict[str, str]] = []
-    if not isinstance(expected, str) or expected != actual:
+    if not isinstance(expected, str) or not hmac.compare_digest(
+        expected.encode("utf-8"), actual.encode("utf-8")
+    ):
         issues.append({"kind": "manifest", "path": str(path), "status": "hash_mismatch"})
 
     verified_files = 0
     for group in ("sources", "artifacts"):
         entries = payload.get(group)
-        if not isinstance(entries, list):
+        if not isinstance(entries, list) or len(entries) > MAX_MANIFEST_ENTRIES:
             issues.append({"kind": group, "path": "", "status": "invalid_manifest"})
             continue
         for entry in entries:
@@ -159,7 +177,9 @@ def verify_capsule(
                 status = "missing"
             elif target.stat().st_size != entry.get("size_bytes"):
                 status = "size_mismatch"
-            elif _sha256(target) != entry.get("sha256"):
+            elif not isinstance(entry.get("sha256"), str) or not hmac.compare_digest(
+                _sha256(target), entry["sha256"]
+            ):
                 status = "hash_mismatch"
             else:
                 status = "verified"

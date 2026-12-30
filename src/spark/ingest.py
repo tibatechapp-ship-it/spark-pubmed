@@ -739,8 +739,7 @@ def ingest_file(
                             connection, source.name, int(payload["position"]),
                             str(payload["pmid"]), str(payload["reason"]),
                         )
-                        if str(payload["reason"]) == INVALID_PMID_REASON:
-                            invalid += 1
+                        invalid += 1
                         continue
                     record = payload  # type: ignore[assignment]
                     parsed += 1

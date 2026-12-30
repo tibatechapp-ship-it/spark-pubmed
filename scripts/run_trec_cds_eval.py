@@ -61,7 +61,15 @@ def fetch_corpus(pmids: list[str], target: Path) -> None:
         body = urllib.parse.urlencode(
             {"db": "pubmed", "retmode": "xml", "id": ",".join(pmids[start : start + 200])}
         ).encode()
-        root.extend(ET.fromstring(fetch(EFETCH, body)).findall("PubmedArticle"))
+        import io
+
+        from spark import xml_guard
+
+        root.extend(
+            ET.parse(xml_guard.guard(io.BytesIO(fetch(EFETCH, body))))
+            .getroot()
+            .findall("PubmedArticle")
+        )
         time.sleep(0.4)
     target.write_bytes(ET.tostring(root, encoding="utf-8"))
 
