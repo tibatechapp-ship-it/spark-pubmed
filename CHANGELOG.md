@@ -5,6 +5,16 @@ Keep a Changelog; versioning follows SemVer.
 
 ## Unreleased — 2026-12-29
 
+### Added
+- **E0 trust/CI wiring (report-mode)** — `.github/workflows/ci.yml` now runs
+  `e0-audit` (`scripts/manifest_audit.py --json`, `e0-report.json` artifact +
+  step summary, non-blocking until independent sign-off) and `bench-smoke`
+  (`python -m spark benchmark --docs 60 --iterations 3 --limit 10`,
+  `bench.json` + SHA256 artifact). README/CHANGELOG carry the single
+  `E0 status: pending independent sign-off` line and link the CI integration
+  section in `docs/e0/signoff/README.md`. The blocking flip after sign-off is
+  an explicit TODO in the workflow and that doc; no E0-completion claim.
+
 ### Fixed
 - **TREC CDS 2015 PMC tools follow the organizers' real source.** The pinned
   "733,138" of the organizers' page does not match their own archives: a
