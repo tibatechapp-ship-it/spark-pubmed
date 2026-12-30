@@ -32,12 +32,20 @@ jobs:
           AUDIT_OUT: audit_evidence_${{ matrix.python-version }}.json
         run: python scripts/audit_probe.py
         continue-on-error: true
+      - name: Full unit-test suite (evidence)
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m unittest discover -s tests -v > unittest_${{ matrix.python-version }}.txt 2>&1 || true
+          tail -n 4 unittest_${{ matrix.python-version }}.txt
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: audit-evidence-${{ matrix.python-version }}
-          path: audit_evidence_*.json
+          path: |
+            audit_evidence_*.json
+            unittest_*.txt
 
   offline:
     runs-on: ubuntu-latest
