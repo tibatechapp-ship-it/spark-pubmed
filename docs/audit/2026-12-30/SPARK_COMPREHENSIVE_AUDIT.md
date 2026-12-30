@@ -6,6 +6,7 @@
 - **Base Commit (`main`, unmodified):** `a503d59` (`docs(license): replace MIT with proprietary all-rights-reserved terms (#54)`)
 - **Audit/Fix Branch (isolated):** `audit/full-engineering-review-2026-12-30`
 - **Open Pull Requests (untouched):**
+  - PR #63 (`fix/comparator-quality-contracts` @ `b221253` → `main`) — 14 files, +579/−51, CI 17/17 passing (touches `load_qrels` in `scripts/e0_common.py`; non-overlapping with this branch)
   - PR #62 (`audit/comprehensive-review-fixes-2026-12-29` @ `fa55fa2` → `main`) — 11 files, +582/−96, CI 9/9 passing
   - PR #61 (`ci/e0-trust-report-mode` @ `c6e51a8` → `main`) — 4 files, +145, CI 11/11 passing
 

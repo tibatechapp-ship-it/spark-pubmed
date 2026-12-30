@@ -5,7 +5,8 @@
 - **Audit Date:** December 30, 2026
 - **Base Commit (`main`, unmodified):** `a503d59`
 - **Audit/Fix Branch:** `audit/full-engineering-review-2026-12-30`
-- **Open PRs:** #61 (`c6e51a8`, CI 11/11 passing), #62 (`fa55fa2`, CI 9/9 passing) — both left untouched.
+- **Open PRs:** #61 (`c6e51a8`, CI 11/11 passing), #62 (`fa55fa2`, CI 9/9 passing), #63 (`b221253`, CI 17/17 passing) — all left untouched.
+- **PR #64 CI (`247aa30`, run `52671810601`):** 9/9 checks passing (Python 3.12–3.15, Docker `container`, `optional-mcp-sdk`, `optional-vector`, `secret-scan`, `GitGuardian`).
 
 ## 1. Fifteen Final Acceptance Gates
 
@@ -30,4 +31,4 @@
 ## 2. Final Verdict
 - **Overall Engineering Health:** Strong stdlib-first foundation with high data-integrity and security rigor after this audit's remediations (**590/590 tests passing locally, 0 failures**).
 - **Challenge Readiness Verdict:** **Not yet ready for final submission** — resolve open PRs #61/#62, close hybrid retrieval + `SegmentIndex` large-corpus latency + `infNDCG` evaluation + human E0 sign-offs + air-gapped Docker pinning + legal/eligibility review before Jan 31, 2027.
-- **Repository Protection Attestation:** `main` (`a503d59`) was never modified; PRs #61 and #62 were never merged or altered; no secrets or tokens were written to code, configs, git history, or reports.
+- **Repository Protection Attestation:** `main` (`a503d59`) was never modified; PRs #61, #62, and #63 were never merged or altered; no secrets or tokens were written to code, configs, git history, or reports.

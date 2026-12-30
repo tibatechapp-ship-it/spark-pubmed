@@ -107,12 +107,20 @@ def create_capsule(
     }
     payload["capsule_sha256"] = hashlib.sha256(_canonical(payload)).hexdigest()
     raw = _canonical(payload) + b"\n"
+    existing_mode: int | None = None
+    if destination.exists():
+        try:
+            existing_mode = destination.stat().st_mode & 0o777
+        except OSError:
+            existing_mode = None
     fd, tmp_name = tempfile.mkstemp(prefix=".capsule-", suffix=".tmp", dir=destination.parent)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(raw)
             handle.flush()
             os.fsync(handle.fileno())
+        if existing_mode is not None:
+            os.chmod(tmp_name, existing_mode)
         os.replace(tmp_name, destination)
     except BaseException:
         try:

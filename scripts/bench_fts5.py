@@ -25,9 +25,11 @@ import statistics
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-sys.path.insert(0, "/home/z/my-project/scripts")
-sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
+_SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(_SCRIPT_DIR))
+sys.path.insert(0, str(_SCRIPT_DIR.parent / "src"))
 
 from e0_common import ARTIFACTS_DIR, BUILD  # noqa: E402
 
