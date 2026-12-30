@@ -136,6 +136,10 @@ def build_fts_query_narrow(user_query: str) -> str:
     return " ".join('"' + token.replace('"', '""') + '"' for token in content)
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _build_meta_filters(
     *,
     year_from: int | None,
@@ -144,6 +148,8 @@ def _build_meta_filters(
     journal: str | None,
     pub_type: str | None,
 ) -> tuple[list[str], list[object]]:
+    if isinstance(year_from, bool) or isinstance(year_to, bool):
+        raise ValueError("year_from and year_to must be integers, not booleans")
     if year_from is not None and year_to is not None and year_from > year_to:
         raise ValueError("year_from must not exceed year_to")
     clauses: list[str] = []
@@ -158,11 +164,11 @@ def _build_meta_filters(
         clauses.append("m.language = ?")
         params.append(language.strip().lower())
     if journal is not None and journal.strip():
-        clauses.append("LOWER(m.journal) LIKE ?")
-        params.append(f"%{journal.strip().lower()}%")
+        clauses.append("LOWER(m.journal) LIKE ? ESCAPE '\\'")
+        params.append(f"%{_escape_like(journal.strip().lower())}%")
     if pub_type is not None and pub_type.strip():
-        clauses.append("LOWER(m.pub_types_json) LIKE ?")
-        params.append(f"%{pub_type.strip().lower()}%")
+        clauses.append("LOWER(m.pub_types_json) LIKE ? ESCAPE '\\'")
+        params.append(f"%{_escape_like(pub_type.strip().lower())}%")
     return clauses, params
 
 
@@ -224,7 +230,7 @@ def search(
             "match_mode='or'/'narrow' is not supported together with mesh_expand; "
             "MeSH expansion already builds its own OR expression"
         )
-    if not 1 <= limit <= settings.max_search_limit:
+    if isinstance(limit, bool) or not 1 <= limit <= settings.max_search_limit:
         raise ValueError(f"limit must be between 1 and {settings.max_search_limit}")
     if mesh_expand:
         from spark.mesh import expand_mesh_query

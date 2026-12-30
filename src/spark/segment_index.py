@@ -1140,11 +1140,14 @@ class SegmentIndex:
                               self.manifest["stats"]["n_terms"],
                               phrase[0].encode("utf-8")) is not None})
         if match_mode in ("and", "narrow"):
-            if any(df == 0 for df, _ in phrase_data):
+            if not phrase_data or any(df == 0 for df, _ in phrase_data):
                 candidates: set[int] = set()
             else:
-                candidates = set(phrase_data[0][1])
-                for _df, freqs in phrase_data[1:]:
+                ordered_postings = sorted(phrase_data, key=lambda item: len(item[1]))
+                candidates = set(ordered_postings[0][1])
+                for _df, freqs in ordered_postings[1:]:
+                    if not candidates:
+                        break
                     candidates &= freqs.keys()
         else:
             candidates = set()
@@ -1193,6 +1196,20 @@ class SegmentIndex:
         )
         top = heapq.nsmallest(limit, scored)
         return [{"pmid": pmid, "score": score} for score, pmid, _doc in top], stats
+
+    def evaluate_all(self, query: str, *,
+                     match_mode: str | None = None
+                     ) -> tuple[list[tuple[str, float]], QueryStats]:
+        """Return every matching ``(pmid, score)`` in exact BM25 order (no limit).
+
+        Intended for development parity harnesses comparing the segment index
+        against the reference FTS5 engine without a hidden truncation cap.
+        """
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must not be empty")
+        resolved = self._resolve_mode(match_mode)
+        _phrases, _data, _idfs, scored, stats = self._evaluate(query, resolved)
+        return [(pmid, score) for score, pmid, _doc in scored], stats
 
     def rank_of(self, query: str, pmid: str | int, *,
                 match_mode: str | None = None) -> dict[str, object]:

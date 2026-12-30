@@ -22,6 +22,29 @@ Keep a Changelog; versioning follows SemVer.
   No quality claim is attached: the wiring composes measured components, and any
   hybrid retrieval-quality statement still requires a measured evaluation on
   independent data.
+- **Unified hybrid surface across the two wire-up branches.** The two parallel
+  2026-12-30 implementations were reconciled into one audited module: the
+  channel names are self-describing (`lexical_fts5`, `lexical_fts5_mesh`,
+  `lexical_segment`, `dense_vector`) so the audit trail shows which engine ran;
+  `hybrid_search` accepts all three dense-channel styles (protocol
+  `vector_channel` + `embed_query`, an injected `vector_searcher` callable, or
+  the `vector_index` + `embed_model` file pair) and both rerank surfaces
+  (`reranker` callable or local `rerank_model`), failing closed on ambiguous
+  combinations. The standalone `spark hybrid-search` CLI (MeSH phrase/tree
+  expansion, segment-index channel) now runs through the same unified module
+  as `spark search --vector-index`, and MeSH phrase/descendant expansion plus
+  the segment channel are first-class channels of the unified path.
+- **Independent audit probe and evidence workflow.** `scripts/audit_probe.py`
+  (stdlib-only falsifiable checks with machine-readable evidence) and the
+  `audit-evidence` workflow were folded in from the independent-audit branch
+  after lint remediation; the workflow also runs on integration branches.
+- **Hardening folded from the superseded comprehensive-review branch.** LIKE
+  meta-filters escape SQL wildcards and reject boolean year/limit values;
+  segment-index phrase candidates short-circuit on empty postings and
+  intersect smallest-postings-first; `SegmentIndex.evaluate_all` exposes the
+  full-range scan for parity harnesses; qrels/queries loaders release file
+  handles via context managers; judgment-policy aggregate keys follow the
+  actual cutoff (`ndcg@5` at `cutoff=5`).
 
 ## Unreleased — 2026-12-29
 

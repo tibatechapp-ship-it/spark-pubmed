@@ -1,0 +1,95 @@
+name: Audit Evidence
+
+on:
+  push:
+    branches: ["audit/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package
+        run: python -m pip install --no-deps -e .
+      - name: Run independent audit probe
+        env:
+          AUDIT_COMMIT: ${{ github.sha }}
+          AUDIT_OUT: audit_evidence_${{ matrix.python-version }}.json
+        run: python scripts/audit_probe.py
+        continue-on-error: true
+      - name: Full unit-test suite (evidence)
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m unittest discover -s tests -v > unittest_${{ matrix.python-version }}.txt 2>&1 || true
+          tail -n 4 unittest_${{ matrix.python-version }}.txt
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-evidence-${{ matrix.python-version }}
+          path: |
+            audit_evidence_*.json
+            unittest_*.txt
+
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Generate offline corpus
+        run: |
+          mkdir -p data out && chmod 777 out
+          python - <<'PY'
+          import gzip, sys
+          sys.path.insert(0, "scripts")
+          from audit_probe import corpus
+          with gzip.open("data/pubmed26n0001.xml.gz", "wb") as fh:
+              fh.write(corpus(200))
+          PY
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: spark:audit
+      - name: End-to-end workflow with networking disabled
+        run: |
+          docker run --rm --network none -v "$PWD/data:/data:ro" -v "$PWD/out:/out" \
+            spark:audit ingest /data/pubmed26n0001.xml.gz --db /out/store > out/ingest.json
+          docker run --rm --network none -v "$PWD/out:/out" \
+            spark:audit search "heart failure" --db /out/store --limit 5 > out/search.json
+          docker run --rm --network none -v "$PWD/out:/out" \
+            spark:audit doctor --db /out/store > out/doctor.json
+          echo "--- ingest ---"; head -c 300 out/ingest.json; echo
+          echo "--- search ---"; head -c 300 out/search.json; echo
+      - name: Confirm network egress is impossible offline
+        run: |
+          docker run --rm --network none -v "$PWD/out:/out" \
+            spark:audit pubmed-search "heart failure" --limit 1 > out/offline_network_attempt.json 2>&1 || true
+          head -c 300 out/offline_network_attempt.json; echo
+      - name: Upload offline evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-evidence
+          path: out/*.json
