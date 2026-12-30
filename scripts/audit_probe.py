@@ -463,8 +463,12 @@ def sec04():
         manifest = cap_dir / "run.capsule.json"
         create_capsule(manifest, inputs=[inside], config={"k": 1}, code_revision="deadbeef")
         clean = verify_capsule(manifest)
-        inside.write_bytes(corpus(4))  # tamper with a referenced source
+        raw = bytearray(inside.read_bytes())
+        raw[len(raw) // 2] ^= 0x01  # same-size tamper: must be caught by hash
+        inside.write_bytes(raw)
         tampered = verify_capsule(manifest)
+        inside.write_bytes(corpus(9))  # size-changing tamper
+        resized = verify_capsule(manifest)
         create_capsule(manifest, inputs=[inside, outside], config={"k": 1})
         escaped = verify_capsule(manifest)
         opted_in = verify_capsule(manifest, allow_outside_paths=True)
@@ -472,11 +476,12 @@ def sec04():
         def kinds(report):
             return sorted({i.get("status") for i in report.get("issues", [])})
 
-        return {"clean_issues": kinds(clean), "tamper_issues": kinds(tampered),
-                "escape_issues": kinds(escaped), "optin_issues": kinds(opted_in),
-                "clean_ok": clean.get("ok"), "tamper_ok": tampered.get("ok"),
+        return {"clean_issues": kinds(clean), "tamper_same_size": kinds(tampered),
+                "tamper_resized": kinds(resized), "escape_issues": kinds(escaped),
+                "optin_issues": kinds(opted_in),
                 "_ok": (not clean.get("issues"))
                        and "hash_mismatch" in kinds(tampered)
+                       and bool(kinds(resized))
                        and "path_escape" in kinds(escaped)
                        and not opted_in.get("issues")}
 
