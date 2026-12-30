@@ -3,6 +3,26 @@
 All notable changes to SPARK are documented here. The format follows
 Keep a Changelog; versioning follows SemVer.
 
+## Unreleased — 2026-12-30
+
+### Added
+- **Unified hybrid retrieval path (review priority 1).** `spark.hybrid.hybrid_search`
+  is the single end-to-end entry point that always runs the lexical FTS5 channel,
+  optionally runs the dense-vector channel through a corpus-identity-bound FAISS
+  generation, fuses both rankings with weighted reciprocal-rank fusion
+  (`spark.retrieval.explain_fusion`) and optionally reorders the fused top window
+  with the bounded local cross-encoder. Every result carries its per-channel rank
+  trace; vector generations are rejected unless their recorded `corpus_sha256`
+  matches `spark.hybrid.lexical_corpus_identity` of the query database, so
+  vectors built over different corpus bytes fail closed. The fusion window is
+  bounded (`candidate_depth`, max 200 per channel), unresolved vector hits are
+  dropped and counted instead of invented, and without `--vector-index` the CLI
+  stays byte-identical to the lexical path. `scripts/build_vector_channel.py`
+  builds the identity-bound vector generation from a locally staged encoder.
+  No quality claim is attached: the wiring composes measured components, and any
+  hybrid retrieval-quality statement still requires a measured evaluation on
+  independent data.
+
 ## Unreleased — 2026-12-29
 
 ### Added
