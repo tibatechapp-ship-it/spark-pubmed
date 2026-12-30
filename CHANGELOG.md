@@ -6,6 +6,13 @@ Keep a Changelog; versioning follows SemVer.
 ## Unreleased — 2026-12-29
 
 ### Fixed
+- **Docs naming alignment for the corrected recall aggregates (review defect 3
+  follow-up).** README and ADR-0004 now call the frozen E1/E4 Recall@100
+  aggregate what it is — the unweighted per-query mean (`macro_recall`); the
+  same value was previously reported under the key `pooled_recall`. Every
+  quoted number is unchanged and the frozen artifacts are untouched; current
+  code reports both `macro_recall` and a true `pooled_recall` with the pooled
+  denominator.
 - **TREC CDS 2015 PMC tools follow the organizers' real source.** The pinned
   "733,138" of the organizers' page does not match their own archives: a
   full download measured the four bundles at 733,328 members, exactly the
