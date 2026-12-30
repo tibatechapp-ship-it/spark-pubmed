@@ -3,9 +3,46 @@
 All notable changes to SPARK are documented here. The format follows
 Keep a Changelog; versioning follows SemVer.
 
+## Unreleased — 2026-12-30
+
+### Added
+- **Unified hybrid retrieval path (review priority 1).** `spark.hybrid.hybrid_search`
+  is the single end-to-end entry point that always runs the lexical FTS5 channel,
+  optionally runs the dense-vector channel through a corpus-identity-bound FAISS
+  generation, fuses both rankings with weighted reciprocal-rank fusion
+  (`spark.retrieval.explain_fusion`) and optionally reorders the fused top window
+  with the bounded local cross-encoder. Every result carries its per-channel rank
+  trace; vector generations are rejected unless their recorded `corpus_sha256`
+  matches `spark.hybrid.lexical_corpus_identity` of the query database, so
+  vectors built over different corpus bytes fail closed. The fusion window is
+  bounded (`candidate_depth`, max 200 per channel), unresolved vector hits are
+  dropped and counted instead of invented, and without `--vector-index` the CLI
+  stays byte-identical to the lexical path. `scripts/build_vector_channel.py`
+  builds the identity-bound vector generation from a locally staged encoder.
+  No quality claim is attached: the wiring composes measured components, and any
+  hybrid retrieval-quality statement still requires a measured evaluation on
+  independent data.
+
 ## Unreleased — 2026-12-29
 
+### Added
+- **E0 trust/CI wiring (report-mode)** — `.github/workflows/ci.yml` now runs
+  `e0-audit` (`scripts/manifest_audit.py --json`, `e0-report.json` artifact +
+  step summary, non-blocking until independent sign-off) and `bench-smoke`
+  (`python -m spark benchmark --docs 60 --iterations 3 --limit 10`,
+  `bench.json` + SHA256 artifact). README/CHANGELOG carry the single
+  `E0 status: pending independent sign-off` line and link the CI integration
+  section in `docs/e0/signoff/README.md`. The blocking flip after sign-off is
+  an explicit TODO in the workflow and that doc; no E0-completion claim.
+
 ### Fixed
+- **Docs naming alignment for the corrected recall aggregates (review defect 3
+  follow-up).** README and ADR-0004 now call the frozen E1/E4 Recall@100
+  aggregate what it is — the unweighted per-query mean (`macro_recall`); the
+  same value was previously reported under the key `pooled_recall`. Every
+  quoted number is unchanged and the frozen artifacts are untouched; current
+  code reports both `macro_recall` and a true `pooled_recall` with the pooled
+  denominator.
 - **TREC CDS 2015 PMC tools follow the organizers' real source.** The pinned
   "733,138" of the organizers' page does not match their own archives: a
   full download measured the four bundles at 733,328 members, exactly the

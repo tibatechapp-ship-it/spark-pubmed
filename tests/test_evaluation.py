@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from spark.evaluation import evaluate_run
+from spark.evaluation import compare_runs, evaluate_run
 
 
 class TestEvaluationMetrics(unittest.TestCase):
@@ -26,6 +26,7 @@ class TestEvaluationMetrics(unittest.TestCase):
             {"q1": {"u1": "U", "r1": "R"}},
         )
         self.assertEqual(result["mrr"], 0.5)
+        self.assertEqual(result["macro_recall"], 1.0)
         self.assertEqual(result["pooled_recall"], 1.0)
 
     def test_recall_uses_only_relevant_records_in_frozen_pool(self) -> None:
@@ -34,8 +35,38 @@ class TestEvaluationMetrics(unittest.TestCase):
             {"q1": {"r1": "R", "r2": "R", "n1": "N", "u1": "U"}},
             recall_cutoff=2,
         )
+        self.assertEqual(result["macro_recall"], 0.5)
         self.assertEqual(result["pooled_recall"], 0.5)
+        self.assertEqual(result["per_query"]["q1"]["recall"], 0.5)
         self.assertEqual(result["per_query"]["q1"]["relevant_in_pool"], 2)
+
+    def test_macro_and_pooled_recall_are_distinct_aggregates(self) -> None:
+        result = evaluate_run(
+            {"q1": ["r1"], "q2": ["x1", "x2", "x3"]},
+            {"q1": {"r1": "R"}, "q2": {"r1": "R", "r2": "R", "r3": "R"}},
+            recall_cutoff=3,
+        )
+        # Per-query recall over each query's own frozen pool.
+        self.assertEqual(result["per_query"]["q1"]["recall"], 1.0)
+        self.assertEqual(result["per_query"]["q2"]["recall"], 0.0)
+        # Macro: every query weighs equally -> (1.0 + 0.0) / 2.
+        self.assertAlmostEqual(result["macro_recall"], 0.5)
+        # Pooled: 1 retrieved relevant of 4 adjudicated relevant overall.
+        self.assertAlmostEqual(result["pooled_recall"], 0.25)
+
+    def test_compare_runs_metric_names_follow_the_renamed_contract(self) -> None:
+        run = evaluate_run(
+            {"q1": ["r1", "n1"]},
+            {"q1": {"r1": "R", "n1": "N"}},
+        )
+        same = evaluate_run(
+            {"q1": ["r1", "n1"]},
+            {"q1": {"r1": "R", "n1": "N"}},
+        )
+        report = compare_runs(run, same, metric="recall", n_resamples=100)
+        self.assertEqual(report["metric"], "recall")
+        with self.assertRaisesRegex(ValueError, "metric must be one of"):
+            compare_runs(run, same, metric="pooled_recall", n_resamples=100)
 
     def test_query_without_relevant_pool_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "no adjudicated relevant"):
@@ -65,6 +96,7 @@ class TestCoverageAndDenominatorReporting(unittest.TestCase):
             {"q1": {"r1": "R", "n1": "N", "u1": "U"}},
         )
         self.assertEqual(result["pooled_recall"], 1.0)
+        self.assertEqual(result["macro_recall"], 1.0)
         entry = result["per_query"]["q1"]
         self.assertEqual(entry["unjudged_in_topn"], 1)
         self.assertEqual(result["unjudged_in_topn_total"], 1)

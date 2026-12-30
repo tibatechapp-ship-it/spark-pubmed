@@ -103,6 +103,39 @@ class TestSearchSafety(unittest.TestCase):
                 [row["pmid"] for row in search(str(database), "treatment")],
             )
 
+    def test_negative_offset_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = self._database(Path(directory))
+            with self.assertRaisesRegex(ValueError, "offset must be non-negative"):
+                search(database, "heart", offset=-1)
+
+    def test_offset_paginates_the_same_deterministic_order(self) -> None:
+        twin = (
+            b'<?xml version="1.0"?><PubmedArticleSet>'
+            b"<PubmedArticle><MedlineCitation><PMID>2</PMID><Article>"
+            b"<ArticleTitle>Identical wording</ArticleTitle>"
+            b"<Abstract><AbstractText>Shared treatment language.</AbstractText></Abstract>"
+            b"</Article></MedlineCitation></PubmedArticle>"
+            b"<PubmedArticle><MedlineCitation><PMID>1</PMID><Article>"
+            b"<ArticleTitle>Identical wording</ArticleTitle>"
+            b"<Abstract><AbstractText>Shared treatment language.</AbstractText></Abstract>"
+            b"</Article></MedlineCitation></PubmedArticle>"
+            b"</PubmedArticleSet>"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, database = root / "twins.xml", root / "twins.db"
+            source.write_bytes(twin)
+            ingest_file(source, database)
+            full = search(str(database), "treatment", limit=2)
+            page1 = search(str(database), "treatment", limit=1)
+            page2 = search(str(database), "treatment", limit=1, offset=1)
+            self.assertEqual([row["pmid"] for row in full], ["1", "2"])
+            self.assertEqual(page1 + page2, full)
+            self.assertEqual(
+                search(str(database), "treatment", limit=1, offset=2), []
+            )
+
     def test_uninitialized_database_fails_with_actionable_error(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "missing.db"

@@ -20,9 +20,16 @@ def evaluate_run(
 ) -> dict[str, object]:
     """Evaluate rankings against adjudicated record-level judgments.
 
-    MRR includes every eligible query in its denominator. Pooled recall is
-    calculated per query over all adjudicated relevant records in that query's
-    frozen pool; U judgments are excluded from both relevant counts.
+    MRR includes every eligible query in its denominator. Recall@k is
+    calculated per query over all adjudicated relevant records in that
+    query's frozen pool; U judgments are excluded from both relevant counts.
+    Two aggregates are reported with their distinct, correct definitions:
+    ``macro_recall`` is the unweighted mean of per-query recall (every query
+    weighs equally) while ``pooled_recall`` is retrieved-relevant records
+    across all queries divided by adjudicated relevant records across all
+    queries (pooled denominator, so queries weigh by pool size).  The macro
+    mean was previously mislabeled ``pooled_recall``; both keys are reported
+    now under their correct names.
 
     Coverage reporting follows the E0 protocol (sections 4 and 6): pool depth,
     per-label counts, result counts, and the number of top-N retrieved records
@@ -40,6 +47,8 @@ def evaluate_run(
     recalls: list[float] = []
     ndcgs: list[float] = []
     precisions: list[float] = []
+    retrieved_relevant_total = 0
+    relevant_total = 0
     zero_result_count = 0
     unjudged_in_topn_total = 0
 
@@ -88,6 +97,8 @@ def evaluate_run(
         reciprocal_rank = 1.0 / first_relevant_rank if first_relevant_rank else 0.0
         retrieved_relevant = len(set(topn) & relevant)
         recall = retrieved_relevant / len(relevant)
+        retrieved_relevant_total += retrieved_relevant
+        relevant_total += len(relevant)
 
         dcg = sum(
             1.0 / math.log2(rank + 1)
@@ -117,7 +128,7 @@ def evaluate_run(
             "u_count": sum(1 for label in qrels.values() if label == "U"),
             "relevant_in_pool": len(relevant),
             "retrieved_relevant": retrieved_relevant,
-            "pooled_recall": recall,
+            "recall": recall,
             "ndcg": ndcg,
             "precision_at_mrr_cutoff": precision_at_k,
             "unjudged_in_topn": unjudged_in_topn,
@@ -130,7 +141,8 @@ def evaluate_run(
         "recall_cutoff": recall_cutoff,
         "ndcg_cutoff": ndcg_cutoff,
         "mrr": sum(reciprocal_ranks) / len(reciprocal_ranks),
-        "pooled_recall": sum(recalls) / len(recalls),
+        "macro_recall": sum(recalls) / len(recalls),
+        "pooled_recall": retrieved_relevant_total / relevant_total,
         "ndcg": sum(ndcgs) / len(ndcgs),
         "precision_at_mrr_cutoff": sum(precisions) / len(precisions),
         "zero_result_count": zero_result_count,
@@ -150,10 +162,13 @@ def compare_runs(
     verify_means: bool = False,
 ) -> dict[str, object]:
     """Compare two ``evaluate_run`` outputs using deterministic paired bootstrap."""
-    if metric not in {"mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"}:
+    if metric not in {"mrr", "recall", "ndcg", "precision_at_mrr_cutoff"}:
         raise ValueError(
-            "metric must be one of 'mrr', 'pooled_recall', 'ndcg', 'precision_at_mrr_cutoff'"
+            "metric must be one of 'mrr', 'recall', 'ndcg', 'precision_at_mrr_cutoff'"
         )
+    # Per-query metric names differ from aggregate keys: per-query recall is
+    # reported as ``recall`` while its aggregate is ``macro_recall``.
+    aggregate_metric = "macro_recall" if metric == "recall" else metric
     if n_resamples < 100:
         raise ValueError("n_resamples must be at least 100")
     base_pq = baseline_eval.get("per_query")
@@ -181,8 +196,8 @@ def compare_runs(
     n = len(diffs)
     base_calc = sum(float(base_pq[qid][metric]) for qid in qids) / n
     cand_calc = sum(float(cand_pq[qid][metric]) for qid in qids) / n
-    base_reported = float(baseline_eval[metric])
-    cand_reported = float(candidate_eval[metric])
+    base_reported = float(baseline_eval[aggregate_metric])
+    cand_reported = float(candidate_eval[aggregate_metric])
     if verify_means:
         if abs(base_calc - base_reported) > 1e-6:
             raise ValueError(

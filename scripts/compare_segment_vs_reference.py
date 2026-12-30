@@ -1,10 +1,13 @@
 """Development-only comparison: reference FTS5 engine vs grouped mmap segment index.
 
 Runs BOTH engines on the SAME corpus and the SAME frozen E0 development queries
-and reports exact ranking parity plus quality/latency/memory/size metrics.  This
-script never touches held-out data; it is a development harness, not part of the
-runtime package.  Per-engine peak RSS is isolated by running each engine in its
-own subprocess (``--engine reference|segment``) and merging the JSON results.
+and reports exact ranking parity plus quality/latency/memory/size metrics.  Full
+candidate ranges are swept until exhaustion on BOTH engines (no fixed window);
+queries whose complete ranges differ in length are declared as range mismatches
+instead of being silently compared truncated.  This script never touches held-out
+data; it is a development harness, not part of the runtime package.  Per-engine
+peak RSS is isolated by running each engine in its own subprocess
+(``--engine reference|segment``) and merging the JSON results.
 
 Usage:
     python scripts/compare_segment_vs_reference.py \
@@ -30,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from spark.config import load_settings  # noqa: E402
 from spark.evaluation import evaluate_run  # noqa: E402
 from spark.retrieval import search as ref_search  # noqa: E402
 from spark.segment_index import SegmentIndex  # noqa: E402
@@ -83,14 +87,29 @@ def check_qid_alignment(qids, baseline_keys) -> None:
 
 
 def load_judgments_csv(path: str | Path) -> dict[str, dict[str, str]]:
+    """Load judgments; reject duplicate (query_id, pmid) rows fail-closed.
+
+    Duplicate rows previously overwrote each other silently, dropping one
+    adjudication without a trace.  A duplicated pair means the judgment file
+    is inconsistent, so loading fails with an explicit error instead.
+    """
     judgments: dict[str, dict[str, str]] = {}
+    seen: set[tuple[str, str]] = set()
     with open(path, newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            qid = row["query_id"].strip()
-            pmid = row["pmid"].strip()
+            qid = (row.get("query_id") or "").strip()
+            pmid = (row.get("pmid") or "").strip()
+            if not qid or not pmid:
+                raise ValueError(
+                    f"judgment row missing query_id or pmid: {dict(row)!r}")
             label = (row.get("adjudication_label") or row.get("initial_label") or "").strip()
             if label not in {"R", "N", "U"}:
                 raise ValueError(f"invalid judgment label for {qid}/{pmid}: {label!r}")
+            if (qid, pmid) in seen:
+                raise ValueError(
+                    f"duplicate judgment for query_id={qid!r} pmid={pmid!r}: "
+                    "rejecting the file instead of silently dropping a label")
+            seen.add((qid, pmid))
             judgments.setdefault(qid, {})[pmid] = label
     return judgments
 
@@ -98,8 +117,8 @@ def load_judgments_csv(path: str | Path) -> dict[str, dict[str, str]]:
 def _metrics(rankings, judgments) -> dict[str, float]:
     mrr10 = evaluate_run(rankings, judgments, mrr_cutoff=10, recall_cutoff=10, ndcg_cutoff=10)
     r1 = evaluate_run(rankings, judgments, mrr_cutoff=10, recall_cutoff=1, ndcg_cutoff=10)
-    return {"mrr_at_10": mrr10["mrr"], "recall_at_10": mrr10["pooled_recall"],
-            "recall_at_1": r1["pooled_recall"], "ndcg_at_10": mrr10["ndcg"],
+    return {"mrr_at_10": mrr10["mrr"], "recall_at_10": mrr10["macro_recall"],
+            "recall_at_1": r1["macro_recall"], "ndcg_at_10": mrr10["ndcg"],
             "zero_result_queries": mrr10["zero_result_count"]}
 
 
@@ -109,6 +128,26 @@ def _p95(values: list[float]) -> float:
     ordered = sorted(values)
     index = max(0, min(len(ordered) - 1, int(round(0.95 * (len(ordered) - 1)))))
     return ordered[index]
+
+
+def _reference_full_rows(database, text, mode) -> list[dict[str, object]]:
+    """Sweep the reference engine until exhaustion; no fixed result window.
+
+    Pages through :func:`spark.retrieval.search` with ``offset`` pagination
+    under its deterministic ``ORDER BY score, d.pmid`` ordering until a short
+    page marks exhaustion, so the compared range is complete regardless of the
+    candidate count.  The page size honours ``SPARK_MAX_SEARCH_LIMIT``
+    (default 1000); raising it sweeps the same complete range in fewer pages.
+    """
+    page_size = load_settings().max_search_limit
+    rows: list[dict[str, object]] = []
+    offset = 0
+    while True:
+        page = ref_search(database, text, limit=page_size, match_mode=mode, offset=offset)
+        rows.extend(page)
+        if len(page) < page_size:
+            return rows
+        offset += page_size
 
 
 def run_reference(database, queries, modes, limit) -> dict:
@@ -126,8 +165,8 @@ def run_reference(database, queries, modes, limit) -> dict:
             rows = ref_search(database, text, limit=limit, match_mode=mode)
             latencies[mode].append(time.perf_counter() - start)
             rankings[mode][qid] = [r["pmid"] for r in rows]
-            full_rows = ref_search(database, text, limit=1000, match_mode=mode)
-            full[mode][qid] = [(r["pmid"], r["score"]) for r in full_rows]
+            full[mode][qid] = [(r["pmid"], r["score"])
+                               for r in _reference_full_rows(database, text, mode)]
     return {"engine": "reference_fts5", "load_seconds": load_seconds,
             "latencies": latencies, "rankings": rankings, "full": full,
             "peak_rss_kb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
@@ -165,11 +204,22 @@ def run_segment(index_dir, queries, modes, limit) -> dict:
 
 
 def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> dict:
+    """Build the parity report with the three metric groups separated.
+
+    ``candidates`` measures set agreement over the COMPLETE (exhausted)
+    ranges; ``ordering`` measures ID-sequence agreement (requested top-K
+    window and full range); ``scores`` measures BM25 agreement for documents
+    present in both ranges.  Keeping the groups apart means a regression in
+    one of them can no longer hide behind a conflated pass/fail counter.
+    """
     qids = [qid for qid, _ in queries]
     report = {"modes": {}}
     for mode in modes:
-        exact_rank = exact_top1 = exact_cand = 0
-        score_mismatches = 0
+        exact_set = exact_rank = exact_top1 = full_order = exact_full_score = 0
+        range_mismatch = 0
+        jaccards: list[float] = []
+        score_deltas: list[float] = []
+        reference_full_docs = segment_full_docs = 0
         for qid in qids:
             r_list = ref["rankings"][mode][qid]
             s_list = seg["rankings"][mode][qid]
@@ -177,22 +227,51 @@ def _parity_report(ref: dict, seg: dict, queries, judgments, modes, limit) -> di
                 exact_rank += 1
             if r_list[:1] == s_list[:1]:
                 exact_top1 += 1
-            if set(r_list) == set(s_list):
-                exact_cand += 1
             r_full = ref["full"][mode][qid]
             s_full = seg["full"][mode][qid]
-            if r_full != s_full:
-                score_mismatches += 1
+            reference_full_docs += len(r_full)
+            segment_full_docs += len(s_full)
+            r_set = {pmid for pmid, _score in r_full}
+            s_set = {pmid for pmid, _score in s_full}
+            union = r_set | s_set
+            jaccards.append(len(r_set & s_set) / len(union) if union else 1.0)
+            if len(r_full) != len(s_full):
+                range_mismatch += 1
+            if [pmid for pmid, _score in r_full] == [pmid for pmid, _score in s_full]:
+                full_order += 1
+            if r_set == s_set:
+                exact_set += 1
+            if r_full == s_full:
+                exact_full_score += 1
+            r_scores = dict(r_full)
+            s_scores = dict(s_full)
+            for pmid in r_set & s_set:
+                score_deltas.append(abs(r_scores[pmid] - s_scores[pmid]))
         n = len(qids)
         ref_metrics = _metrics(ref["rankings"][mode], judgments)
         seg_metrics = _metrics(seg["rankings"][mode], judgments)
         rl, sl = ref["latencies"][mode], seg["latencies"][mode]
         report["modes"][mode] = {
             "queries": n,
-            "exact_rank_match": exact_rank / n,
-            "exact_top1_match": exact_top1 / n,
-            "exact_candidates_match": exact_cand / n,
-            "full_score_order_mismatches": score_mismatches,
+            "candidates": {
+                "exact_set_match": exact_set / n,
+                "mean_jaccard": statistics.mean(jaccards) if jaccards else 1.0,
+                "range_mismatch_queries": range_mismatch,
+                "reference_full_docs": reference_full_docs,
+                "segment_full_docs": segment_full_docs,
+            },
+            "ordering": {
+                "exact_rank_match": exact_rank / n,
+                "exact_top1_match": exact_top1 / n,
+                "full_order_match": full_order / n,
+            },
+            "scores": {
+                "exact_full_score_match": exact_full_score / n,
+                "max_abs_score_delta": max(score_deltas) if score_deltas else 0.0,
+                "mean_abs_score_delta": (statistics.mean(score_deltas)
+                                         if score_deltas else 0.0),
+                "compared_doc_pairs": len(score_deltas),
+            },
             "reference_metrics": ref_metrics,
             "segment_metrics": seg_metrics,
             "reference_query_ms_mean": 1000 * statistics.mean(rl),

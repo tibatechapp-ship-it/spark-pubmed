@@ -16,7 +16,10 @@ import threading
 import unittest
 from pathlib import Path
 
-from test_schema_v3 import UPDATE_XML, _make_baseline_xml, _write_gz
+try:  # package import (pytest prepend mode: repo root on sys.path)
+    from tests.test_schema_v3 import UPDATE_XML, _make_baseline_xml, _write_gz
+except ImportError:  # unittest discover (tests/ itself on sys.path)
+    from test_schema_v3 import UPDATE_XML, _make_baseline_xml, _write_gz
 
 from spark import provenance, schema_v3, snapshot_manager, update_coordinator
 from spark.update_coordinator import resolve_database

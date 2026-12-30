@@ -136,3 +136,112 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  e0-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Run E0 manifest auditor (report mode)
+        # TODO: flip to blocking after independent E0 sign-off is recorded
+        # (see docs/e0/signoff/README.md#ci-integration). While status is
+        # frozen_pending_independent_signoff the 6 expected gaps are reported,
+        # not gated, so CI stays green until sign-off exists.
+        run: |
+          set +e
+          python scripts/manifest_audit.py --json > e0-report.json
+          echo "AUDIT_EXIT=$?" >> "$GITHUB_ENV"
+          set -e
+      - name: Summarize E0 audit report
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          with open("e0-report.json", encoding="utf-8") as f:
+              report = json.load(f)
+          gaps = report.get("gaps", [])
+          lines = [
+              "## E0 manifest audit (report mode)",
+              "",
+              f"- `ok`: `{report.get('ok')}`",
+              f"- `checks`: `{report.get('checks')}`",
+              f"- `gaps`: `{len(gaps)}`",
+              f"- auditor exit: `{os.environ.get('AUDIT_EXIT', 'n/a')}` (non-blocking until sign-off)",
+              "",
+              "Artifact: `e0-report.json`. See `docs/e0/signoff/README.md#ci-integration`.",
+          ]
+          if gaps:
+              lines += ["", "### Reported gaps", ""]
+              lines += [f"- {gap}" for gap in gaps]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+      - name: Upload E0 audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e0-report
+          path: e0-report.json
+          if-no-files-found: error
+
+  bench-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install package
+        run: python -m pip install --no-deps -e .
+      - name: Run reproducible benchmark smoke
+        run: |
+          python -m spark benchmark --docs 60 --iterations 3 --limit 10 > bench.json
+          sha256sum bench.json > bench.json.sha256
+          cat bench.json.sha256
+      - name: Summarize benchmark
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          with open("bench.json", encoding="utf-8") as f:
+              bench = json.load(f)
+          with open("bench.json.sha256", encoding="utf-8") as f:
+              digest = f.read().strip()
+          lines = [
+              "## Benchmark smoke",
+              "",
+              f"- `ok`: `{bench.get('ok')}`",
+              "- command: `python -m spark benchmark --docs 60 --iterations 3 --limit 10`",
+              f"- `bench.json` SHA256 (this run): `{digest}`",
+              "",
+              "SHA256 varies per run because latency/timing fields are wall-clock;",
+              "`ok=True` and the JSON key/hit structure are the stable contract.",
+              "",
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+      - name: Upload benchmark artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-smoke
+          path: |
+            bench.json
+            bench.json.sha256
+          if-no-files-found: error

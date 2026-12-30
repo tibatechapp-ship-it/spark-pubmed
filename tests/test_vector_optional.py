@@ -110,5 +110,71 @@ class TestVectorIdentityBinding(unittest.TestCase):
                 FaissCosineIndex.load(path)
 
 
+@unittest.skipUnless(FAISS_AVAILABLE, "install SPARK's optional vector extra")
+class TestHybridVectorChannel(unittest.TestCase):
+    """Real-FAISS end-to-end check of the unified hybrid path."""
+
+    def _ingest_corpus(self, root: Path) -> Path:
+        from spark.ingest import ingest_file
+
+        database = root / "spark.db"
+        (root / "pubmed.xml").write_bytes(
+            b'<?xml version="1.0"?><PubmedArticleSet>'
+            b"<PubmedArticle><MedlineCitation><PMID>6601</PMID><Article>"
+            b"<ArticleTitle>Cardiac exercise therapy</ArticleTitle>"
+            b"<Abstract><AbstractText>Exercise therapy improves cardiac outcomes."
+            b"</AbstractText></Abstract></Article></MedlineCitation></PubmedArticle>"
+            b"<PubmedArticle><MedlineCitation><PMID>6602</PMID><Article>"
+            b"<ArticleTitle>Pediatric asthma control</ArticleTitle>"
+            b"<Abstract><AbstractText>Inhaled corticosteroids for asthma."
+            b"</AbstractText></Abstract></Article></MedlineCitation></PubmedArticle>"
+            b"</PubmedArticleSet>"
+        )
+        ingest_file(root / "pubmed.xml", database)
+        return database
+
+    def test_hybrid_search_with_real_faiss_channel(self) -> None:
+        import numpy as np
+
+        from spark.hybrid import hybrid_search, lexical_corpus_identity
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = self._ingest_corpus(root)
+            identity = lexical_corpus_identity(database)
+            # Hand-built deterministic vectors: 6601 near the query direction,
+            # 6602 orthogonal, so the vector channel prefers 6601.
+            index = FaissCosineIndex.build(
+                [[0.9, 0.1], [0.1, 0.9]], ["6601", "6602"]
+            )
+            index_path = root / "vectors.faiss"
+            index.save(index_path, embedding_model=MODEL, corpus_sha256=identity)
+            channel = FaissCosineIndex.load(index_path, expect_corpus_sha256=identity)
+            result = hybrid_search(
+                database,
+                "cardiac therapy",
+                5,
+                vector_channel=channel,
+                embed_query=lambda _query: np.asarray([0.9, 0.1], dtype="float32"),
+            )
+            self.assertEqual(len(channel), 2)
+            self.assertEqual(result["channels"]["dense_vector"], ["6601", "6602"])
+            first = result["results"][0]
+            self.assertEqual(first["pmid"], "6601")
+            self.assertIn("dense_vector", first["fusion_trace"])
+
+    def test_hybrid_refuses_vector_generation_from_other_corpus(self) -> None:
+        from spark.hybrid import load_vector_channel
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = self._ingest_corpus(root)
+            index = FaissCosineIndex.build([[1.0, 0.0]], ["6601"])
+            index_path = root / "vectors.faiss"
+            index.save(index_path, embedding_model=MODEL, corpus_sha256="c" * 64)
+            with self.assertRaisesRegex(ValueError, "corpus"):
+                load_vector_channel(index_path, database)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -99,10 +99,10 @@ class RemainingUpgradesTests(unittest.TestCase):
                 db,
                 "heart failure",
                 limit=2,
-                candidate_pool=5,
+                candidate_depth=5,
                 segment_index=seg_dir,
                 vector_searcher=lambda _q, _k: [("300002", 0.99), ("300001", 0.80)],
-                reranker_fn=lambda _q, passages, top_k: [
+                reranker=lambda _q, passages, top_k: [
                     {"index": 1, "text": passages[1], "score": 0.95},
                     {"index": 0, "text": passages[0], "score": 0.10},
                 ][:top_k],
@@ -113,7 +113,7 @@ class RemainingUpgradesTests(unittest.TestCase):
             self.assertTrue(res["reranked"])
             self.assertEqual(len(res["results"]), 2)
             self.assertIn("rerank_score", res["results"][0])
-            self.assertIn("channel_ranks", res["results"][0])
+            self.assertIn("fusion_trace", res["results"][0])
 
             with self.assertRaises(ValueError):
                 hybrid_search(db, "heart", vector_index=tmp / "idx")

@@ -64,6 +64,10 @@ class FaissCosineIndex:
         self._index = index
         self._identifiers = identifiers
 
+    def __len__(self) -> int:
+        """Number of identifiers the index can return."""
+        return len(self._identifiers)
+
     @classmethod
     def build(
         cls, vectors, identifiers: collections.abc.Sequence[str]

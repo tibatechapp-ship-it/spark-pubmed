@@ -141,6 +141,30 @@ def build_parser() -> argparse.ArgumentParser:
     lookup.add_argument("--language", default=None)
     lookup.add_argument("--journal", default=None)
     lookup.add_argument("--pub-type", default=None)
+    lookup.add_argument(
+        "--vector-index",
+        default=None,
+        help=(
+            "path of a saved FAISS vector generation; switches the command to "
+            "the unified hybrid path (lexical + dense channel, weighted RRF). "
+            "The generation's corpus identity must match the search database"
+        ),
+    )
+    lookup.add_argument(
+        "--vector-model",
+        default=None,
+        help="locally staged embedding model directory (required with --vector-index)",
+    )
+    lookup.add_argument("--fusion-k", type=int, default=60)
+    lookup.add_argument("--fusion-weight-lexical", type=float, default=1.0)
+    lookup.add_argument("--fusion-weight-vector", type=float, default=1.0)
+    lookup.add_argument("--candidate-depth", type=int, default=None)
+    lookup.add_argument(
+        "--rerank-model",
+        default=None,
+        help="locally staged cross-encoder model directory for bounded reranking",
+    )
+    lookup.add_argument("--rerank-top-k", type=int, default=None)
     hybrid = commands.add_parser(
         "hybrid-search",
         help="run offline-first hybrid lexical/vector/RRF/rerank search",
@@ -296,7 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--candidate", required=True)
     compare.add_argument(
         "--metric",
-        choices=("mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"),
+        choices=("mrr", "recall", "ndcg", "precision_at_mrr_cutoff"),
         default="mrr",
     )
     compare.add_argument("--resamples", type=int, default=2000)
@@ -430,6 +454,43 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         return ingest_mesh(args.xml_file, args.db, dictionary_version=args.dictionary_version)
     if args.command == "search":
         limit = args.limit if args.limit is not None else settings.default_search_limit
+        if args.vector_index:
+            if not args.vector_model:
+                raise ValueError("--vector-model is required with --vector-index")
+            if args.mesh_expand:
+                raise ValueError("--mesh-expand is not supported on the hybrid path")
+            from spark import hybrid as hybrid_module
+            from spark.hybrid import load_vector_channel
+            from spark.rerank import rerank as rerank_passages
+            from spark.semantic import encode_texts
+
+            hybrid_db = _resolve_cli_database(args.db)
+            channel = load_vector_channel(args.vector_index, hybrid_db)
+            reranker = None
+            if args.rerank_model:
+                model_path = args.rerank_model
+
+                def reranker(query, passages, top_k):
+                    return rerank_passages(
+                        model_path, query, passages, top_k=top_k
+                    )
+
+            return hybrid_module.hybrid_search(
+                hybrid_db,
+                args.query,
+                limit,
+                match_mode=args.match_mode,
+                vector_channel=channel,
+                embed_query=lambda text: encode_texts(args.vector_model, [text])[0],
+                fusion_weights={
+                    "lexical_fts5": args.fusion_weight_lexical,
+                    "dense_vector": args.fusion_weight_vector,
+                },
+                fusion_k=args.fusion_k,
+                candidate_depth=args.candidate_depth,
+                reranker=reranker,
+                rerank_top_k=args.rerank_top_k,
+            )
         return search(
             _resolve_cli_database(args.db),
             args.query,
@@ -464,11 +525,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         elif args.db and args.topics:
             topics = eval_harness.load_cds_topics(args.topics)
             artifacts["topics"] = Path(args.topics)
-            database = _resolve_cli_database(args.db)
+            trec_db = _resolve_cli_database(args.db)
             rankings = {
                 topic["number"]: [
                     str(hit["pmid"])
-                    for hit in search(database, eval_harness.topic_query(topic), args.limit)
+                    for hit in search(trec_db, eval_harness.topic_query(topic), args.limit)
                 ]
                 for topic in topics
             }
@@ -549,12 +610,12 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             _resolve_cli_database(args.db), args.pmid, args.quote, field=args.field
         )
     if args.command == "hybrid-search":
-        database = _resolve_cli_database(args.db)
+        hybrid_db = _resolve_cli_database(args.db)
         return hybrid_search(
-            database,
+            hybrid_db,
             args.query,
             limit=args.limit,
-            candidate_pool=args.candidate_pool,
+            candidate_depth=args.candidate_pool,
             match_mode=args.match_mode,
             segment_index=args.segment_index,
             vector_index=args.vector_index,
@@ -563,7 +624,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             mesh_expand=args.mesh_expand,
             mesh_phrases=args.mesh_phrases,
             mesh_descendants=args.mesh_descendants,
-            rrf_k=args.rrf_k,
+            fusion_k=args.rrf_k,
             device=args.device,
         )
     if args.command == "compare-eval":

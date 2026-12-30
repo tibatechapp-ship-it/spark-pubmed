@@ -134,3 +134,27 @@ Enforced rules (each violation is a reported gap, exit 1):
   `ingestion_commit` a git SHA (7-64 hex) that must exist in the repository
   history when the audit root is a git checkout;
 - every `files[*].sha256` recomputed against the file on disk.
+
+## CI integration
+
+The `.github/workflows/ci.yml` `e0-audit` job runs
+`python scripts/manifest_audit.py --json > e0-report.json` and publishes
+`e0-report.json` plus a `$GITHUB_STEP_SUMMARY` (status, check count, gaps).
+The `bench-smoke` job runs
+`python -m spark benchmark --docs 60 --iterations 3 --limit 10 > bench.json`
+and publishes `bench.json` with its `sha256sum` as artifact evidence.
+
+**Current mode: report-only (non-blocking).** While
+`status = "frozen_pending_independent_signoff"` the auditor legitimately exits
+1 with the six expected corpus-identity / sign-off / gate gaps. CI records
+the report and keeps the branch green; a non-zero exit is **not** treated as
+a pass.
+
+**Transition to blocking (explicit TODO in `ci.yml`):** after independent
+E0 sign-off is recorded here (two distinct `approve` sign-off records with
+`independence_declared: true`, the `attested` management attestation, all 14
+`gate.items`, and populated corpus identity — `size_bytes`, published and
+local checksums, `ingestion_commit`), and `scripts/manifest_audit.py --json`
+returns `ok: true` / exit `0`, remove the report-mode exit capture in
+`e0-audit` so a non-zero audit fails CI, and update this section to state
+that E0 audit is blocking. Until then no E0-completion claim is valid.

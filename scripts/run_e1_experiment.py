@@ -46,12 +46,19 @@ def load_queries(path: Path) -> dict[str, str]:
 
 def load_qrels(path: Path) -> dict[str, dict[str, str]]:
     qrels: dict[str, dict[str, str]] = {}
+    seen: set[tuple[str, str]] = set()
     with path.open(encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             label = next(
                 (row[f].strip() for f in JUDGMENT_FIELDS if row.get(f, "").strip()), ""
             )
             if label in {"R", "N", "U"}:
+                pair = (row["query_id"], row["pmid"])
+                if pair in seen:
+                    raise ValueError(
+                        f"duplicate judgment for query_id={pair[0]!r} pmid={pair[1]!r}: "
+                        "rejecting the file instead of silently dropping a label")
+                seen.add(pair)
                 qrels.setdefault(row["query_id"], {})[row["pmid"]] = label
     return qrels
 
@@ -224,7 +231,7 @@ def main() -> None:
     # review fix #2: regression scope = every metric under every policy
     regressions = detect_regressions(
         eval_and["per_query"], eval_or["per_query"],
-        {"mrr@10": "mrr", "pooled_recall@100": "pooled_recall"},
+        {"mrr@10": "mrr", "recall@100": "recall"},
     )
     regressions += detect_regressions(
         policy_eval["baseline_and"]["strict"]["per_query"],
@@ -247,7 +254,7 @@ def main() -> None:
     regression_report = {
         "claim_scope": (
             "strict decrease per query, per metric, per judgment policy; MRR@10 and "
-            "pooled Recall@100 are U-invariant (R-only); P@10[unjudged_excluded] "
+            "macro Recall@100 are U-invariant (R-only); P@10[unjudged_excluded] "
             "events are skipped where the metric is undefined on either arm"
         ),
         "by_metric": by_metric,
@@ -292,8 +299,8 @@ def main() -> None:
             "result_count_or": b["result_count"],
             "mrr_and": a["mrr"],
             "mrr_or": b["mrr"],
-            "pooled_recall_and": a["pooled_recall"],
-            "pooled_recall_or": b["pooled_recall"],
+            "recall_and": a["recall"],
+            "recall_or": b["recall"],
             "latency_ms_and": latency_and[qid],
             "latency_ms_or": latency_or[qid],
             "judged_in_top10_and": policy_eval["baseline_and"]["strict"]["per_query"][qid]["judged_in_top10"],
@@ -317,9 +324,9 @@ def main() -> None:
             eval_and["per_query"], eval_or["per_query"],
             metric="mrr", samples=args.bootstrap_samples, seed=args.seed,
         ),
-        "pooled_recall_at_100": bootstrap_ci(
+        "macro_recall_at_100": bootstrap_ci(
             eval_and["per_query"], eval_or["per_query"],
-            metric="pooled_recall", samples=args.bootstrap_samples, seed=args.seed,
+            metric="recall", samples=args.bootstrap_samples, seed=args.seed,
         ),
     }
     (out / "bootstrap_ci.json").write_text(json.dumps(boot, indent=2) + "\n")
@@ -354,7 +361,7 @@ def main() -> None:
         "policies": POLICY_DEFINITIONS,
         "label_counts": label_counts,
         "u_invariant_note": (
-            "MRR@10 and pooled Recall@100 are computed R-only in spark.evaluation and "
+            "MRR@10 and macro Recall@100 are computed R-only in spark.evaluation and "
             "are therefore identical under every policy; the sensitivity analysis "
             "applies to the binary nDCG@10 / P@10 family"
         ),
@@ -375,6 +382,7 @@ def main() -> None:
         strict = policy_eval[arm]["strict"]
         return {
             "mrr_at_10": round(ev["mrr"], 6),
+            "macro_recall_at_100": round(ev["macro_recall"], 6),
             "pooled_recall_at_100": round(ev["pooled_recall"], 6),
             "ndcg_at_10_binary": round(strict["ndcg@10"], 6),
             "precision_at_10_binary": round(strict["p@10"], 6),
@@ -429,7 +437,7 @@ def main() -> None:
             "paired_comparison": "per-query paired deltas recorded",
             "bootstrap": {
                 "method": "percentile",
-                "scope": "U-invariant R-only metrics only (MRR@10, pooled Recall@100)",
+                "scope": "U-invariant R-only metrics only (MRR@10, macro Recall@100)",
                 **boot["mrr_at_10"],
             },
         },
@@ -473,7 +481,7 @@ def main() -> None:
     print("baseline(and):", json.dumps(sa))
     print("E1 (or):     ", json.dumps(sb))
     print("bootstrap MRR@10 delta:", json.dumps(boot["mrr_at_10"]))
-    print("bootstrap Recall@100 delta:", json.dumps(boot["pooled_recall_at_100"]))
+    print("bootstrap macro Recall@100 delta:", json.dumps(boot["macro_recall_at_100"]))
     print("policy deltas (E1 - baseline):", json.dumps(deltas_per_policy))
     print("regression events by metric:", json.dumps(regression_report["counts_by_metric"]))
 
