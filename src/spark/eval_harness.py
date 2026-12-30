@@ -79,7 +79,10 @@ def load_cds_topics(path: str | Path) -> list[dict[str, str]]:
     """
     import xml.etree.ElementTree as ET
 
-    root = ET.parse(path).getroot()
+    from spark.xml_guard import guard as guard_xml_prolog
+
+    with Path(path).open("rb") as raw_stream:
+        root = ET.parse(guard_xml_prolog(raw_stream)).getroot()
     topics: list[dict[str, str]] = []
     for element in root.iter("topic"):
         topic: dict[str, str] = {}

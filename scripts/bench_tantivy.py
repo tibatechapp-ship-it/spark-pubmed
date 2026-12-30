@@ -20,9 +20,11 @@ import statistics
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-sys.path.insert(0, "/home/z/my-project/scripts")
-sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
+_SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(_SCRIPT_DIR))
+sys.path.insert(0, str(_SCRIPT_DIR.parent / "src"))
 
 import tantivy  # noqa: E402
 from e0_common import ARTIFACTS_DIR, BUILD  # noqa: E402
@@ -62,8 +64,10 @@ def main() -> int:
     build_start = time.perf_counter()
     docs_indexed = 0
     for file_index, file in enumerate(files, start=1):
+        from spark import xml_guard
+
         with gzip.open(file, "rb") as stream:
-            root = ET.parse(stream).getroot()
+            root = ET.parse(xml_guard.guard(stream)).getroot()
         for article in root.iter("PubmedArticle"):
             pmid = article.findtext("MedlineCitation/PMID") or ""
             title = article.findtext("MedlineCitation/Article/ArticleTitle") or ""

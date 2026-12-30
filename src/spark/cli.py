@@ -27,6 +27,7 @@ from spark.e0_corpus import validate_e0_corpus
 from spark.e0_queries import validate_e0_judgments, validate_query_set
 from spark.evaluation import compare_runs, evaluate_run
 from spark.fetch import search_pubmed
+from spark.hybrid import hybrid_search
 from spark.ingest import ingest_file
 from spark.mcp_registry import search_servers
 from spark.mesh import ingest_mesh
@@ -164,6 +165,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="locally staged cross-encoder model directory for bounded reranking",
     )
     lookup.add_argument("--rerank-top-k", type=int, default=None)
+    hybrid = commands.add_parser(
+        "hybrid-search",
+        help="run offline-first hybrid lexical/vector/RRF/rerank search",
+    )
+    hybrid.add_argument("query")
+    hybrid.add_argument("--db", required=True)
+    hybrid.add_argument("--limit", type=int, default=10)
+    hybrid.add_argument("--candidate-pool", type=int, default=50)
+    hybrid.add_argument("--match-mode", choices=("and", "or", "narrow"), default="or")
+    hybrid.add_argument("--segment-index", default=None)
+    hybrid.add_argument("--vector-index", default=None)
+    hybrid.add_argument("--embed-model", default=None)
+    hybrid.add_argument("--rerank-model", default=None)
+    hybrid.add_argument("--mesh-expand", action="store_true")
+    hybrid.add_argument("--mesh-phrases", action="store_true")
+    hybrid.add_argument("--mesh-descendants", action="store_true")
+    hybrid.add_argument("--rrf-k", type=int, default=60)
+    hybrid.add_argument("--device", default="cpu")
     evaluate = commands.add_parser(
         "evaluate", help="evaluate frozen rankings against adjudicated judgments"
     )
@@ -306,6 +325,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compare.add_argument("--resamples", type=int, default=2000)
     compare.add_argument("--seed", type=int, default=42)
+    compare.add_argument(
+        "--centered",
+        action="store_true",
+        help="use null-centered two-sided paired bootstrap p-value",
+    )
+    compare.add_argument(
+        "--verify-means",
+        action="store_true",
+        help="fail if per_query means disagree with reported summary means",
+    )
     doctor = commands.add_parser(
         "doctor", help="read-only health, environment and integrity diagnostics"
     )
@@ -430,12 +459,13 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
                 raise ValueError("--vector-model is required with --vector-index")
             if args.mesh_expand:
                 raise ValueError("--mesh-expand is not supported on the hybrid path")
-            from spark.hybrid import hybrid_search, load_vector_channel
+            from spark import hybrid as hybrid_module
+            from spark.hybrid import load_vector_channel
             from spark.rerank import rerank as rerank_passages
             from spark.semantic import encode_texts
 
-            database = _resolve_cli_database(args.db)
-            channel = load_vector_channel(args.vector_index, database)
+            hybrid_db = _resolve_cli_database(args.db)
+            channel = load_vector_channel(args.vector_index, hybrid_db)
             reranker = None
             if args.rerank_model:
                 model_path = args.rerank_model
@@ -445,16 +475,16 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
                         model_path, query, passages, top_k=top_k
                     )
 
-            return hybrid_search(
-                database,
+            return hybrid_module.hybrid_search(
+                hybrid_db,
                 args.query,
                 limit,
                 match_mode=args.match_mode,
                 vector_channel=channel,
                 embed_query=lambda text: encode_texts(args.vector_model, [text])[0],
                 fusion_weights={
-                    "lexical": args.fusion_weight_lexical,
-                    "vector": args.fusion_weight_vector,
+                    "lexical_fts5": args.fusion_weight_lexical,
+                    "dense_vector": args.fusion_weight_vector,
                 },
                 fusion_k=args.fusion_k,
                 candidate_depth=args.candidate_depth,
@@ -495,11 +525,11 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         elif args.db and args.topics:
             topics = eval_harness.load_cds_topics(args.topics)
             artifacts["topics"] = Path(args.topics)
-            database = _resolve_cli_database(args.db)
+            trec_db = _resolve_cli_database(args.db)
             rankings = {
                 topic["number"]: [
                     str(hit["pmid"])
-                    for hit in search(database, eval_harness.topic_query(topic), args.limit)
+                    for hit in search(trec_db, eval_harness.topic_query(topic), args.limit)
                 ]
                 for topic in topics
             }
@@ -579,6 +609,24 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
         return verify_evidence(
             _resolve_cli_database(args.db), args.pmid, args.quote, field=args.field
         )
+    if args.command == "hybrid-search":
+        hybrid_db = _resolve_cli_database(args.db)
+        return hybrid_search(
+            hybrid_db,
+            args.query,
+            limit=args.limit,
+            candidate_depth=args.candidate_pool,
+            match_mode=args.match_mode,
+            segment_index=args.segment_index,
+            vector_index=args.vector_index,
+            embed_model=args.embed_model,
+            rerank_model=args.rerank_model,
+            mesh_expand=args.mesh_expand,
+            mesh_phrases=args.mesh_phrases,
+            mesh_descendants=args.mesh_descendants,
+            fusion_k=args.rrf_k,
+            device=args.device,
+        )
     if args.command == "compare-eval":
         base_eval = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
         cand_eval = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
@@ -588,6 +636,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             metric=args.metric,
             n_resamples=args.resamples,
             seed=args.seed,
+            centered=args.centered,
+            verify_means=args.verify_means,
         )
     if args.command == "doctor":
         return run_doctor(args.db, verify_integrity=args.verify_integrity)

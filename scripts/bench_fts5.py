@@ -25,9 +25,11 @@ import statistics
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-sys.path.insert(0, "/home/z/my-project/scripts")
-sys.path.insert(0, "/home/z/my-project/spark-pubmed/src")
+_SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(_SCRIPT_DIR))
+sys.path.insert(0, str(_SCRIPT_DIR.parent / "src"))
 
 from e0_common import ARTIFACTS_DIR, BUILD  # noqa: E402
 
@@ -70,8 +72,10 @@ def main() -> int:
         doc_rows: list[tuple] = []
         fts_rows: list[tuple] = []
         stack: list[ET.Element] = []
+        from spark import xml_guard
+
         with gzip.open(file, "rb") as stream:
-            for event, element in ET.iterparse(stream, events=("start", "end")):
+            for event, element in ET.iterparse(xml_guard.guard(stream), events=("start", "end")):
                 if event == "start":
                     stack.append(element)
                     continue

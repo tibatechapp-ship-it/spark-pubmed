@@ -30,7 +30,10 @@ EXPECTED_COLUMNS = [
 
 
 def load_topics(path: Path) -> list[dict[str, str]]:
-    root = ET.parse(path).getroot()
+    from spark import xml_guard
+
+    with path.open("rb") as stream:
+        root = ET.parse(xml_guard.guard(stream)).getroot()
     topics: list[dict[str, str]] = []
     for element in root.iter("topic"):
         topic: dict[str, str] = {}
@@ -110,7 +113,10 @@ def lowest_relevant_pmid(qrels: dict[str, dict[str, int]], topic_id: str) -> str
 def write_topics_subset(topics: list[dict[str, str]], source_path: Path, out_path: Path) -> None:
     """Write a topics XML containing exactly the chosen topics, in source order."""
     chosen = {t["number"] for t in topics}
-    root_in = ET.parse(source_path).getroot()
+    from spark import xml_guard
+
+    with source_path.open("rb") as stream:
+        root_in = ET.parse(xml_guard.guard(stream)).getroot()
     out = ET.Element("topics")
     for element in root_in.iter("topic"):
         if (element.get("number") or "").strip() in chosen:

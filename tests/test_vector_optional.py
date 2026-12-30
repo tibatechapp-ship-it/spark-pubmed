@@ -158,10 +158,10 @@ class TestHybridVectorChannel(unittest.TestCase):
                 embed_query=lambda _query: np.asarray([0.9, 0.1], dtype="float32"),
             )
             self.assertEqual(len(channel), 2)
-            self.assertEqual(result["channels"]["vector"], ["6601", "6602"])
+            self.assertEqual(result["channels"]["dense_vector"], ["6601", "6602"])
             first = result["results"][0]
             self.assertEqual(first["pmid"], "6601")
-            self.assertIn("vector", first["fusion_trace"])
+            self.assertIn("dense_vector", first["fusion_trace"])
 
     def test_hybrid_refuses_vector_generation_from_other_corpus(self) -> None:
         from spark.hybrid import load_vector_channel

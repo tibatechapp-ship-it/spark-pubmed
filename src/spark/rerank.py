@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import threading
+import warnings
 from collections import OrderedDict
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 MAX_CACHED_MODELS = 2
+MAX_PASSAGE_WARN_CHARS = 2000
 _CACHE_LOCK = threading.Lock()
 _MODEL_CACHE: OrderedDict[tuple[str, str], Any] = OrderedDict()
 
@@ -36,6 +38,8 @@ def rerank(
     path = Path(model_path)
     if not path.exists():
         raise FileNotFoundError(f"Reranker model must be staged locally: {path}")
+    if not path.is_dir():
+        raise NotADirectoryError(f"Reranker model path must be a local directory: {path}")
     if not query.strip() or not passages or any(not item.strip() for item in passages):
         raise ValueError("query and passages must be non-empty")
     if len(passages) > 200:
@@ -67,6 +71,13 @@ def rerank(
             _MODEL_CACHE.move_to_end(key)
             while len(_MODEL_CACHE) > MAX_CACHED_MODELS:
                 _MODEL_CACHE.popitem(last=False)
+    if any(len(item) > MAX_PASSAGE_WARN_CHARS for item in passages):
+        warnings.warn(
+            f"One or more passages exceed {MAX_PASSAGE_WARN_CHARS} chars and may be truncated "
+            "by the CrossEncoder tokenizer",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     scores = model.predict(
         [(query, passage) for passage in passages],
         batch_size=batch_size,

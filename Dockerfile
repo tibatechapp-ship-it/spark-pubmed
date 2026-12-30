@@ -17,6 +17,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
 COPY --from=builder /wheelhouse /wheelhouse
 RUN python -m pip install --no-index --find-links=/wheelhouse spark-retrieval \
     && rm -rf /wheelhouse \

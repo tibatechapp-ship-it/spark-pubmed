@@ -42,10 +42,18 @@ BUILDERS = {
 
 
 def fetch(url: str, data: bytes | None = None) -> bytes:
+    from spark.http_safe import safe_open
+
+    full_url = f"{url}?{data.decode('ascii')}" if data else url
+    host = urllib.parse.urlsplit(full_url).hostname or ""
     for attempt in range(4):
         try:
-            request = urllib.request.Request(url, data, {"User-Agent": "spark-trec-eval"})
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with safe_open(
+                full_url,
+                trusted_host=host,
+                timeout=300,
+                headers={"User-Agent": "spark-trec-eval"},
+            ) as response:
                 return response.read()
         except OSError:
             if attempt == 3:
@@ -61,7 +69,15 @@ def fetch_corpus(pmids: list[str], target: Path) -> None:
         body = urllib.parse.urlencode(
             {"db": "pubmed", "retmode": "xml", "id": ",".join(pmids[start : start + 200])}
         ).encode()
-        root.extend(ET.fromstring(fetch(EFETCH, body)).findall("PubmedArticle"))
+        import io
+
+        from spark import xml_guard
+
+        root.extend(
+            ET.parse(xml_guard.guard(io.BytesIO(fetch(EFETCH, body))))
+            .getroot()
+            .findall("PubmedArticle")
+        )
         time.sleep(0.4)
     target.write_bytes(ET.tostring(root, encoding="utf-8"))
 

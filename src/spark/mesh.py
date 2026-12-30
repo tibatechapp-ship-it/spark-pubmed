@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
@@ -82,6 +83,12 @@ def initialize_mesh_database(connection: sqlite3.Connection) -> None:
     )
 
 
+def _version_key(version: str) -> tuple[tuple[int, int | str], ...]:
+    """Natural comparison key so '2026.10' sorts after '2026.9'."""
+    parts = [part for part in re.split(r"(\d+)", version.strip().lower()) if part]
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
+
+
 def mesh_dictionary_version(connection: sqlite3.Connection) -> str | None:
     """Return the recorded MeSH dictionary version, or ``None`` if unversioned."""
     row = connection.execute(
@@ -125,7 +132,7 @@ def ingest_mesh(
             if (
                 dictionary_version is not None
                 and stored is not None
-                and str(stored) > str(dictionary_version)
+                and _version_key(str(stored)) > _version_key(str(dictionary_version))
             ):
                 raise ValueError(
                     f"refusing to replace MeSH dictionary version {stored} with "
@@ -176,19 +183,83 @@ def ingest_mesh(
     return result
 
 
-def expand_mesh_query(database: str | Path, query: str) -> str:
-    """Expand an exact MeSH term to its preferred term and recorded synonyms.
+def _quote_fts_term(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
 
-    This is deterministic lexical expansion, not semantic inference or clinical
-    synonym validation. The original query is always returned through
-    :func:`spark.retrieval.build_fts_query`, so an unmatched term can never
-    leak raw text into FTS5 MATCH syntax.
+
+def _expand_descriptor_ids(
+    connection: sqlite3.Connection,
+    identifiers: list[str],
+    *,
+    include_descendants: bool = False,
+    max_terms: int = 64,
+) -> list[str]:
+    placeholders = ",".join("?" for _ in identifiers)
+    target_ids = list(dict.fromkeys(identifiers))
+    if include_descendants:
+        tree_rows = connection.execute(
+            f"""SELECT DISTINCT tree_numbers_json FROM mesh_terms
+            WHERE descriptor_ui IN ({placeholders})""",
+            identifiers,
+        ).fetchall()
+        prefixes: list[str] = []
+        for (raw_json,) in tree_rows:
+            try:
+                parsed = json.loads(raw_json or "[]")
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, list):
+                for tree in parsed:
+                    if isinstance(tree, str) and tree.strip():
+                        prefixes.append(tree.strip())
+        if prefixes:
+            all_rows = connection.execute(
+                "SELECT DISTINCT descriptor_ui, tree_numbers_json FROM mesh_terms"
+            ).fetchall()
+            for desc_ui, raw_json in all_rows:
+                if desc_ui in target_ids:
+                    continue
+                try:
+                    parsed = json.loads(raw_json or "[]")
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(parsed, list) and any(
+                    isinstance(tn, str)
+                    and any(tn.startswith(prefix + ".") for prefix in prefixes)
+                    for tn in parsed
+                ):
+                    target_ids.append(desc_ui)
+    ph = ",".join("?" for _ in target_ids)
+    expanded = connection.execute(
+        f"""SELECT DISTINCT term FROM mesh_terms
+        WHERE descriptor_ui IN ({ph}) ORDER BY lower(term), term""",
+        target_ids,
+    ).fetchall()
+    return [row[0] for row in expanded][:max_terms]
+
+
+def expand_mesh_query(
+    database: str | Path,
+    query: str,
+    *,
+    match_phrases: bool = False,
+    include_descendants: bool = False,
+    max_terms: int = 64,
+) -> str:
+    """Expand MeSH terms to preferred terms, synonyms, and optional descendants.
+
+    Default behavior (``match_phrases=False``, ``include_descendants=False``)
+    preserves exact full-query matching for backward compatibility. When
+    ``match_phrases=True``, longest non-overlapping MeSH phrases inside a
+    multi-word query are expanded while remaining tokens stay quoted cleanly.
     """
     from spark.retrieval import build_fts_query
 
     cleaned = query.strip()
     if not cleaned:
         raise ValueError("query must not be empty")
+    if not isinstance(max_terms, int) or isinstance(max_terms, bool) or max_terms < 1:
+        raise ValueError("max_terms must be a positive integer")
     if not Path(database).is_file():
         raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
     connection = sqlite3.connect(read_only_uri(database), uri=True)
@@ -198,27 +269,64 @@ def expand_mesh_query(database: str | Path, query: str) -> str:
         ).fetchone()
         if exists is None:
             raise ValueError("MeSH index not found; run 'spark mesh-ingest' first")
-        rows = connection.execute(
-            """SELECT DISTINCT term FROM mesh_terms
-            WHERE lower(term)=lower(?) ORDER BY lower(term), term""",
-            (cleaned,),
-        ).fetchall()
-        if not rows:
-            return build_fts_query(query)
         ui_rows = connection.execute(
             "SELECT DISTINCT descriptor_ui FROM mesh_terms WHERE lower(term)=lower(?)",
             (cleaned,),
         ).fetchall()
-        identifiers = [row[0] for row in ui_rows]
-        placeholders = ",".join("?" for _ in identifiers)
-        expanded = connection.execute(
-            f"""SELECT DISTINCT term FROM mesh_terms
-            WHERE descriptor_ui IN ({placeholders}) ORDER BY lower(term), term""",
-            identifiers,
-        ).fetchall()
-        values = list(dict.fromkeys([cleaned, *(row[0] for row in expanded)]))
-        if len(values) == 1:
+        if ui_rows:
+            expanded = _expand_descriptor_ids(
+                connection,
+                [row[0] for row in ui_rows],
+                include_descendants=include_descendants,
+                max_terms=max_terms,
+            )
+            values = list(dict.fromkeys([cleaned, *expanded]))[:max_terms]
+            if len(values) == 1:
+                return build_fts_query(query)
+            return "(" + " OR ".join(_quote_fts_term(value) for value in values) + ")"
+        if not match_phrases:
             return build_fts_query(query)
-        return "(" + " OR ".join('"' + value.replace('"', '""') + '"' for value in values) + ")"
+
+        tokens = re.findall(r"[A-Za-z0-9\u0600-\u06FF]+", cleaned)
+        if not tokens:
+            return build_fts_query(query)
+        clauses: list[str] = []
+        idx = 0
+        matched_any = False
+        while idx < len(tokens):
+            span_hit: tuple[int, str, list[str]] | None = None
+            max_end = min(len(tokens), idx + 6)
+            for end in range(max_end, idx, -1):
+                phrase = " ".join(tokens[idx:end])
+                phrase_uis = connection.execute(
+                    "SELECT DISTINCT descriptor_ui FROM mesh_terms WHERE lower(term)=lower(?)",
+                    (phrase,),
+                ).fetchall()
+                if phrase_uis:
+                    span_hit = (end, phrase, [row[0] for row in phrase_uis])
+                    break
+            if span_hit is None:
+                clauses.append(_quote_fts_term(tokens[idx]))
+                idx += 1
+            else:
+                end, phrase, ids = span_hit
+                expanded = _expand_descriptor_ids(
+                    connection,
+                    ids,
+                    include_descendants=include_descendants,
+                    max_terms=max_terms,
+                )
+                values = list(dict.fromkeys([phrase, *expanded]))[:max_terms]
+                if len(values) > 1:
+                    clauses.append(
+                        "(" + " OR ".join(_quote_fts_term(v) for v in values) + ")"
+                    )
+                    matched_any = True
+                else:
+                    clauses.append(_quote_fts_term(phrase))
+                idx = end
+        if not matched_any:
+            return build_fts_query(query)
+        return " AND ".join(clauses)
     finally:
         connection.close()

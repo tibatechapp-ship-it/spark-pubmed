@@ -91,7 +91,7 @@ class TestHybridSearch(unittest.TestCase):
     def test_lexical_only_unified_shape(self) -> None:
         plain = search(self.database, "cardiac", 10)
         result = hybrid_search(self.database, "cardiac", 10)
-        self.assertEqual(list(result["channels"]), ["lexical"])
+        self.assertEqual(list(result["channels"]), ["lexical_fts5"])
         self.assertEqual(
             [row["pmid"] for row in result["results"]],
             [row["pmid"] for row in plain],
@@ -114,10 +114,10 @@ class TestHybridSearch(unittest.TestCase):
         )
         expected = explain_fusion(
             {
-                "lexical": [
+                "lexical_fts5": [
                     row["pmid"] for row in search(self.database, "cardiac", 10)
                 ],
-                "vector": ["8803", "8802", "8801"],
+                "dense_vector": ["8803", "8802", "8801"],
             },
             k=60,
         )
@@ -125,18 +125,18 @@ class TestHybridSearch(unittest.TestCase):
             [row["pmid"] for row in result["results"]],
             [item["pmid"] for item in expected],
         )
-        self.assertEqual(list(result["channels"]), ["lexical", "vector"])
+        self.assertEqual(list(result["channels"]), ["lexical_fts5", "dense_vector"])
         self.assertEqual(len(channel.searches), 1)
         for row in result["results"]:
-            if "vector" in row["fusion_trace"]:
-                self.assertIn("contribution", row["fusion_trace"]["vector"])
+            if "dense_vector" in row["fusion_trace"]:
+                self.assertIn("contribution", row["fusion_trace"]["dense_vector"])
 
     def test_weights_control_channel_dominance(self) -> None:
         channel = _FakeVectorChannel([(8803, 0.99), (8802, 0.90)])
         lexical_only = hybrid_search(
             self.database, "cardiac", 10,
             vector_channel=channel, embed_query=_fake_embed,
-            fusion_weights={"lexical": 10.0, "vector": 0.0},
+            fusion_weights={"lexical_fts5": 10.0, "dense_vector": 0.0},
         )
         self.assertEqual(
             [row["pmid"] for row in lexical_only["results"]],
@@ -145,7 +145,7 @@ class TestHybridSearch(unittest.TestCase):
         vector_only = hybrid_search(
             self.database, "cardiac", 10,
             vector_channel=channel, embed_query=_fake_embed,
-            fusion_weights={"lexical": 0.0, "vector": 10.0},
+            fusion_weights={"lexical_fts5": 0.0, "dense_vector": 10.0},
         )
         self.assertEqual(
             [row["pmid"] for row in vector_only["results"]], ["8803", "8802"]
@@ -157,19 +157,19 @@ class TestHybridSearch(unittest.TestCase):
             hybrid_search(
                 self.database, "cardiac", 10,
                 vector_channel=channel, embed_query=_fake_embed,
-                fusion_weights={"lexical": 1.0},
+                fusion_weights={"lexical_fts5": 1.0},
             )
         with self.assertRaisesRegex(ValueError, "non-negative"):
             hybrid_search(
                 self.database, "cardiac", 10,
                 vector_channel=channel, embed_query=_fake_embed,
-                fusion_weights={"lexical": -1.0, "vector": 1.0},
+                fusion_weights={"lexical_fts5": -1.0, "dense_vector": 1.0},
             )
         with self.assertRaisesRegex(ValueError, "finite"):
             hybrid_search(
                 self.database, "cardiac", 10,
                 vector_channel=channel, embed_query=_fake_embed,
-                fusion_weights={"lexical": 1.0, "vector": float("nan")},
+                fusion_weights={"lexical_fts5": 1.0, "dense_vector": float("nan")},
             )
         with self.assertRaisesRegex(ValueError, "fusion_k"):
             hybrid_search(
@@ -209,7 +209,7 @@ class TestHybridSearch(unittest.TestCase):
         )
         self.assertEqual(result["results"], [])
         self.assertEqual(result["unresolved_vector_hits"], 1)
-        self.assertEqual(result["channels"]["vector"], ["9999999"])
+        self.assertEqual(result["channels"]["dense_vector"], ["9999999"])
 
     def test_empty_vector_channel_still_reports_channel(self) -> None:
         channel = _FakeVectorChannel([])
@@ -217,7 +217,7 @@ class TestHybridSearch(unittest.TestCase):
             self.database, "cardiac", 10,
             vector_channel=channel, embed_query=_fake_embed,
         )
-        self.assertEqual(result["channels"]["vector"], [])
+        self.assertEqual(result["channels"]["dense_vector"], [])
         self.assertEqual(
             [row["pmid"] for row in result["results"]],
             [row["pmid"] for row in search(self.database, "cardiac", 10)],
