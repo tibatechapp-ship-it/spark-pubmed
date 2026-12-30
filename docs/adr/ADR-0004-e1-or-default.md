@@ -16,7 +16,7 @@ Two pre-registered relaxation experiments were measured on the same frozen
 set with bootstrap CIs (seed 20261227, 10,000 resamples) and per-query,
 per-metric, per-judgment-policy regression reports:
 
-| Arm | MRR@10 [CI95] | Pooled Recall@100 [CI95] | Zero-result queries | Regression events |
+| Arm | MRR@10 [CI95] | Macro Recall@100 [CI95] | Zero-result queries | Regression events |
 |---|---|---|---|---|
 | baseline AND | 0.04 | — | 39/50 | — |
 | E1 OR-relaxed (`e1-or-relax`) | 0.5035 [0.3906, 0.6184] | 1.00 [1.00, 1.00] | 0/50 | 1 |
@@ -31,8 +31,15 @@ from `rankings_e1_or.json` against `judgments_labels.json`. The disclosed
 regression event is unchanged: e0q018, P@10 under `unjudged_excluded`,
 1.0 → 0.5.
 
+Naming correction (2026-12-30): the frozen E1/E4 Recall@100 aggregates quoted
+in this ADR were computed as the unweighted per-query mean. Before the metric
+naming fix (review defect 3) that value was reported under the key
+`pooled_recall`; current code reports it as `macro_recall` and adds a true
+`pooled_recall` with the pooled denominator. Every number below is unchanged —
+only the label is corrected, and the frozen artifacts are untouched.
+
 The single E1 regression event is e0q018 under the `unjudged_excluded` P@10
-policy (1.0 → 0.5); MRR@10 and pooled Recall@100 are U-invariant and show no
+policy (1.0 → 0.5); MRR@10 and macro Recall@100 are U-invariant and show no
 regression. The event is disclosed, not suppressed.
 
 ## Decision

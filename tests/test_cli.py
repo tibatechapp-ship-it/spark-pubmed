@@ -166,6 +166,7 @@ class TestCli(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             payload = json.loads(result.stdout)
             self.assertAlmostEqual(payload["mrr"], 0.5)
+            self.assertAlmostEqual(payload["macro_recall"], 1.0)
             self.assertAlmostEqual(payload["pooled_recall"], 1.0)
 
     def test_python_dash_m_spark_entry_point(self) -> None:
