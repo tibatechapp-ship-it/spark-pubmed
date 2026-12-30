@@ -104,6 +104,18 @@ class IncompatibleIndexError(SegmentIndexError):
     """Index format, BM25 configuration or tokenizer differs from this build."""
 
 
+class CorpusIdentityMismatchError(SegmentIndexError):
+    """The index was built over different corpus bytes than the binding database.
+
+    Raised when a caller pins an index to a database via
+    ``expect_corpus_sha256`` and the manifest cannot prove the same corpus:
+    either the recorded identity differs, or the manifest predates the
+    binding field and cannot prove anything at all.  Both cases fail closed;
+    an index that cannot prove it matches the database is never queried
+    against it (2026-12-30 review, P0-1).
+    """
+
+
 # --------------------------------------------------------------------------
 # Strict NPY codec (stdlib only; no pickle, whitelisted dtypes, exact sizes)
 # --------------------------------------------------------------------------
@@ -120,6 +132,25 @@ def _npy_preamble(dtype: str, length: int) -> bytes:
     header = header + " " * pad + "\n"
     return (_NPY_MAGIC + b"\x01\x00" + struct.pack("<H", len(header))
             + header.encode("latin1"))
+
+
+def _corpus_identity_stream(connection: sqlite3.Connection) -> str:
+    """SHA-256 of the ordered ``(pmid, content_sha256)`` stream of ``docs``.
+
+    This is the shared corpus-binding format: :func:`spark.hybrid.lexical_corpus_identity`
+    computes the identical stream at query time, so a manifest recorded by
+    this builder can be pinned against a live database.  A drift-pinning test
+    asserts the two implementations stay byte-identical.
+    """
+    digest = hashlib.sha256()
+    rows = connection.execute("SELECT pmid, content_sha256 FROM docs ORDER BY pmid")
+    for pmid, content_sha256 in rows:
+        if content_sha256 is None:
+            raise BuildError(
+                "record has no content_sha256; cannot compute the corpus identity"
+            )
+        digest.update(f"{pmid}\t{content_sha256}\n".encode())
+    return digest.hexdigest()
 
 
 def _hash_file(path: Path) -> str:
@@ -464,6 +495,13 @@ def _build_segment_index_locked(database: Path, out_dir: Path, *,
             raise BuildError(f"docs ({n_docs}) and docs_fts ({n_fts}) row counts differ")
         if n_fts == 0:
             raise BuildError("source corpus is empty")
+        try:
+            corpus_identity = _corpus_identity_stream(source)
+        except sqlite3.OperationalError as exc:
+            raise BuildError(
+                "source database lacks content_sha256; cannot record the corpus "
+                "identity that binds this index to its source (fail closed)"
+            ) from exc
         deletion_ledger_count = 0
         if "deletion_ledger" in tables:
             deletion_ledger_count = int(
@@ -618,7 +656,8 @@ def _build_segment_index_locked(database: Path, out_dir: Path, *,
             "builder": {"module": "spark.segment_index", "python": sys.version.split()[0],
                         "sqlite": sqlite3.sqlite_version},
             "source": {"database_name": database.name, "docs_count": n_docs,
-                       "fts_count": n_fts, "content_sha256": content.hexdigest()},
+                       "fts_count": n_fts, "content_sha256": content.hexdigest(),
+                       "corpus_sha256": corpus_identity},
             "bm25": {"k1": BM25_K1, "b": BM25_B,
                      "column_weights": list(BM25_COLUMN_WEIGHTS),
                      "idf_floor": IDF_FLOOR, "score_sign": "negative",
@@ -998,7 +1037,8 @@ class SegmentIndex:
     """Read-only grouped mmap segment index with exact FTS5 BM25 parity."""
 
     def __init__(self, path: str | Path, *, verify_hashes: bool = True,
-                 deep: bool = False) -> None:
+                 deep: bool = False,
+                 expect_corpus_sha256: str | None = None) -> None:
         self.path = Path(path)
         manifest_path = self.path / "manifest.json"
         if not manifest_path.is_file():
@@ -1008,6 +1048,8 @@ class SegmentIndex:
         except ValueError as exc:
             raise CorruptIndexError("manifest.json is not valid JSON") from exc
         _check_manifest_compat(manifest)
+        if expect_corpus_sha256 is not None:
+            self._check_corpus_binding(manifest, expect_corpus_sha256)
         self._oracle = Unicode61Oracle()
         try:
             fingerprint = tokenizer_fingerprint(self._oracle)
@@ -1035,6 +1077,31 @@ class SegmentIndex:
         except BaseException:
             self._oracle.close()
             raise
+
+    @staticmethod
+    def _check_corpus_binding(manifest: dict[str, object],
+                              expect_corpus_sha256: str) -> None:
+        """Fail closed unless the manifest proves this exact corpus identity."""
+        if (not isinstance(expect_corpus_sha256, str)
+                or not expect_corpus_sha256.strip()):
+            raise ValueError("expect_corpus_sha256 must be a non-empty string")
+        source_meta = manifest.get("source")
+        bound = (
+            source_meta.get("corpus_sha256")
+            if isinstance(source_meta, dict) else None
+        )
+        if not isinstance(bound, str) or not bound.strip():
+            raise CorpusIdentityMismatchError(
+                "index manifest does not record the source corpus identity "
+                "(source.corpus_sha256 missing); rebuild the index with the "
+                "current builder before binding it to a database"
+            )
+        if bound != expect_corpus_sha256:
+            raise CorpusIdentityMismatchError(
+                f"segment index was built over corpus {bound[:16]}... but the "
+                f"database identity is {expect_corpus_sha256[:16]}...; refusing "
+                "to rank an outdated index against this database (fail closed)"
+            )
 
     def close(self) -> None:
         _release(self._bundle)

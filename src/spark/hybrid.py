@@ -45,6 +45,7 @@ channel runs. ``reranker`` accepts either a callable with the
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
@@ -74,6 +75,7 @@ __all__ = [
     "LEXICAL_SEGMENT",
     "MAX_CANDIDATE_DEPTH",
     "MAX_FUSION_K",
+    "corpus_identity",
     "hybrid_search",
     "lexical_corpus_identity",
     "load_vector_channel",
@@ -135,6 +137,32 @@ def lexical_corpus_identity(database: str | Path) -> str:
         return digest.hexdigest()
     finally:
         connection.close()
+
+
+_CORPUS_IDENTITY_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def corpus_identity(database: str | Path) -> str:
+    """Cached :func:`lexical_corpus_identity`, keyed on the database version.
+
+    Binding checks run per query while the underlying identity is a full
+    ordered scan of ``docs``; the scan is therefore paid once per database
+    version per process. The cache key is the resolved path plus the file's
+    ``st_size`` and ``st_mtime_ns``, so any byte change to the database
+    produces a new key and a stale identity is never served. A missing or
+    uninitialized database is not cached — it always raises the documented
+    :func:`lexical_corpus_identity` error.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return lexical_corpus_identity(database)
+    stat = path.stat()
+    key = (os.path.realpath(path), stat.st_size, stat.st_mtime_ns)
+    identity = _CORPUS_IDENTITY_CACHE.get(key)
+    if identity is None:
+        identity = lexical_corpus_identity(database)
+        _CORPUS_IDENTITY_CACHE[key] = identity
+    return identity
 
 
 def load_vector_channel(
@@ -352,6 +380,13 @@ def hybrid_search(
     and counted, never invented. Identifiers whose fused score is zero —
     present only in channels whose weight is zero — are not returned as
     results.
+
+    Corpus binding (2026-12-30 review, P0-1): when ``segment_index`` or the
+    file-based dense style runs, the database corpus identity is computed and
+    enforced against the channel's recorded identity — a segment index built
+    over different corpus bytes is refused before it can rank, exactly like
+    the vector generation. The enforced identity is returned in the result as
+    ``corpus_binding`` (``None`` when no binding was enforced).
     """
     settings = load_settings()
     cleaned = query.strip() if isinstance(query, str) else ""
@@ -393,13 +428,28 @@ def hybrid_search(
     _validate_rerank_top_k(rerank_top_k, limit)
 
     db_path = Path(database)
+    binding_identity: str | None = None
+    if segment_index is not None or vector_index is not None:
+        # One corpus identity binds every file-based channel to this exact
+        # database; the cached scan is paid once per database version.
+        binding_identity = corpus_identity(db_path)
+    if (
+        expect_corpus_sha256 is not None
+        and binding_identity is not None
+        and expect_corpus_sha256 != binding_identity
+    ):
+        raise ValueError(
+            f"expect_corpus_sha256 {expect_corpus_sha256[:16]}... does not match "
+            f"the database corpus identity {binding_identity[:16]}...; "
+            "refusing the run (fail closed)"
+        )
     channels: dict[str, list[str]] = {}
     lexical_cache: dict[str, dict[str, Any]] | None = None
     expanded_query: str | None = None
     if segment_index is not None:
         from spark.segment_index import SegmentIndex
 
-        seg = SegmentIndex(segment_index)
+        seg = SegmentIndex(segment_index, expect_corpus_sha256=binding_identity)
         try:
             seg_rows, _stats = seg.search_with_stats(
                 cleaned, depth, match_mode=match_mode or "or"
@@ -433,12 +483,13 @@ def hybrid_search(
     elif active_vector is None and vector_index is not None:
         # The pairing validation above guarantees embed_model is present here.
         assert embed_model is not None
+        assert binding_identity is not None
         active_vector = _default_vector_searcher(
             vector_index,
             embed_model,
             device=device,
             expect_embedding_model=expect_embedding_model,
-            expect_corpus_sha256=expect_corpus_sha256,
+            expect_corpus_sha256=binding_identity,
         )
     if active_vector is not None and DENSE_VECTOR not in channels:
         dense_hits = active_vector(cleaned, depth)
@@ -512,6 +563,7 @@ def hybrid_search(
         "candidate_depth": depth,
         "rerank_applied": rerank_applied,
         "reranked": rerank_applied,
+        "corpus_binding": binding_identity,
         "unresolved_vector_hits": unresolved_vector_hits,
         "total_candidates": len(trace),
     }
