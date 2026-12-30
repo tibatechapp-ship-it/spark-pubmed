@@ -25,7 +25,8 @@
 ## 2. Verification Results **[LOCAL-VERIFIED]**
 - **Baseline (`main @ a503d59`, Python 3.11.2):** 50 files, **583 tests**, 0 failures, 0 errors, 12 skipped (optional extras: `ir-measures`, `mcp`, `numpy`, `faiss`), `18.66 s`.
 - **Post-remediation (`audit/full-engineering-review-2026-12-30`, Python 3.11.2):** 51 files, **590 tests**, **0 failures, 0 errors, 12 skipped**, `18.65 s`.
-- **GitHub Actions CI (`247aa30`, run `52671810601`):** **9/9 checks passing** — `test (3.12/3.13/3.14/3.15)`, `container` (Docker), `optional-mcp-sdk`, `optional-vector`, `secret-scan`, and `GitGuardian Security Checks` (0 annotations/warnings).
+- **GitHub Actions CI (`247aa30` & `dfb98f4`):** **9/9 checks passing** — `test (3.12/3.13/3.14/3.15)`, `container` (Docker), `optional-mcp-sdk`, `optional-vector`, `secret-scan`, and `GitGuardian Security Checks` (0 annotations/warnings).
+- **Optional-dependency CI coverage closed (`.github/workflows/ci.yml`):** `optional-vector` now also executes `test_segment_index.py` (covers the skipped `numpy` parity test using `faiss-cpu`'s `numpy` dependency), and a new `optional-eval` job installs `.[eval]` (`ir-measures==0.4.3`) and executes `test_eval_harness.py` (covers the skipped `TestIrMeasuresCrossCheck` test), so all 12 previously skipped optional tests run in CI.
 - **Style check:** All modified `src/` files and new test file stay within `line-length <= 100` (`pyproject.toml` rule).
 - **Not run locally (tool unavailable):** `pytest`, `ruff`, `mypy`, Docker, Python 3.12–3.15, optional ML/eval/MCP extra tests.
 
