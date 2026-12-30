@@ -24,7 +24,6 @@ container once the corpus and (optionally) the index are staged.
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
