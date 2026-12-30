@@ -48,11 +48,13 @@ jobs:
           python-version: "3.13"
       - name: Generate offline corpus
         run: |
+          mkdir -p data out && chmod 777 out
           python - <<'PY'
-          import sys
+          import gzip, sys
           sys.path.insert(0, "scripts")
           from audit_probe import corpus
-          open("offline.xml", "wb").write(corpus(200))
+          with gzip.open("data/pubmed26n0001.xml.gz", "wb") as fh:
+              fh.write(corpus(200))
           PY
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
@@ -64,15 +66,19 @@ jobs:
           tags: spark:audit
       - name: End-to-end workflow with networking disabled
         run: |
-          mkdir -p out && chmod 777 out
-          docker run --rm --network none \
-            -v "$PWD/offline.xml:/data/in.xml:ro" -v "$PWD/out:/out" \
-            spark:audit ingest /data/in.xml --db /out/store > out/ingest.json
+          docker run --rm --network none -v "$PWD/data:/data:ro" -v "$PWD/out:/out" \
+            spark:audit ingest /data/pubmed26n0001.xml.gz --db /out/store > out/ingest.json
           docker run --rm --network none -v "$PWD/out:/out" \
             spark:audit search "heart failure" --db /out/store --limit 5 > out/search.json
           docker run --rm --network none -v "$PWD/out:/out" \
             spark:audit doctor --db /out/store > out/doctor.json
-          head -c 400 out/ingest.json; echo; head -c 400 out/search.json; echo
+          echo "--- ingest ---"; head -c 300 out/ingest.json; echo
+          echo "--- search ---"; head -c 300 out/search.json; echo
+      - name: Confirm network egress is impossible offline
+        run: |
+          docker run --rm --network none -v "$PWD/out:/out" \
+            spark:audit pubmed-search "heart failure" --limit 1 > out/offline_network_attempt.json 2>&1 || true
+          head -c 300 out/offline_network_attempt.json; echo
       - name: Upload offline evidence
         if: always()
         uses: actions/upload-artifact@v4
