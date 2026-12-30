@@ -307,6 +307,210 @@ def perf01():
                 "imported": stats.get("imported")}
 
 
+
+# ============================ ROUND 2: adversarial checks ====================
+def _xml_multi(pmid, title, abstract):
+    return _xml(pmid, title, abstract)
+
+
+def corpus_mixed(n=300):
+    import random as _r
+    rng = _r.Random(4242)
+    en = ["heart", "failure", "diabetes", "insulin", "cancer", "therapy",
+          "kidney", "injury", "sepsis", "stroke", "lung", "fibrosis"]
+    ar = ["\u0642\u0644\u0628", "\u0633\u0643\u0631\u064a", "\u0643\u0644\u0649",
+          "\u0639\u0644\u0627\u062c", "\u0631\u0626\u0629", "\u0623\u0648\u0631\u0627\u0645"]
+    parts = []
+    for i in range(1, n + 1):
+        if i % 5 == 0:
+            title = " ".join(rng.choice(ar) for _ in range(4))
+            body = " ".join(rng.choice(ar + en) for _ in range(14))
+        else:
+            title = " ".join(rng.choice(en) for _ in range(5))
+            body = " ".join(rng.choice(en) for _ in range(14))
+        parts.append(_xml_multi(i, title, body))
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<PubmedArticleSet>'
+            + "".join(parts) + "</PubmedArticleSet>").encode("utf-8")
+
+
+def seg04():
+    """Parity across default (OR-relaxed) and strict AND, incl. Arabic/unicode."""
+    from spark.ingest import ingest_file
+    from spark.retrieval import search as fts_search
+    from spark.segment_index import SegmentIndex, build_segment_index
+    queries = ["heart failure", "diabetes", "cancer therapy insulin", "kidney injury sepsis",
+               "\u0642\u0644\u0628 \u0639\u0644\u0627\u062c", "\u0633\u0643\u0631\u064a",
+               "\u0643\u0644\u0649 \u0631\u0626\u0629", "the heart of failure", "a cancer",
+               "lung fibrosis therapy", "stroke", "heart OR cancer", "therapy treatment",
+               "insulin resistance", "\u0623\u0648\u0631\u0627\u0645 \u0639\u0644\u0627\u062c"]
+    mismatches = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        db, src, out = root / "m.db", root / "m.xml", root / "seg"
+        src.write_bytes(corpus_mixed())
+        ingest_file(src, db)
+        build_segment_index(db, out)
+        index = SegmentIndex(out)
+        try:
+            for mode in (None, "and"):
+                for q in queries:
+                    a = [str(r["pmid"]) for r in fts_search(str(db), q, 25, match_mode=mode)]
+                    b = [str(r["pmid"]) for r in index.search(q, 25, match_mode=mode)]
+                    if a != b:
+                        mismatches.append({"mode": mode or "default", "query": q,
+                                           "fts5_top": a[:8], "segment_top": b[:8],
+                                           "same_set": set(a) == set(b),
+                                           "len_fts": len(a), "len_seg": len(b)})
+        finally:
+            index.close()
+    return {"comparisons": len(queries) * 2, "mismatch_count": len(mismatches),
+            "mismatches": mismatches[:12], "_ok": not mismatches}
+
+
+def evid01():
+    """Evidence offsets must index the stored text exactly (unicode-safe)."""
+    from spark.ingest import ingest_file
+    from spark.provenance import verify_evidence
+    from spark.retrieval import fetch_document
+    abstract = ("\u0623\u0638\u0647\u0631\u062a \u0627\u0644\u0646\u062a\u0627\u0626\u062c "
+                "improvement in cardiac output \u2014 \u062a\u062d\u0633\u0646 \u0645\u0644\u062d\u0648\u0638 "
+                "\U0001F600 end.")
+    quote = "improvement in cardiac output"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src, db = root / "u.xml", root / "u.db"
+        src.write_bytes(('<?xml version="1.0" encoding="UTF-8"?><PubmedArticleSet>'
+                         + _xml(9001, "\u0642\u0644\u0628 study", abstract)
+                         + "</PubmedArticleSet>").encode("utf-8"))
+        ingest_file(src, db)
+        result = verify_evidence(str(db), "9001", quote)
+        doc = fetch_document(str(db), "9001")
+        stored = doc["abstract"]
+        start = result.get("start_offset")
+        sliced = stored[start:start + len(quote)] if isinstance(start, int) else None
+        return {"quote_found": result.get("quote_found"), "start_offset": start,
+                "slice_matches": sliced == quote, "stored_prefix": stored[:40],
+                "_ok": bool(result.get("quote_found")) and sliced == quote}
+
+
+def int03():
+    """Coordinator: delete, out-of-order re-apply and gated reinstatement."""
+    import dataclasses
+    import gzip
+    from spark.snapshot_manager import SnapshotStore
+    from spark.update_coordinator import run_ingestion
+
+    def write(path, body):
+        with gzip.open(path, "wb") as fh:
+            fh.write(('<?xml version="1.0"?><PubmedArticleSet>' + body
+                      + "</PubmedArticleSet>").encode())
+        return path
+
+    def dump(res):
+        try:
+            return dataclasses.asdict(res)
+        except Exception:
+            return {k: getattr(res, k) for k in dir(res) if not k.startswith("_")
+                    and isinstance(getattr(res, k), (int, str, bool, list, dict))}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        store = SnapshotStore(root / "store")
+        base = write(root / "pubmed26n0001.xml.gz",
+                     "".join(_xml(i, f"heart {i}", "cardiac therapy") for i in range(1, 6)))
+        first = dump(run_ingestion(store, [base], update_starts={"26": 1}, verify_md5=False))
+        upd = write(root / "pubmed26n0002.xml.gz",
+                    "<DeleteCitation><PMID>3</PMID></DeleteCitation>"
+                    + _xml(6, "kidney 6", "renal therapy"))
+        second = dump(run_ingestion(store, [upd], update_starts={"26": 1}, verify_md5=False))
+        # out-of-order: re-apply the older baseline after a newer update
+        try:
+            third = dump(run_ingestion(store, [base], update_starts={"26": 1}, verify_md5=False))
+            out_of_order = "accepted"
+        except Exception as exc:
+            third, out_of_order = {"error": str(exc)[:200]}, "refused"
+        # reinstatement of a tombstoned PMID without the explicit gate
+        rein = write(root / "pubmed26n0003.xml.gz", _xml(3, "heart 3 again", "cardiac therapy"))
+        try:
+            dump(run_ingestion(store, [rein], update_starts={"26": 1}, verify_md5=False))
+            reinstate_default = "ACCEPTED (defect)"
+        except Exception as exc:
+            reinstate_default = "refused"
+        try:
+            gated = dump(run_ingestion(store, [rein], update_starts={"26": 1},
+                                       verify_md5=False, allow_reinstate=True))
+            reinstate_gated = "accepted"
+        except Exception as exc:
+            gated, reinstate_gated = {"error": str(exc)[:200]}, "REFUSED (defect)"
+        return {"first": first, "second": second, "out_of_order": out_of_order,
+                "out_of_order_detail": third, "reinstate_default": reinstate_default,
+                "reinstate_gated": reinstate_gated, "gated_detail": gated,
+                "_ok": reinstate_default == "refused" and reinstate_gated == "accepted"}
+
+
+def sec04():
+    """Capsule verifier must refuse outside paths and detect content tampering."""
+    from spark.run_capsule import create_capsule, verify_capsule
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        cap_dir = root / "capsule"
+        cap_dir.mkdir()
+        inside = cap_dir / "source.xml"
+        inside.write_bytes(corpus(3))
+        outside = root / "outside.bin"
+        outside.write_bytes(b"external")
+        manifest = cap_dir / "run.capsule.json"
+        create_capsule(manifest, inputs=[inside], config={"k": 1}, code_revision="deadbeef")
+        ok = verify_capsule(manifest)
+        inside.write_bytes(corpus(4))  # tamper
+        try:
+            verify_capsule(manifest)
+            tamper = "ACCEPTED (defect)"
+        except Exception:
+            tamper = "refused"
+        create_capsule(manifest, inputs=[inside, outside], config={"k": 1})
+        try:
+            verify_capsule(manifest)
+            outside_default = "ACCEPTED (defect)"
+        except Exception:
+            outside_default = "refused"
+        try:
+            verify_capsule(manifest, allow_outside_paths=True)
+            outside_optin = "accepted"
+        except Exception as exc:
+            outside_optin = f"REFUSED (defect): {exc}"[:120]
+        return {"baseline_verify": bool(ok), "tamper": tamper,
+                "outside_default": outside_default, "outside_optin": outside_optin,
+                "_ok": tamper == "refused" and outside_default == "refused"
+                       and outside_optin == "accepted"}
+
+
+def perf02():
+    from spark.ingest import ingest_file
+    from spark.retrieval import search
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src, db = root / "big.xml", root / "big.db"
+        src.write_bytes(corpus_mixed(2000))
+        t0 = time.perf_counter()
+        stats = ingest_file(src, db)
+        ingest_s = time.perf_counter() - t0
+        lat = []
+        for q in ["heart failure", "\u0642\u0644\u0628 \u0639\u0644\u0627\u062c",
+                  "kidney injury", "cancer therapy"] * 8:
+            t = time.perf_counter()
+            search(str(db), q, 50)
+            lat.append((time.perf_counter() - t) * 1000)
+        lat.sort()
+        return {"docs": 2000, "imported": stats.get("imported"),
+                "ingest_seconds": round(ingest_s, 3),
+                "docs_per_second": round(2000 / ingest_s, 1),
+                "db_bytes": db.stat().st_size,
+                "bytes_per_doc": round(db.stat().st_size / 2000, 1),
+                "query_ms_p50": round(lat[len(lat) // 2], 3),
+                "query_ms_p95": round(lat[int(len(lat) * 0.95)], 3)}
+
+
 def main():
     checks = [
         ("MET-01", "TREC metrics match an independent implementation", met01),
@@ -320,6 +524,11 @@ def main():
         ("SEC-02", "FTS/SQL injection payloads are contained", sec02),
         ("SEC-03", "HTTP API refuses unsafe binds", sec03),
         ("PERF-01", "Ingest/search micro-benchmark", perf01),
+        ("SEG-04", "Parity: default OR + AND, Arabic/unicode, generic words", seg04),
+        ("EVID-01", "Evidence offsets are unicode-exact against stored text", evid01),
+        ("INT-03", "Coordinator delete / out-of-order / gated reinstatement", int03),
+        ("SEC-04", "Capsule refuses outside paths and detects tampering", sec04),
+        ("PERF-02", "2000-document ingest and query benchmark", perf02),
     ]
     for cid, title, fn in checks:
         check(cid, title, fn)
