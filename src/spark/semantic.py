@@ -35,6 +35,8 @@ def encode_texts(
     path = Path(model_path)
     if not path.exists():
         raise FileNotFoundError(f"Model must be staged locally: {path}")
+    if not path.is_dir():
+        raise NotADirectoryError(f"Model path must be a local directory: {path}")
     if not texts or any(not text.strip() for text in texts):
         raise ValueError("texts must contain non-empty strings")
     if not 1 <= batch_size <= 512:

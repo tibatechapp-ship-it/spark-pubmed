@@ -38,3 +38,15 @@
 - **D-13 (Dockerfile pinning / `requires-python`):** Requires Docker verification runner.
 - **D-14 (3 scripts `http_safe`):** Low runtime risk on offline path; deferred to dedicated hardening PR.
 - **D-17 / D-18:** Legal license decision and independent human E0 sign-offs cannot be automated.
+
+## 4. Follow-Up Engineering Upgrades Completed (D-07, D-08, D-10, D-13, D-14, D-15)
+
+| File | Defect ID | Upgrade |
+|---|---|---|
+| `src/spark/mesh.py` | **D-07** | Added optional `match_phrases=True` (longest non-overlapping phrase expansion) and `include_descendants=True` (`tree_numbers_json` hierarchy, bounded by `max_terms`), keeping default exact-match behavior backward compatible. |
+| `src/spark/hybrid.py`, `src/spark/cli.py` | **D-10** | Added offline-first `hybrid_search()` and `spark hybrid-search` CLI combining lexical (`SegmentIndex` or FTS5), optional MeSH phrase/descendant expansion, optional local FAISS/SentenceTransformers vector search, auditable `explain_fusion()` RRF, and optional local CrossEncoder reranking (zero new dependencies). |
+| `src/spark/evaluation.py`, `src/spark/cli.py` | **D-08** | Added `centered=True` (null-centered two-sided paired bootstrap testing H0: delta == 0) and `verify_means=True` (summary vs `per_query` consistency check) plus CLI flags `--centered` and `--verify-means` (backward compatible defaults). |
+| `src/spark/semantic.py`, `src/spark/rerank.py` | **D-15** | Require `path.is_dir()` (reject non-directory files) and emit `RuntimeWarning` when passages exceed `2,000` chars. |
+| `scripts/build_e0_fulljudged_corpus.py`, `scripts/run_trec_cds_eval.py` | **D-14** | Switched raw `urllib.request.urlopen` fetches to `spark.http_safe.safe_open` with DNS-rebinding IP pinning. |
+| `Dockerfile`, `tests/__init__.py` | **D-13** | Copy `LICENSE` and `THIRD_PARTY_NOTICES.md` into runtime image; add `tests/__init__.py` so `python3 -m unittest discover -s tests` works on Python 3.11. |
+| `tests/test_remaining_upgrades.py` | — | Regression tests covering D-07, D-08, D-10, D-15 and CLI `hybrid-search`. |

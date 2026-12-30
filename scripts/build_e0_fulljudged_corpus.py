@@ -48,16 +48,21 @@ TAG_RELEASE = "97"
 
 
 def fetch_batch(pmid_batch: list[str], attempt: int = 0) -> bytes:
+    from spark.http_safe import safe_open
+
     params = urllib.parse.urlencode({
         "db": "pubmed", "id": ",".join(pmid_batch),
         "retmode": "xml", "rettype": "abstract",
         "tool": "spark-e0-fulljudged-corpus",
-    }).encode()
-    request = urllib.request.Request(
-        EFETCH_URL, data=params, headers={"User-Agent": "spark-e0-fulljudged-corpus/1.0"}
-    )
+    })
+    url = f"{EFETCH_URL}?{params}"
     try:
-        with urllib.request.urlopen(request, timeout=180) as response:
+        with safe_open(
+            url,
+            trusted_host="eutils.ncbi.nlm.nih.gov",
+            timeout=180,
+            headers={"User-Agent": "spark-e0-fulljudged-corpus/1.0"},
+        ) as response:
             return response.read()
     except OSError as exc:
         if attempt >= 2:

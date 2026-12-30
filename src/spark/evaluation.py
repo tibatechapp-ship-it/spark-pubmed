@@ -146,6 +146,8 @@ def compare_runs(
     metric: str = "mrr",
     n_resamples: int = 2000,
     seed: int = 42,
+    centered: bool = False,
+    verify_means: bool = False,
 ) -> dict[str, object]:
     """Compare two ``evaluate_run`` outputs using deterministic paired bootstrap."""
     if metric not in {"mrr", "pooled_recall", "ndcg", "precision_at_mrr_cutoff"}:
@@ -177,6 +179,19 @@ def compare_runs(
             ties += 1
 
     n = len(diffs)
+    base_calc = sum(float(base_pq[qid][metric]) for qid in qids) / n
+    cand_calc = sum(float(cand_pq[qid][metric]) for qid in qids) / n
+    base_reported = float(baseline_eval[metric])
+    cand_reported = float(candidate_eval[metric])
+    if verify_means:
+        if abs(base_calc - base_reported) > 1e-6:
+            raise ValueError(
+                f"baseline {metric} mean mismatch: reported={base_reported} computed={base_calc}"
+            )
+        if abs(cand_calc - cand_reported) > 1e-6:
+            raise ValueError(
+                f"candidate {metric} mean mismatch: reported={cand_reported} computed={cand_calc}"
+            )
     observed = sum(diffs) / n
     rng = random.Random(seed)
     boot_means: list[float] = []
@@ -186,21 +201,29 @@ def compare_runs(
     boot_means.sort()
     ci_low = boot_means[int(0.025 * (n_resamples - 1))]
     ci_high = boot_means[int(0.975 * (n_resamples - 1))]
-    if observed >= 0:
-        p_one_sided = (sum(1 for m in boot_means if m <= 0.0) + 1) / (n_resamples + 1)
+    if centered:
+        # Null-centered two-sided paired bootstrap testing H0: delta == 0.
+        exceed = sum(1 for m in boot_means if abs(m - observed) >= abs(observed) - 1e-15)
+        p_two_sided = (exceed + 1) / (n_resamples + 1)
+        p_method = "centered_paired_bootstrap"
     else:
-        p_one_sided = (sum(1 for m in boot_means if m >= 0.0) + 1) / (n_resamples + 1)
-    p_two_sided = min(1.0, 2.0 * p_one_sided)
+        if observed >= 0:
+            p_one_sided = (sum(1 for m in boot_means if m <= 0.0) + 1) / (n_resamples + 1)
+        else:
+            p_one_sided = (sum(1 for m in boot_means if m >= 0.0) + 1) / (n_resamples + 1)
+        p_two_sided = min(1.0, 2.0 * p_one_sided)
+        p_method = "uncentered_sign_crossing"
     return {
         "metric": metric,
         "query_count": n,
-        "baseline_mean": float(baseline_eval[metric]),
-        "candidate_mean": float(candidate_eval[metric]),
+        "baseline_mean": base_reported,
+        "candidate_mean": cand_reported,
         "delta": observed,
         "ci_95_low": ci_low,
         "ci_95_high": ci_high,
         "p_value": p_two_sided,
-        "significant": ci_low > 0.0 or ci_high < 0.0,
+        "p_value_method": p_method,
+        "significant": (p_two_sided < 0.05) if centered else (ci_low > 0.0 or ci_high < 0.0),
         "wins": wins,
         "losses": losses,
         "ties": ties,
