@@ -1195,7 +1195,14 @@ class SegmentIndex:
                     df += 1
         return df, freqs
 
-    def _evaluate(self, query: str, match_mode: str, *, sort_results: bool = True):
+    def _evaluate(
+        self,
+        query: str,
+        match_mode: str,
+        *,
+        sort_results: bool = True,
+        top_k: int | None = None,
+    ):
         phrases = self._prepare_phrases(query, match_mode)
         stats = QueryStats(phrase_slots=len(phrases))
         touched: set[int] = set()
@@ -1226,22 +1233,35 @@ class SegmentIndex:
             if idf <= 0.0:
                 idf = IDF_FLOOR
             idfs.append(idf)
-        scored: list[tuple[float, str, int]] = []
-        for doc in candidates:
-            length = float(self._bundle.doc_lengths[doc])
-            score = 0.0
-            for (_df, freqs), idf in zip(phrase_data, idfs, strict=True):
-                freq = float(freqs.get(doc, 0))
-                score += idf * (
-                    (freq * (BM25_K1 + 1.0))
-                    / (freq + BM25_K1 * (1 - BM25_B + BM25_B * length / self.avgdl)))
-            scored.append((-1.0 * score, str(self._bundle.pmids[doc]), doc))
-        if sort_results:
-            scored.sort()
-        stats.candidate_docs = len(scored)
+
+        def score_candidates():
+            for doc in candidates:
+                length = float(self._bundle.doc_lengths[doc])
+                score = 0.0
+                for (_df, freqs), idf in zip(phrase_data, idfs, strict=True):
+                    freq = float(freqs.get(doc, 0))
+                    score += idf * (
+                        (freq * (BM25_K1 + 1.0))
+                        / (freq + BM25_K1 * (1 - BM25_B + BM25_B * length / self.avgdl)))
+                yield (-1.0 * score, str(self._bundle.pmids[doc]), doc)
+
+        # Interactive top-K search must not retain one scored tuple per
+        # candidate. nsmallest consumes this generator and keeps only O(K)
+        # scored rows, while exhaustive evaluation paths still materialize
+        # their complete ranking for parity and rank/explain operations.
+        if top_k is not None:
+            if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
+                raise ValueError("top_k must be a positive integer")
+            scored = heapq.nsmallest(top_k, score_candidates())
+        else:
+            scored = list(score_candidates())
+            if sort_results:
+                scored.sort()
+
+        stats.candidate_docs = len(candidates)
         stats.segments_evaluated = len(touched)
         stats.segments_with_hits = len({
-            bisect.bisect_right(self._seg_bases, doc) - 1 for _s, _p, doc in scored})
+            bisect.bisect_right(self._seg_bases, doc) - 1 for doc in candidates})
         return phrases, phrase_data, idfs, scored, stats
 
     def search(self, query: str, limit: int = 100, *,
@@ -1258,10 +1278,9 @@ class SegmentIndex:
         match_mode = self._resolve_mode(match_mode)
         if not 1 <= limit <= settings.max_search_limit:
             raise ValueError(f"limit must be between 1 and {settings.max_search_limit}")
-        _phrases, _data, _idfs, scored, stats = self._evaluate(
-            query, match_mode, sort_results=False
+        _phrases, _data, _idfs, top, stats = self._evaluate(
+            query, match_mode, sort_results=False, top_k=limit
         )
-        top = heapq.nsmallest(limit, scored)
         return [{"pmid": pmid, "score": score} for score, pmid, _doc in top], stats
 
     def evaluate_all(self, query: str, *,
