@@ -710,3 +710,59 @@ class TestHardeningV2(unittest.TestCase):
                 self.assertEqual([r["pmid"] for r in got], [r["pmid"] for r in ref])
                 for r_got, r_ref in zip(got, ref, strict=True):
                     self.assertAlmostEqual(r_got["score"], r_ref["score"], places=12)
+
+
+class TestCorpusBinding(TempCase):
+    """P0-1 (2026-12-30 review): the index must prove it matches its database.
+
+    The builder records the shared corpus identity (the ``pmid``/
+    ``content_sha256`` stream hashed by ``spark.hybrid.lexical_corpus_identity``)
+    in ``source.corpus_sha256``; :class:`si.SegmentIndex` fails closed when a
+    caller pins an identity the manifest cannot prove.
+    """
+
+    def test_build_records_the_shared_corpus_identity(self) -> None:
+        from spark.hybrid import lexical_corpus_identity
+
+        manifest = self.build()
+        # Drift-pinning: the builder's recorded identity must be byte-identical
+        # to the query-time identity, or binding would silently diverge.
+        self.assertEqual(
+            manifest["source"]["corpus_sha256"],
+            lexical_corpus_identity(self.db),
+        )
+
+    def test_matching_binding_loads_and_searches(self) -> None:
+        from spark.hybrid import lexical_corpus_identity
+
+        self.build()
+        with si.SegmentIndex(
+            self.idx, expect_corpus_sha256=lexical_corpus_identity(self.db)
+        ) as index:
+            self.assertEqual(index.n_docs, len(simple_rows()))
+
+    def test_mismatched_binding_fails_closed(self) -> None:
+        self.build()
+        with self.assertRaisesRegex(
+            si.CorpusIdentityMismatchError, "built over corpus"
+        ):
+            si.SegmentIndex(self.idx, expect_corpus_sha256="0" * 64)
+
+    def test_blank_expected_identity_is_refused(self) -> None:
+        self.build()
+        with self.assertRaisesRegex(ValueError, "non-empty string"):
+            si.SegmentIndex(self.idx, expect_corpus_sha256="   ")
+
+    def test_manifest_without_binding_field_fails_closed(self) -> None:
+        from spark.hybrid import lexical_corpus_identity
+
+        self.build()
+        tamper_manifest(
+            self.idx, lambda manifest: manifest["source"].pop("corpus_sha256")
+        )
+        with self.assertRaisesRegex(
+            si.CorpusIdentityMismatchError, "corpus_sha256 missing"
+        ):
+            si.SegmentIndex(
+                self.idx, expect_corpus_sha256=lexical_corpus_identity(self.db)
+            )

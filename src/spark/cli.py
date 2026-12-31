@@ -36,6 +36,7 @@ from spark.retrieval import search
 from spark.run_capsule import create_capsule, verify_capsule
 from spark.schema_v3 import migrate_to_v3
 from spark.snapshot_manager import SnapshotStore
+from spark.task_runner import run_task
 from spark.update_coordinator import resolve_database, run_ingestion
 
 
@@ -183,6 +184,51 @@ def build_parser() -> argparse.ArgumentParser:
     hybrid.add_argument("--mesh-descendants", action="store_true")
     hybrid.add_argument("--rrf-k", type=int, default=60)
     hybrid.add_argument("--device", default="cpu")
+    task_run = commands.add_parser(
+        "task-run",
+        help=(
+            "run the end-to-end JSONL task path: validated questions in, "
+            "retrieval through the unified hybrid path, validated answers out"
+        ),
+    )
+    task_run.add_argument(
+        "--questions", required=True, help="questions JSONL file (task contract input)"
+    )
+    task_run.add_argument(
+        "--db", required=True, help="answer database the doc_ids must exist in"
+    )
+    task_run.add_argument(
+        "--output", required=True, help="answers JSONL path; never overwritten"
+    )
+    task_run.add_argument(
+        "--segment-index",
+        default=None,
+        help=(
+            "segment index directory for the lexical channel; its recorded "
+            "corpus identity must match --db (fail closed on mismatch)"
+        ),
+    )
+    task_run.add_argument("--vector-index", default=None)
+    task_run.add_argument("--embed-model", default=None)
+    task_run.add_argument("--rerank-model", default=None)
+    task_run.add_argument("--match-mode", choices=("and", "or", "narrow"), default="or")
+    task_run.add_argument(
+        "--limit",
+        type=int,
+        default=5,
+        help="documents per answer (1-5, contract maximum; default 5)",
+    )
+    task_run.add_argument(
+        "--allow-empty-result",
+        action="store_true",
+        help=(
+            "permissive empty-result policy: record 'status': 'no_match' "
+            "instead of failing a question that matched nothing (strict is the "
+            "pinned contract default)"
+        ),
+    )
+    task_run.add_argument("--candidate-pool", type=int, default=50)
+    task_run.add_argument("--rrf-k", type=int, default=60)
     evaluate = commands.add_parser(
         "evaluate", help="evaluate frozen rankings against adjudicated judgments"
     )
@@ -626,6 +672,21 @@ def _dispatch(args: argparse.Namespace, settings: Settings) -> Any:
             mesh_descendants=args.mesh_descendants,
             fusion_k=args.rrf_k,
             device=args.device,
+        )
+    if args.command == "task-run":
+        return run_task(
+            args.questions,
+            _resolve_cli_database(args.db),
+            args.output,
+            segment_index=args.segment_index,
+            vector_index=args.vector_index,
+            embed_model=args.embed_model,
+            rerank_model=args.rerank_model,
+            match_mode=args.match_mode,
+            limit=args.limit,
+            allow_empty_result=args.allow_empty_result,
+            candidate_depth=args.candidate_pool,
+            fusion_k=args.rrf_k,
         )
     if args.command == "compare-eval":
         base_eval = json.loads(Path(args.baseline).read_text(encoding="utf-8"))

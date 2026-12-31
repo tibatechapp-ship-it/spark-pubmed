@@ -146,13 +146,16 @@ class TestAnswerContract(unittest.TestCase):
 
     def test_empty_result_policy(self):
         question = parse_question_line(question_line())
-        permissive = make_answer(question, [])
+        # Pinned policy (2026-12-30 review, P0-3): strict is the default —
+        # an empty answer is refused, never silently emitted.
+        with self.assertRaisesRegex(EmptyResultPolicyError, "empty-result policy"):
+            make_answer(question, [])
+        # Permissive mode is an explicit opt-in and records "no_match".
+        permissive = make_answer(question, [], allow_empty=True)
         self.assertEqual(
             json.loads(serialize_answer(permissive)),
             {"record_ID": "q1", "documents": [], "status": "no_match"},
         )
-        with self.assertRaises(EmptyResultPolicyError):
-            make_answer(question, [], allow_empty=False)
 
     def test_non_string_doc_id_is_refused(self):
         with self.assertRaisesRegex(ContractError, "doc_id must be a string"):

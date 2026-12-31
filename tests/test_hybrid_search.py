@@ -375,5 +375,69 @@ class TestCorpusIdentity(unittest.TestCase):
                 load_vector_channel(root / "vectors.faiss", database)
 
 
+class TestSegmentBinding(unittest.TestCase):
+    """P0-1 (2026-12-30 review): the segment channel is corpus-bound, fail closed.
+
+    ``hybrid_search`` computes the database corpus identity and pins the
+    segment index to it before ranking; an index built over different corpus
+    bytes — or a manifest that predates the binding field — is refused.
+    """
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        root = Path(self._temporary.name)
+        self.root = root
+        self.database = root / "spark.db"
+        (root / "pubmed.xml").write_bytes(_pubmed_bytes())
+        from spark.ingest import ingest_file
+        from spark.segment_index import build_segment_index
+
+        ingest_file(root / "pubmed.xml", self.database)
+        self.index_dir = root / "segment-index"
+        build_segment_index(self.database, self.index_dir)
+
+    def tearDown(self) -> None:
+        self._temporary.cleanup()
+
+    def test_segment_channel_runs_with_verified_binding(self) -> None:
+        result = hybrid_search(self.database, "cardiac", 10, segment_index=self.index_dir)
+        self.assertEqual(list(result["channels"]), ["lexical_segment"])
+        self.assertIsNotNone(result["corpus_binding"])
+        self.assertTrue(result["corpus_binding"].strip())
+
+    def test_lexical_only_result_has_no_binding(self) -> None:
+        result = hybrid_search(self.database, "cardiac", 10)
+        self.assertIsNone(result["corpus_binding"])
+
+    def test_updated_database_fails_closed(self) -> None:
+        extra = (
+            b'<?xml version="1.0"?><PubmedArticleSet>'
+            b"<PubmedArticle><MedlineCitation><PMID>8805</PMID><Article>"
+            b"<ArticleTitle>Unrelated new oncology report</ArticleTitle>"
+            b"</Article></MedlineCitation></PubmedArticle>"
+            b"</PubmedArticleSet>"
+        )
+        (self.root / "pubmed-extra.xml").write_bytes(extra)
+        from spark.ingest import ingest_file
+
+        ingest_file(self.root / "pubmed-extra.xml", self.database)
+        with self.assertRaisesRegex(ValueError, "built over corpus"):
+            hybrid_search(
+                self.database, "cardiac", 10, segment_index=self.index_dir
+            )
+
+    def test_premature_manifest_fails_closed(self) -> None:
+        import json
+
+        manifest_path = self.index_dir / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["source"].pop("corpus_sha256")
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "corpus_sha256 missing"):
+            hybrid_search(
+                self.database, "cardiac", 10, segment_index=self.index_dir
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

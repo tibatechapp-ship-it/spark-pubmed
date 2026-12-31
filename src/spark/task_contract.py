@@ -8,9 +8,12 @@ The task contract is deliberately narrow and fail-closed:
 * Output: one JSON object per line with the ``record_ID`` echoed back and a
   ``documents`` list of 1–5 entries, each with a ``doc_id`` and an explicit,
   contiguous ``rank`` starting at 1, no duplicate identifiers.
-* Empty-result policy is a documented open decision (see
-  :class:`EmptyResultPolicyError`): permissive mode emits an empty list with
-  ``"status": "no_match"``; strict mode refuses, pending the task-spec ruling.
+* Empty-result policy is pinned (2026-12-30 review, P0-3): :func:`make_answer`
+  is strict by default — a question that matched nothing is refused with
+  :class:`EmptyResultPolicyError` so a silent empty answer can never mask a
+  retrieval failure. Permissive mode is an explicit opt-in
+  (``allow_empty=True``, CLI ``--allow-empty-result``) that emits an empty
+  list with ``"status": "no_match"``.
 
 No JSON content is ever executed; every field is treated as opaque text and
 only validated for shape. This module has no I/O beyond the JSONL reader, no
@@ -34,13 +37,13 @@ class ContractError(ValueError):
 
 
 class EmptyResultPolicyError(ContractError):
-    """Raised in strict mode when a question matches no document.
+    """Raised when a question matched no document and the policy is strict.
 
-    The task specification does not yet state whether an empty list is an
-    acceptable answer when nothing matches. Permissive mode (the default)
-    emits an empty ``documents`` list plus ``"status": "no_match"``; strict
-    mode raises this error so the conflict is surfaced to the owner instead
-    of padding the answer with non-matching documents.
+    Strict is the pinned default: an empty answer is refused so the conflict
+    surfaces to the operator instead of padding the answer with non-matching
+    documents or silently emitting an empty list. Permissive mode — an
+    explicit ``allow_empty=True`` opt-in (CLI ``--allow-empty-result``) —
+    emits an empty ``documents`` list plus ``"status": "no_match"`` instead.
     """
 
 
@@ -163,9 +166,14 @@ def make_answer(
     question: Question,
     documents: list[dict[str, Any]],
     *,
-    allow_empty: bool = True,
+    allow_empty: bool = False,
 ) -> dict[str, Any]:
-    """Build one validated output object from ranked documents (rank 1..n given)."""
+    """Build one validated output object from ranked documents (rank 1..n given).
+
+    The empty-result policy is pinned: strict by default (``allow_empty=False``
+    raises :class:`EmptyResultPolicyError` when ``documents`` is empty);
+    permissive mode is an explicit opt-in that records ``"status": "no_match"``.
+    """
     validated = _validate_documents(
         question.record_id, documents, allow_empty=allow_empty
     )
